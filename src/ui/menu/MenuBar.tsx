@@ -1,15 +1,16 @@
-import { useRef, useState } from 'react';
+import { useRef, useState, useSyncExternalStore } from 'react';
 import { projectDuration } from '../../core/evaluate';
+import { unsavedProjects } from '../../persist';
 import { pickAndImport } from '../bin/import';
 import { IconButton } from '../components/Button';
 import { Menu, type MenuEntry } from '../components/Menu';
 import { openDialog } from '../components/ui-state';
-import { Logo } from '../icons';
+import { Icon, Logo } from '../icons';
 import { keyLabel, type ShortcutId, tip } from '../keys';
 import { useEditor } from '../useEditor';
 import { addColour, addTitle, addTrack, hasClipboard, linkSelection, runShortcut, unlinkSelection } from './actions';
 import './menu.css';
-import { newProject, openFromFile, saveToFile } from './project-files';
+import { newProject, openFromFile, saveProject, saveToFileAs } from './project-files';
 
 const MENUS = ['Project', 'Edit', 'Add', 'View', 'Help'] as const;
 type MenuName = (typeof MENUS)[number];
@@ -44,7 +45,7 @@ export function MenuBar() {
       { label: 'Open from file…', run: openFromFile },
       'separator',
       item('save', 'Save to file'),
-      { label: 'Save to file as…', run: () => saveToFile(true) },
+      { label: 'Save to file as…', run: saveToFileAs },
       'separator',
       { label: 'Import media…', run: pickAndImport },
       { label: 'Project settings…', run: () => openDialog('settings') },
@@ -67,7 +68,7 @@ export function MenuBar() {
       item('select-all', 'Select all', empty),
     ],
     Add: [
-      { label: 'Title', run: addTitle },
+      { label: 'Title', run: () => addTitle() },
       { label: 'Colour', run: addColour },
       'separator',
       { label: 'Video track', run: () => addTrack('video') },
@@ -111,6 +112,7 @@ export function MenuBar() {
         ))}
       </nav>
       <button type="button" className="project-name" title="Project settings" onClick={() => openDialog('settings')}>{name}</button>
+      <NotSaved />
       <div className="menu-actions">
         <IconButton icon="undo" label="Undo" tip={tip('undo', undo ? `Undo: ${undo}` : 'Undo')} disabled={!undo} onClick={() => runShortcut('undo')} />
         <IconButton icon="redo" label="Redo" tip={tip('redo', redo ? `Redo: ${redo}` : 'Redo')} disabled={!redo} onClick={() => runShortcut('redo')} />
@@ -121,5 +123,20 @@ export function MenuBar() {
           onSideways={(d) => show(step(open.name, d))} />
       )}
     </header>
+  );
+}
+
+/** Stays as long as there is work that the browser has refused to store. */
+function NotSaved() {
+  const open = useEditor((s) => s.project.id);
+  const projects = useSyncExternalStore(unsavedProjects.subscribe, unsavedProjects.get);
+  const project = projects.find((p) => p.id === open) ?? projects[0];
+  if (!project) return null;
+  return (
+    <button type="button" className="not-saved" onClick={() => saveProject(project)}
+      title={`This browser could not store ${projects.map((p) => `“${p.name}”`).join(', ')}. The changes are lost when you close this window. Click to save to a file.`}
+    >
+      <Icon name="warning" size={14} /> Not saved{project.id === open ? '' : `: ${project.name}`}
+    </button>
   );
 }

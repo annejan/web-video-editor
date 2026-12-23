@@ -32,7 +32,7 @@ The keyboard shortcuts follow Kdenlive. You find them under Help.
 
 - Chrome on Linux cannot encode AAC. An MP4 file made there has Opus sound, which QuickTime and some televisions do not play.
 - A change of speed also changes the pitch of the sound.
-- Two tabs with the same project open overwrite each other: the last one to save wins.
+- A project can be open in one tab at a time. A second tab starts with a new project.
 - Playback can drop pictures, and the timeline can stall for a moment in very large projects. The export is not affected.
 
 ## Development

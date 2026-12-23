@@ -6,6 +6,8 @@
 .menu-bar nav button:hover, .menu-bar nav button[aria-expanded=true] { background: #2b2f3b; }
 .project-name { flex: 1; min-width: 0; height: 26px; border: 0; background: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--soft); }
 .project-name:hover { color: var(--text); }
+.not-saved { display: flex; align-items: center; gap: 5px; height: 26px; padding: 0 9px; border: 1px solid var(--warn); border-radius: var(--radius); background: none; color: var(--warn); white-space: nowrap; }
+.not-saved:hover { background: #2b2f3b; }
 .menu-actions { display: flex; align-items: center; gap: 2px; }
 .menu-actions .button { margin-left: 6px; }
 

@@ -367,10 +367,16 @@ export interface ExportCapabilities {
 //   sink null: writes to a temporary OPFS file (falls back to memory) and returns it as `file`.
 
 /* ---------- persist/index.ts ---------- */
-// export function autosave(store: EditorStore): () => void          // debounced to IndexedDB, flushes on pagehide/visibilitychange
-// export function loadLast(): Promise<Project | null>
-// export function listProjects(): Promise<{ id: Id; name: string; modified: number }[]>
-// export function openProject(id: Id): Promise<Project | null>
-// export function deleteProject(id: Id): Promise<void>
+// export function autosave(store, onError?): () => void              // debounced to IndexedDB, flushes on pagehide/visibilitychange
+// export const unsavedProjects: { get(): readonly Project[]; subscribe(fn) }   // what the browser refused to store; kept and tried again
+// export function claimProject(id: Id): Promise<boolean>             // false: open in another tab. autosave() claims what is opened
+// export function releaseProject(id: Id): void                       // autosave() does it once a closed project is stored
+// export function openElsewhere(): Promise<Set<Id>>                  // projects that other tabs have open
+// export function loadLast(): Promise<Project | null>                // claims it; ProjectBusyError, DamagedProjectError
+// export function listProjects(): Promise<{ id: Id; name: string; modified: number; busy: boolean }[]>
+// export function openProject(id: Id): Promise<Project | null>       // DamagedProjectError when it cannot be read
+// export function storedFile(id: Id): Promise<File | null>           // what is stored, also when it is damaged
+// export function deleteProject(id: Id): Promise<void>               // ProjectBusyError when another tab has it open
+// export function sameProject(a: Project, b: Project): boolean
 // export function toFile(project: Project): File                     // <name>.vidr.json
 // export function fromFile(file: File): Promise<Project>             // validates everything; throws with a readable message

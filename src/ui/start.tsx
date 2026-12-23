@@ -4,13 +4,13 @@ import { store } from '../core/store';
 import type { Project } from '../core/types';
 import { removeOldExports } from '../export';
 import { media } from '../media';
-import { autosave, loadLast } from '../persist';
+import { autosave, DamagedProjectError, loadLast, ProjectBusyError } from '../persist';
 import { App } from './App';
 import { pruneMedia } from './bin/forget';
-import { toastError } from './components/ui-state';
+import { openDialog, toast, toastError } from './components/ui-state';
 import { installKeys } from './keys';
 import { runShortcut } from './menu/actions';
-import { load } from './menu/project-files';
+import { load, reportDamaged } from './menu/project-files';
 import { player } from './services';
 
 declare global {
@@ -26,8 +26,15 @@ export async function start(root: Root): Promise<void> {
   try {
     last = await loadLast();
   } catch (error) {
-    // Private windows may refuse storage. Editing works all the same.
-    toastError('Your projects could not be read. New work may not be kept when you close the page.', error);
+    if (error instanceof ProjectBusyError) {
+      toast(`${error.projectName} is open in another tab, so this tab starts with a new project.`, 'info', undefined,
+        { label: 'Open project…', run: () => openDialog('projects') });
+    } else if (error instanceof DamagedProjectError) {
+      reportDamaged(error);
+    } else {
+      // Private windows may refuse storage. Editing works all the same.
+      toastError('Your projects could not be read. New work may not be kept when you close the page.', error);
+    }
   }
   load(last ?? ops.createProject());
   autosave(store, (error) => toastError('The project could not be saved in this browser. Save it to a file.', error));

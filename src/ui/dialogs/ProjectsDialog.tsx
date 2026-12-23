@@ -48,14 +48,14 @@ export function ProjectsDialog() {
       <ul className="project-list">
         {projects?.map((p) => (
           <li key={p.id}>
-            <button type="button" className="project-open" disabled={p.id === current} onClick={() => { closeDialog(); openStored(p.id); }}>
+            <button type="button" className="project-open" disabled={p.id === current || p.busy} onClick={() => { closeDialog(); openStored(p.id); }}>
               <span>{p.name}</span>
-              <small>{p.id === current ? 'Open now' : when.format(p.modified)}</small>
+              <small>{p.id === current ? 'Open now' : p.busy ? 'Open in another tab' : when.format(p.modified)}</small>
             </button>
             {doomed === p.id ? (
               <button type="button" className="button button-danger" autoFocus onBlur={() => setDoomed(null)} onClick={() => remove(p.id)}>Delete for good</button>
             ) : (
-              <IconButton icon="bin" label={`Delete ${p.name}`} disabled={p.id === current} onClick={() => setDoomed(p.id)} />
+              <IconButton icon="bin" label={`Delete ${p.name}`} disabled={p.id === current || p.busy} onClick={() => setDoomed(p.id)} />
             )}
           </li>
         ))}

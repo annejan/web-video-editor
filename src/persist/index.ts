@@ -1,2 +1,4 @@
-export { fromFile, toFile } from './files';
-export { autosave, deleteProject, listProjects, loadLast, openProject } from './projects';
+export { autosave, unsavedProjects } from './autosave';
+export { fromFile, sameProject, toFile } from './files';
+export { claimProject, openElsewhere, releaseProject } from './locks';
+export { DamagedProjectError, deleteProject, listProjects, loadLast, openProject, ProjectBusyError, storedFile } from './projects';

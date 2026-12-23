@@ -1,6 +1,6 @@
 import { Fragment } from 'react';
 import { Dialog } from '../components/Dialog';
-import { closeDialog, useUi } from '../components/ui-state';
+import { closeDialog, type Question, ui, useUi } from '../components/ui-state';
 import { Logo } from '../icons';
 import { ProjectSettings } from '../inspector/ProjectSettings';
 import { SHORTCUTS, type ShortcutGroup, showKeys } from '../keys';
@@ -10,6 +10,8 @@ import { ProjectsDialog } from './ProjectsDialog';
 
 export function Dialogs() {
   const dialog = useUi((s) => s.dialog);
+  const question = useUi((s) => s.question);
+  if (question) return <QuestionDialog question={question} />;
   switch (dialog) {
     case 'export': return <ExportDialog />;
     case 'projects': return <ProjectsDialog />;
@@ -18,6 +20,22 @@ export function Dialogs() {
     case 'about': return <AboutDialog />;
     default: return null;
   }
+}
+
+function QuestionDialog({ question }: { question: Question }) {
+  const close = () => ui.set({ question: null });
+  return (
+    <Dialog title={question.title} onClose={close} footer={(
+      <>
+        <span className="foot-gap" />
+        <button type="button" className="button" onClick={close}>Cancel</button>
+        {question.answers.map((a) => <button key={a.label} type="button" className="button" onClick={() => { close(); a.run(); }}>{a.label}</button>)}
+      </>
+    )}
+    >
+      <p>{question.text}</p>
+    </Dialog>
+  );
 }
 
 function SettingsDialog() {
