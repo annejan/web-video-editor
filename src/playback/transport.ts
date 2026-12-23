@@ -8,8 +8,13 @@ import { Picture, type PictureDeps } from './picture';
 
 export type TransportMedia = Pick<MediaService, 'createFrameSource' | 'openAudio' | 'status' | 'subscribe'>;
 
-/** Seconds before a cut at which the next clip's decoder is opened. */
-const LOOK_AHEAD = 0.8;
+/**
+ * Seconds before a cut at which the next clip's decoder is opened. Many files have a key frame only every 250 pictures,
+ * and all of those may have to be decoded before the first one that is wanted.
+ */
+const LOOK_AHEAD = 4;
+/** Milliseconds that the playhead must rest before the clips after it are opened, for whoever is about to look at a cut. */
+const REST = 500;
 /** Playback starts without its first picture if that takes longer than this. */
 const FIRST_PICTURE_TIMEOUT = 700;
 /** Milliseconds between looks at the clock when the browser gives no animation frames. */
@@ -26,8 +31,8 @@ export class Transport {
   private clock: Clock | null = null;
   /** Goes up at every start, stop and jump, so that a start still waiting for data notices it is out of date. */
   private session = 0;
-  private startFrame = 0;
   private raf = 0;
+  private resting: ReturnType<typeof setTimeout> | undefined;
   private interval: ReturnType<typeof setInterval> | null = null;
   private lastTick = 0;
   private lastDrawn: number | null = null;
@@ -40,7 +45,7 @@ export class Transport {
     /** Told of every change of position, before the listeners. */
     private readonly onMove: (frame: number) => void = () => {},
   ) {
-    this.picture = new Picture({ media, createCompositor }, (frame) => this.drawn(frame));
+    this.picture = new Picture({ media, createCompositor }, (frame, late) => this.drawn(frame, late));
     this.audio = new AudioPlayback(media);
     this.assetStates = this.describeAssets();
     this.unsubscribeMedia = media.subscribe(() => this.mediaChanged());
@@ -129,12 +134,13 @@ export class Transport {
 
   refresh(): void {
     if (this.state.playing) this.lastRequested = null;
-    else void this.picture.request(this.project, this.state.frame);
+    else this.showStill();
   }
 
   dispose(): void {
     this.session++;
     this.stopLoop();
+    clearTimeout(this.resting);
     this.unsubscribeMedia();
     this.listeners.clear();
     this.audio.dispose();
@@ -144,17 +150,17 @@ export class Transport {
   private async run(from: number, rate: number): Promise<void> {
     const session = ++this.session;
     this.stopLoop();
+    clearTimeout(this.resting);
     const { fps } = this.project.settings;
     // Backwards, the frame that ends at `from` comes first.
     const position = (from * fps.num) / fps.den;
     const frame = Math.max(0, rate > 0 ? Math.floor(position + 1e-4) : Math.ceil(position - 1e-4) - 1);
-    this.startFrame = frame;
     this.lastDrawn = null;
     this.lastRequested = frame;
     this.update({ playing: true, rate });
     this.move(frame);
     const picture = Promise.race([
-      this.picture.request(this.project, frame, this.lookAhead(rate)),
+      this.picture.request(this.project, frame, this.lookAhead(rate), true),
       new Promise<void>((resolve) => setTimeout(resolve, FIRST_PICTURE_TIMEOUT)),
     ]);
     // Browsers allow sound only from within a click or key press, so this comes before any await.
@@ -168,14 +174,23 @@ export class Transport {
   }
 
   private startLoop(): void {
+    let missing = 0;
+    const tick = () => {
+      // Nobody sees the picture, so nothing is being skipped. Once may also be a page that was busy.
+      if (missing > 1) this.lastDrawn = null;
+      this.tick();
+    };
     const step = () => {
       this.raf = requestAnimationFrame(step);
-      this.tick();
+      tick();
+      missing = 0;
     };
     this.raf = requestAnimationFrame(step);
     // A hidden or covered page gets no animation frames, but its sound plays on and has to stop at the end.
     this.interval = setInterval(() => {
-      if (performance.now() - this.lastTick >= SLOW_TICK - 50) this.tick();
+      if (performance.now() - this.lastTick < SLOW_TICK - 50) return;
+      missing++;
+      tick();
     }, SLOW_TICK);
   }
 
@@ -195,9 +210,12 @@ export class Transport {
     const position = (this.clock.now() * fps.num) / fps.den;
     if (rate > 0 && position >= duration) return this.stopAt(Math.max(0, duration - 1));
     if (rate < 0 && position <= 0) return this.stopAt(0);
-    let frame = Math.floor(position + 1e-4);
-    frame = rate > 0 ? Math.max(this.startFrame, frame) : Math.min(this.startFrame, Math.max(0, frame));
+    // Never against the direction of play: the time source is corrected now and then, by the sound device for example.
+    const { frame: shown } = this.state;
+    const due = Math.floor(position + 1e-4);
+    const frame = rate > 0 ? Math.max(shown, due) : Math.min(shown, Math.max(0, due));
     this.move(frame);
+    if (document.hidden) this.lastDrawn = null;
     // A listener may have stopped playback.
     if (!this.clock || frame === this.lastRequested || document.hidden) return;
     this.lastRequested = frame;
@@ -215,12 +233,20 @@ export class Transport {
     this.audio.stop();
     this.update({ playing: false, rate: 1 });
     this.move(frame);
-    void this.picture.request(this.project, this.state.frame);
+    this.showStill();
   }
 
-  private drawn(frame: number): void {
+  private showStill(): void {
+    void this.picture.request(this.project, this.state.frame);
+    clearTimeout(this.resting);
+    this.resting = setTimeout(() => void this.picture.request(this.project, this.state.frame, this.lookAhead(1), false), REST);
+  }
+
+  private drawn(frame: number, late: boolean): void {
     if (!this.state.playing) return;
-    const skipped = this.lastDrawn === null ? 0 : frame - this.lastDrawn - 1;
+    // After a start, a jump or a visit to another tab the first right picture may take a moment.
+    if (this.lastDrawn === null && late) return;
+    const skipped = (this.lastDrawn === null ? 0 : frame - this.lastDrawn - 1) + (late ? 1 : 0);
     this.lastDrawn = frame;
     // Faster playback leaves out frames on purpose.
     if (skipped > 0 && this.state.rate === 1 && this.clock) this.update({ dropped: this.state.dropped + skipped });
