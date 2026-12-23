@@ -1,0 +1,365 @@
+/** Interfaces between modules. Each module implements its part; nobody reaches past these. */
+import type {
+  Animated, Asset, BlendMode, Clip, Easing, EffectInstance, FitMode, Id, Marker, Project, ProjectSettings,
+  TitleStyle, Track, TrackKind, Transition, TransitionType,
+} from './types';
+
+/* ---------- core/ops.ts: `export const ops: Ops` ----------
+ * Pure functions. Return the SAME project object when nothing changes. They never produce overlapping or
+ * unsorted clips, non-integer positions, negative starts, or durations below 1, and never touch locked tracks.
+ */
+export interface Ops {
+  createProject(settings?: Partial<ProjectSettings>, name?: string): Project;
+  /** Changing fps rescales every frame-based value so that clips stay at the same time. */
+  setSettings(p: Project, patch: Partial<ProjectSettings>): Project;
+  rename(p: Project, name: string): Project;
+
+  addAssets(p: Project, assets: Asset[]): Project;
+  /** Also removes the clips that use it. */
+  removeAsset(p: Project, assetId: Id): Project;
+
+  addTrack(p: Project, kind: TrackKind, index?: number): Project;
+  removeTrack(p: Project, trackId: Id): Project;
+  updateTrack(p: Project, trackId: Id, patch: Partial<Omit<Track, 'id' | 'kind' | 'clips'>>): Project;
+  moveTrack(p: Project, trackId: Id, toIndex: number): Project;
+
+  /**
+   * Places an asset. Video with sound makes a linked pair on `trackId` and a matching track of the other
+   * kind (created if none is free). 'overwrite' trims, splits or removes what is underneath;
+   * 'insert' splits at `start` and pushes later clips on all unlocked tracks to the right.
+   */
+  placeAsset(p: Project, a: {
+    assetId: Id; trackId: Id | null; start: number; mode: 'overwrite' | 'insert';
+    /** Seconds in the source; default the whole asset. Images default to 5 s. */
+    sourceIn?: number; sourceOut?: number;
+    streams?: 'both' | 'video' | 'audio';
+  }): { project: Project; clipIds: Id[] };
+  placeTitle(p: Project, a: { trackId: Id | null; start: number; duration?: number; title?: Partial<TitleStyle> }): { project: Project; clipIds: Id[] };
+  placeColor(p: Project, a: { trackId: Id | null; start: number; duration?: number; color?: string }): { project: Project; clipIds: Id[] };
+
+  /**
+   * Moves clips (and linked partners) by deltaFrames; `trackDelta` applies to clips of the same track kind as
+   * `anchorId`, counted in tracks of that kind. Overwrites what is underneath. Clamps so nothing starts before 0.
+   */
+  moveClips(p: Project, a: { ids: Id[]; anchorId: Id; deltaFrames: number; trackDelta: number }): Project;
+  /** Moves one edge by `delta` frames, clamped to source limits and neighbours. ripple shifts later clips on the same tracks. */
+  trimClip(p: Project, a: { id: Id; edge: 'start' | 'end'; delta: number; ripple?: boolean }): Project;
+  /** Slips the source under a clip without moving it. */
+  slipClip(p: Project, a: { id: Id; delta: number }): Project;
+  /** Splits every given clip (default: every clip on unlocked tracks) crossing `frame`, linked partners too. */
+  splitAt(p: Project, a: { frame: number; ids?: Id[] }): Project;
+  /** ripple closes the gaps left behind on the tracks concerned. */
+  deleteClips(p: Project, a: { ids: Id[]; ripple?: boolean }): Project;
+  /** Removes the empty space at `frame` on one track. */
+  closeGap(p: Project, a: { trackId: Id; frame: number }): Project;
+  /** Spacer tool: shifts all clips starting at or after `frame` on unlocked tracks; negative clamps at the tightest gap. */
+  insertSpace(p: Project, a: { frame: number; delta: number; trackId?: Id }): Project;
+  /** Copies with new ids; paste keeps relative tracks and times with the earliest at `frame`. */
+  copyClips(p: Project, ids: Id[]): ClipboardData;
+  pasteClips(p: Project, a: { data: ClipboardData; frame: number }): { project: Project; clipIds: Id[] };
+  /** Removes the link between clips; `link` gives them one common linkId. */
+  unlinkClips(p: Project, ids: Id[]): Project;
+  linkClips(p: Project, ids: Id[]): Project;
+  /** Keeps the source range, so duration changes; linked partners follow. Later clips are not overwritten: duration is clamped to the gap. */
+  setSpeed(p: Project, a: { id: Id; speed: number }): Project;
+  updateClip(p: Project, id: Id, fn: (clip: Clip) => Clip): Project;
+
+  setTransition(p: Project, id: Id, t: Transition | null): Project;
+  addEffect(p: Project, clipId: Id, type: string): Project;
+  removeEffect(p: Project, clipId: Id, effectId: Id): Project;
+  updateEffect(p: Project, clipId: Id, effectId: Id, fn: (e: EffectInstance) => EffectInstance): Project;
+  moveEffect(p: Project, clipId: Id, effectId: Id, toIndex: number): Project;
+
+  addMarker(p: Project, frame: number, name?: string): Project;
+  removeMarker(p: Project, id: Id): Project;
+  updateMarker(p: Project, id: Id, patch: Partial<Omit<Marker, 'id'>>): Project;
+}
+
+export interface ClipboardData {
+  items: { clip: Clip; trackKind: TrackKind; trackOffset: number }[];
+}
+
+/* ---------- core/evaluate.ts ---------- */
+
+/** `evalAnimated(a, frame)`, `setAnimated(a, frame, value)`: adds or changes the keyframe at `frame` if a has keyframes, else sets value. */
+export type EvalAnimated = (a: Animated, frame: number) => number;
+export type EaseFn = (e: Easing, t: number) => number;
+
+/** One clip's picture at one moment, all animation resolved to numbers. */
+export interface SceneLayer {
+  clipId: Id;
+  /** Unique per layer in a scene; the key of the frames map given to the compositor, and the decoder's stream key. */
+  key: string;
+  content:
+    | { kind: 'media'; assetId: Id; sourceTime: number; still: boolean }
+    | { kind: 'title'; title: TitleStyle }
+    | { kind: 'color'; color: string };
+  x: number;
+  y: number;
+  scale: number;
+  rotation: number;
+  /** Includes fades. */
+  opacity: number;
+  fit: FitMode;
+  blend: BlendMode;
+  /** Enabled video effects only, in order. */
+  effects: { type: string; params: Record<string, number>; colors: Record<string, string> }[];
+}
+
+export type SceneNode =
+  | { kind: 'layer'; layer: SceneLayer }
+  | { kind: 'transition'; type: TransitionType; /** 0..1 */ progress: number; from: SceneLayer | null; to: SceneLayer };
+
+export interface Scene {
+  frame: number;
+  width: number;
+  height: number;
+  background: string;
+  /** Bottom to top. */
+  nodes: SceneNode[];
+}
+// export function evaluateScene(project: Project, frame: number): Scene
+//   sourceTime is sampled a quarter of a project frame after the frame's start: container time stamps are rounded.
+// export function projectDuration(project: Project): number   // frames, end of the last clip
+
+export interface GainPoint {
+  /** Timeline seconds. */
+  time: number;
+  gain: number;
+}
+
+/** One stretch of source audio on the timeline. Transitions become overlapping segments with equal-power ramps. */
+export interface AudioSegment {
+  key: string;
+  clipId: Id;
+  trackId: Id;
+  assetId: Id;
+  /** Timeline seconds. */
+  start: number;
+  end: number;
+  sourceIn: number;
+  speed: number;
+  /** Volume keyframes × fades × crossfade, sampled densely enough for linear ramps. Track volume not included. */
+  gain: GainPoint[];
+  pan: GainPoint[];
+  /** Enabled audio effects; params keep their animation, frames relative to clipStartFrame. */
+  effects: EffectInstance[];
+  clipStartFrame: number;
+}
+// export function evaluateAudio(project: Project): AudioSegment[]   // muted and non-solo tracks left out
+
+/* ---------- core/store.ts: `createStore(): EditorStore`, `export const store`, `useEditor(selector)` in ui/useEditor.ts ---------- */
+
+export type Tool = 'select' | 'razor' | 'spacer' | 'slip';
+
+export interface EditorState {
+  project: Project;
+  /** Clip ids. */
+  selection: Id[];
+  /** Frame. */
+  playhead: number;
+  tool: Tool;
+  snapping: boolean;
+  /** Timeline zoom in CSS pixels per frame. */
+  zoom: number;
+  /** Which monitor has the keyboard. */
+  activeMonitor: 'clip' | 'project';
+  /** Asset open in the clip monitor, and its marks in source seconds. */
+  clipMonitor: { assetId: Id | null; in: number | null; out: number | null };
+  canUndo: boolean;
+  canRedo: boolean;
+  undoLabel: string | null;
+  redoLabel: string | null;
+}
+
+export interface EditorStore {
+  getState(): EditorState;
+  subscribe(fn: () => void): () => void;
+  /**
+   * Changes the project as one undo step. Calls in a row with the same coalesceKey become one step, until
+   * `endCoalesce()` or another edit. No step if fn returns the same object.
+   */
+  edit(label: string, fn: (p: Project) => Project, coalesceKey?: string): void;
+  endCoalesce(): void;
+  undo(): void;
+  redo(): void;
+  /** Non-undoable view state. */
+  set(patch: Partial<Pick<EditorState, 'selection' | 'playhead' | 'tool' | 'snapping' | 'zoom' | 'activeMonitor' | 'clipMonitor'>>): void;
+  /** Replaces the project and clears history. */
+  load(project: Project): void;
+}
+
+/* ---------- media/index.ts: `export const media: MediaService` ---------- */
+
+export type AssetStatus = 'ready' | 'loading' | 'needs-permission' | 'missing' | 'error';
+
+export interface ImportItem {
+  file: File;
+  /** Chromium: kept in IndexedDB so the file is reopened after a reload without copying it. Without it the file is copied to OPFS. */
+  handle?: FileSystemFileHandle;
+}
+
+export interface Waveform {
+  /** Peaks per second of source. */
+  rate: number;
+  /** Absolute peak 0..1 over all channels, one per bucket. Fills progressively; `done` tells when it is complete. */
+  peaks: Float32Array;
+  filled: number;
+  done: boolean;
+}
+
+export interface MediaService {
+  /** Never rejects for one bad file: it is reported in `errors`. */
+  importFiles(items: ImportItem[], onProgress?: (done: number, total: number) => void): Promise<{ assets: Asset[]; errors: { name: string; message: string }[] }>;
+  /** Opens the native picker where available, else an <input type=file>. Empty if cancelled. */
+  pickFiles(): Promise<ImportItem[]>;
+  /** From a drop event. Call synchronously in the handler. */
+  itemsFromDrop(dt: DataTransfer): Promise<ImportItem[]>;
+  /** After loading a project: finds the files again. */
+  restore(assets: Asset[]): Promise<void>;
+  /** Needs a user gesture. Asks again for access to files with status 'needs-permission'. */
+  requestPermissions(): Promise<void>;
+  /** Matches by name and size first, then by name. Returns the ids that were relinked. */
+  relink(assets: Asset[], items: ImportItem[]): Promise<Id[]>;
+  /** Forgets the file, its handle and its OPFS copy. */
+  forget(assetId: Id): Promise<void>;
+  status(assetId: Id): AssetStatus;
+  /** Called on any status, thumbnail or waveform change. */
+  subscribe(fn: () => void): () => void;
+  /** Cached, low-priority. Do not close the bitmap. */
+  thumbnail(assetId: Id, sourceTime: number, height: number): Promise<ImageBitmap | null>;
+  /** Starts the analysis on first call; null while nothing is there yet or without audio. Cached in IndexedDB. */
+  waveform(assetId: Id): Waveform | null;
+  createFrameSource(): FrameSource;
+  openAudio(assetId: Id): Promise<AudioReader | null>;
+}
+
+export interface DecodedFrame {
+  /** Upright picture: rotation already applied, or reported in `rotation` for the compositor to apply. */
+  image: VideoFrame | ImageBitmap | OffscreenCanvas;
+  /** Display size after rotation. */
+  width: number;
+  height: number;
+  rotation: 0 | 90 | 180 | 270;
+  /** Source seconds. Same value and same stream = same picture: no new texture upload needed. */
+  timestamp: number;
+}
+
+/** Decodes pictures for one consumer (project monitor, clip monitor, exporter). */
+export interface FrameSource {
+  /**
+   * The picture shown at `time`. Going forward in small steps on one streamKey is a sequential decode and fast;
+   * jumps reseek. Before the first picture gives the first, past the end gives the last. The frame belongs to the source and
+   * stays valid until the next get() on the same streamKey, release() or dispose(). Never close it.
+   * Overlapping get() calls on one streamKey run in order; with `latestOnly`, waiting ones that were overtaken give null.
+   */
+  get(req: { assetId: Id; streamKey: string; time: number; latestOnly?: boolean }): Promise<DecodedFrame | null>;
+  /** Opens a stream ahead of a cut so that its first get() is immediate. */
+  prepare(req: { assetId: Id; streamKey: string; time: number }): void;
+  /** Closes every stream whose key is not listed. */
+  retain(streamKeys: ReadonlySet<string>): void;
+  dispose(): void;
+}
+
+export interface AudioReader {
+  /** Decoded audio covering [start, end) in source seconds, in order. Buffers may begin before start or stop after end. */
+  read(start: number, end: number, signal?: AbortSignal): AsyncIterable<{ buffer: AudioBuffer; timestamp: number }>;
+  dispose(): void;
+}
+
+/* ---------- render/index.ts: `createCompositor(canvas): Compositor` ---------- */
+
+export interface Compositor {
+  readonly canvas: HTMLCanvasElement | OffscreenCanvas;
+  /** Output pixels; may be smaller than the project for preview. Scene coordinates scale along. */
+  setSize(width: number, height: number): void;
+  /** Draws synchronously. A media layer without a frame is skipped. */
+  render(scene: Scene, frames: ReadonlyMap<string, DecodedFrame>): void;
+  dispose(): void;
+}
+
+/* ---------- playback/index.ts: `createPlayer(deps): Player` ---------- */
+
+export interface PlayerState {
+  playing: boolean;
+  /** 1, 2, 4, or negative; sound only at 1. */
+  rate: number;
+  frame: number;
+  /** Frames skipped since play(). */
+  dropped: number;
+}
+
+export interface Player {
+  attach(canvas: HTMLCanvasElement | null): void;
+  /** The preview's scale of project resolution: 1, 0.5, 0.25. */
+  setQuality(scale: number): void;
+  play(rate?: number): Promise<void>;
+  pause(): void;
+  toggle(): void;
+  seek(frame: number): void;
+  /** Redraws the current frame, e.g. after an edit. Coalesced. */
+  refresh(): void;
+  getState(): PlayerState;
+  subscribe(fn: () => void): () => void;
+  /** Current output peaks 0..1, for the meters. */
+  levels(): [number, number];
+  setVolume(v: number): void;
+  dispose(): void;
+}
+// The project player is driven by the store: it follows `playhead` when the user scrubs and writes it while playing.
+// playback/clip-player.ts: `createClipPlayer(deps): ClipPlayer`, the same transport for one asset, positions in source seconds.
+export interface ClipPlayer {
+  attach(canvas: HTMLCanvasElement | null): void;
+  open(asset: Asset | null): void;
+  play(rate?: number): Promise<void>;
+  pause(): void;
+  toggle(): void;
+  seek(seconds: number): void;
+  getState(): { playing: boolean; rate: number; time: number; duration: number };
+  subscribe(fn: () => void): () => void;
+  dispose(): void;
+}
+
+/* ---------- export/index.ts ---------- */
+
+export type ExportContainer = 'mp4' | 'webm' | 'mov' | 'mkv' | 'wav' | 'mp3' | 'ogg';
+
+export interface ExportOptions {
+  container: ExportContainer;
+  /** null = no picture. */
+  video: { codec: 'avc' | 'hevc' | 'vp9' | 'av1' | 'vp8'; width: number; height: number; bitrate: number } | null;
+  audio: { codec: 'aac' | 'opus' | 'mp3' | 'pcm-s16'; bitrate: number } | null;
+  /** Frames; default the whole timeline. */
+  range?: { from: number; to: number };
+}
+
+export interface ExportProgress {
+  phase: 'preparing' | 'rendering' | 'finalising';
+  frame: number;
+  totalFrames: number;
+  /** Encoded frames per second. */
+  speed: number;
+}
+
+export interface ExportJob {
+  /** Rejects with an AbortError after cancel(). `file` is null when it was written straight to the user's chosen file. */
+  done: Promise<{ file: File | null; bytes: number }>;
+  cancel(): void;
+}
+
+export interface ExportCapabilities {
+  /** Codecs this browser can encode, per container, at the given size. */
+  containers: { container: ExportContainer; video: NonNullable<ExportOptions['video']>['codec'][]; audio: NonNullable<ExportOptions['audio']>['codec'][] }[];
+}
+// export function exportCapabilities(width: number, height: number): Promise<ExportCapabilities>
+// export function startExport(project: Project, options: ExportOptions, sink: FileSystemFileHandle | null, onProgress: (p: ExportProgress) => void): ExportJob
+//   sink null: writes to a temporary OPFS file (falls back to memory) and returns it as `file`.
+
+/* ---------- persist/index.ts ---------- */
+// export function autosave(store: EditorStore): () => void          // debounced to IndexedDB, flushes on pagehide/visibilitychange
+// export function loadLast(): Promise<Project | null>
+// export function listProjects(): Promise<{ id: Id; name: string; modified: number }[]>
+// export function openProject(id: Id): Promise<Project | null>
+// export function deleteProject(id: Id): Promise<void>
+// export function toFile(project: Project): File                     // <name>.vidr.json
+// export function fromFile(file: File): Promise<Project>             // validates everything; throws with a readable message

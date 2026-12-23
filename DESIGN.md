@@ -1,0 +1,46 @@
+# Design
+
+A non-linear video editor in the spirit of Kdenlive that runs completely in the browser.
+It is a folder of static files, hosted at <https://vidr.nl/editor/>. There is no backend: media
+never leaves the user's computer.
+
+## Hard rules
+
+- **No network.** After the page has loaded, the app makes no requests. No CDN, web fonts, analytics or telemetry.
+- **The site's Content-Security-Policy is `default-src 'self'`.** So no `blob:` or `data:` URLs for images, media,
+  workers, styles or fonts; no inline `<style>` or `<script>`; no `eval`; no WebAssembly. Draw pictures into a
+  `<canvas>`. `element.style.x = …` (what React's `style` prop does) is allowed. `<a download href="blob:…">` is allowed.
+  `npm run preview` serves the build with this policy and the end-to-end tests run against it.
+- The base path is `/editor/`. Refer to files through imports or `import.meta.env.BASE_URL`.
+- No SharedArrayBuffer: the site does not send the COOP and COEP headers.
+- Runs in current Chrome, Edge and Firefox; use feature detection for File System Access, OPFS and codecs. Say
+  clearly what is missing where a feature cannot work.
+- Close every `VideoFrame`, `VideoSample`, `AudioData` and `ImageBitmap`. A leaked frame stalls the decoder.
+- Runtime dependencies are `mediabunny`, `react` and `react-dom`. Do not add others.
+
+## Modules
+
+`src/core/types.ts` is the document, `src/core/contracts.ts` the interfaces between modules, and
+`src/core/effect-defs.ts` the list of effects.
+
+| Folder | Job |
+| --- | --- |
+| `src/core` | document, pure editing operations, evaluation at a time, store with undo |
+| `src/media` | import, probing, finding files again, decoding, thumbnails, waveforms |
+| `src/render` | WebGL2 compositor: layers, blending, effects, transitions, titles |
+| `src/audio` | the mix as a Web Audio graph, the same for preview and export |
+| `src/playback` | clock and transport for the project and clip monitors |
+| `src/export` | renders the timeline to a file |
+| `src/persist` | autosave, project list, project files |
+| `src/ui` | React interface |
+
+`core` imports nothing from the other folders and runs in Node. `ui` contains no editing logic: it calls `ops`
+through `store.edit`.
+
+## Decisions
+
+- Timeline positions are integer frames; source positions are seconds.
+- Preview and export share `evaluateScene`, the compositor and the audio graph, so what you see is what you get.
+- The audio clock is the master during playback; pictures are dropped when decoding cannot keep up.
+- Export is frame-exact and not tied to real time.
+- Text, comments and interface are in plain British English.
