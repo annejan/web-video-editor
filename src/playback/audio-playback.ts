@@ -87,6 +87,11 @@ export class AudioPlayback {
     await ready;
     if (session !== this.session) return false;
 
+    if (this.project !== project) {
+      // Edited while the sound was being opened.
+      this.applyTrackVolumes(false);
+      this.changed = true;
+    }
     this.shift = Math.ceil((ctx.currentTime + LEAD) * rate) - first;
     this.timer = setInterval(() => this.pump(), PUMP_INTERVAL);
     this.pump();
