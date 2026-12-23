@@ -1,7 +1,8 @@
 /** A layer's picture on its way from the source to the frame, and the draw call that places it. */
 import type { BlendMode } from '../core/types';
 import type { Gl, Target, Tex } from './gl';
-import { type Affine, fillTarget, type QuarterTurn, type Size, storedGradients, uprightToStored } from './geometry';
+import { type Affine, placeBox, type QuarterTurn, type Size, storedGradients, uprightToStored } from './geometry';
+import type { Region } from './region';
 import { BLEND_INDEX, LAYER_BLEND_FRAGMENT, LAYER_FRAGMENT, LAYER_VERTEX } from './shaders';
 
 export interface Picture {
@@ -10,9 +11,14 @@ export interface Picture {
   target: Target | null;
   /** Clockwise turn that makes the stored picture upright. */
   rotation: QuarterTurn;
-  /** Size in project pixels at scale 1, margin included. */
+  /** Size of what is in the texture, in project pixels at scale 1. */
   box: Size;
-  /** Transparent space around the content, in project pixels on each side. */
+  /** Size of the clip's own picture, without margins and with the parts that are not in the texture. */
+  content: Size;
+  /**
+   * From the box's left and top side to the content's: transparent space, such as room for a shadow. Negative when
+   * the texture holds only a part that begins further inside.
+   */
   marginX: number;
   marginY: number;
   /** The content fades out into the margin instead of ending at a hard edge: a blur may spread beyond the box. */
@@ -59,16 +65,45 @@ export function drawPicture(gl: Gl, target: Target, picture: Picture, m: Affine,
   gl.release(backdrop);
 }
 
+/** placeBox() for a picture whose content is not in the middle of its box: the content's centre is what is placed. */
+export function placePicture(
+  { box, content, marginX, marginY }: Frame, placement: Parameters<typeof placeBox>[1], frame: Size, output: Size,
+): Affine {
+  const m = placeBox(box, placement, frame, output);
+  const u = 0.5 - (marginX + content.width / 2) / box.width;
+  const v = 0.5 - (marginY + content.height / 2) / box.height;
+  return { ...m, e: m.e + m.a * u + m.c * v, f: m.f + m.b * u + m.d * v };
+}
+
 /** Hands the picture's target back, if it has one. */
 export function releasePicture(gl: Gl, picture: Picture): void {
   if (picture.target) gl.release(picture.target);
 }
 
-/** The picture turned upright and drawn at another resolution. The given picture is released. */
-export function resample(gl: Gl, picture: Picture, width: number, height: number): Picture {
-  const target = gl.acquire(width, height, true);
+type Frame = Pick<Picture, 'box' | 'content' | 'marginX' | 'marginY'>;
+
+/** What becomes of a picture's box and margins when only a region of it is in the texture. */
+export function cropTo({ box, content, marginX, marginY }: Frame, r: Region): Frame {
+  const x = box.width / r.full.width;
+  const y = box.height / r.full.height;
+  return { box: { width: r.width * x, height: r.height * y }, content, marginX: marginX - r.x * x, marginY: marginY - r.y * y };
+}
+
+/** Maps the unit square of the whole picture to a target that holds the region. */
+export const fillRegion = ({ full, x, y }: Region): Affine => ({ a: full.width, b: 0, c: 0, d: full.height, e: -x, f: -y });
+
+/** A region of the picture, turned upright and drawn at the region's resolution. The given picture is released. */
+export function resample(gl: Gl, picture: Picture, region: Region): Picture {
+  const target = gl.acquire(region.width, region.height, true);
   gl.clear(target, 0, 0, 0, 0);
-  drawPicture(gl, target, picture, fillTarget(target));
+  drawPicture(gl, target, picture, fillRegion(region));
   releasePicture(gl, picture);
-  return { ...picture, tex: target, target, rotation: 0 };
+  return { ...picture, ...cropTo(picture, region), tex: target, target, rotation: 0 };
+}
+
+/** The whole picture, turned upright and drawn at another resolution. The given picture is released. */
+export function resize(gl: Gl, picture: Picture, width: number, height: number): Picture {
+  const w = Math.max(1, Math.round(width));
+  const h = Math.max(1, Math.round(height));
+  return resample(gl, picture, { full: { width: w, height: h }, x: 0, y: 0, width: w, height: h });
 }

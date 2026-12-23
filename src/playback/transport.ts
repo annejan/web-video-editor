@@ -132,6 +132,11 @@ export class Transport {
     else void this.picture.request(this.project, this.state.frame);
   }
 
+  /** Draws the current frame and resolves when it is there. */
+  redraw(): Promise<void> {
+    return this.picture.request(this.project, this.state.frame);
+  }
+
   dispose(): void {
     this.session++;
     this.stopLoop();

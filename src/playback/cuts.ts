@@ -29,6 +29,8 @@ export function layersOf(nodes: readonly SceneNode[]): SceneLayer[] {
 export interface UpcomingStream {
   key: string;
   assetId: string;
+  /** An image: the same picture all the time. */
+  still: boolean;
   /** Source seconds of the first picture that will be needed. */
   time: number;
 }
@@ -45,7 +47,7 @@ export function upcomingStreams(project: Project, frame: number, distance: numbe
     if (at < 0) continue;
     for (const { key, content } of layersOf(evaluateScene(project, at).nodes)) {
       if (content.kind === 'media' && !found.has(key)) {
-        found.set(key, { key, assetId: content.assetId, time: content.sourceTime });
+        found.set(key, { key, assetId: content.assetId, still: content.still, time: content.sourceTime });
       }
     }
   }

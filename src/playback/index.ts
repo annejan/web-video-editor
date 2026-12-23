@@ -1,4 +1,5 @@
 import type { Compositor, EditorStore, Player } from '../core/contracts';
+import type { Project } from '../core/types';
 import { Transport, type TransportMedia } from './transport';
 
 export interface PlayerDeps {
@@ -12,9 +13,17 @@ export function createPlayer({ store, media, createCompositor }: PlayerDeps): Pl
   const transport = new Transport(media, createCompositor, store.getState().project, (frame) => {
     if (store.getState().playhead !== frame) store.set({ playhead: frame });
   });
+  let change: ((p: Project) => Project) | null = null;
+  // The changed copy is kept, because another object would count as another edit.
+  let changed: { from: Project; to: Project } | null = null;
+  const shown = (project: Project): Project => {
+    if (!change) return project;
+    if (changed?.from !== project) changed = { from: project, to: change(project) };
+    return changed.to;
+  };
   const follow = () => {
     const { project, playhead } = store.getState();
-    transport.setProject(project);
+    transport.setProject(shown(project));
     // Our own writes arrive here too, but then the transport is already there.
     if (playhead !== transport.getState().frame) transport.seek(playhead);
   };
@@ -28,6 +37,12 @@ export function createPlayer({ store, media, createCompositor }: PlayerDeps): Pl
     toggle: () => transport.toggle(),
     seek: (frame) => transport.seek(frame),
     refresh: () => transport.refresh(),
+    preview(next) {
+      change = next;
+      changed = null;
+      follow();
+      return transport.redraw();
+    },
     getState: () => transport.getState(),
     subscribe: (fn) => transport.subscribe(fn),
     levels: () => transport.levels(),

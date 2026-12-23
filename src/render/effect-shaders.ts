@@ -5,11 +5,12 @@ const LUMA = 'const vec3 LUMA = vec3(0.2126, 0.7152, 0.0722);';
 const PICTURE = `
 in vec2 vUv;
 uniform sampler2D uPicture;
-uniform vec2 uBox;    // size of the picture in project pixels, with the margin
-uniform vec2 uMargin; // transparent space around the actual content (shadows of titles, spread of a blur)
+uniform vec2 uBox;     // size of what is in the texture, in project pixels
+uniform vec2 uContent; // size of the clip's own picture
+uniform vec2 uMargin;  // from the texture's top left corner to that of the content, see Picture
 out vec4 outColour;
 vec2 contentPosition() { return vUv * uBox - uMargin; }
-vec2 contentSize() { return uBox - 2.0 * uMargin; }
+vec2 contentSize() { return uContent; }
 `;
 
 /** An effect that changes each colour `c` (not premultiplied) by itself. */
@@ -73,7 +74,9 @@ void main() {
 }`;
 
 /**
- * Transparency from the distance to the key colour in the CbCr plane, which leaves brightness out of it.
+ * Transparency from the distance to the key colour in the CbCr plane, which leaves brightness out of it. The unit is
+ * the key's own distance from grey: a filmed green screen is much duller than pure green, and whatever the key,
+ * white, grey and black are at 1. Keys that are almost grey themselves have no such unit and take a fixed one.
  * Spill removal only touches colours within 45 degrees of the key's hue, and pulls them back to that limit: green
  * reflections turn grey while yellow keeps its colour.
  */
@@ -95,9 +98,9 @@ void main() {
   if (s.a <= 0.0) { outColour = vec4(0.0); return; }
   vec3 ycc = toYcc(s.rgb / s.a);
   vec2 keyChroma = toYcc(key).yz;
-  float distance = length(ycc.yz - keyChroma);
-  float kept = smoothstep(similarity, similarity + max(smoothness, 0.001), distance);
   float strength = length(keyChroma);
+  float distance = length(ycc.yz - keyChroma) / max(strength, 0.08);
+  float kept = smoothstep(similarity, similarity + max(smoothness, 0.001), distance);
   if (strength > 0.01) {
     vec2 axis = keyChroma / strength;
     float along = dot(ycc.yz, axis);

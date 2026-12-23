@@ -38,7 +38,7 @@ export function TitleEditor({ clip }: { clip: TitleClip }) {
     <>
       <textarea
         ref={text}
-        className="title-text" aria-label="Text" value={title.text} rows={Math.min(8, Math.max(2, title.text.split('\n').length))}
+        className="title-text" aria-label="Text" dir="auto" value={title.text} rows={Math.min(8, Math.max(2, title.text.split('\n').length))}
         placeholder="Type the title" onChange={(e) => patch({ text: e.currentTarget.value }, true)} onBlur={done} onFocus={() => { textAtFocus.current = title.text; }}
         onKeyDown={(e) => {
           // The field undoes the typing. Before that there is only the title itself, which has just been added perhaps.

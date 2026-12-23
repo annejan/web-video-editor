@@ -1,7 +1,7 @@
 /** Gaussian blur: large radii are done on a reduced picture, so the cost hardly depends on the radius. */
 import { BLUR, BLUR_TAPS, PAD } from './effect-shaders';
 import type { Gl, Target } from './gl';
-import { type Picture, releasePicture, resample } from './picture';
+import { type Picture, releasePicture, resize } from './picture';
 
 /** Area under the normal distribution between 0 and x standard deviations (Abramowitz and Stegun 7.1.27). */
 function normalArea(x: number): number {
@@ -50,10 +50,13 @@ function pad(gl: Gl, picture: Picture, amount: number): Picture {
   const height = (box.height * target.height) / tex.height;
   return {
     ...picture, tex: target, target, box: { width, height },
-    marginX: picture.marginX + (width - box.width) / 2,
-    marginY: picture.marginY + (height - box.height) / 2,
+    marginX: picture.marginX + (shiftX * box.width) / tex.width,
+    marginY: picture.marginY + (shiftY * box.height) / tex.height,
   };
 }
+
+/** Pixels beyond this many radii have no influence on the result: the kernel's reach and that of the reduced copies. */
+export const BLUR_REACH = 3.5;
 
 /** `radius` is the standard deviation in project pixels, as in CSS. The given picture is released. */
 export function blur(gl: Gl, source: Picture, radius: number): Picture {
@@ -66,7 +69,7 @@ export function blur(gl: Gl, source: Picture, radius: number): Picture {
   const { width, height } = picture.tex;
   const halvings = Math.max(0, Math.floor(Math.log2(Math.max(...sigmaIn(picture)) / 4)));
   for (let i = 1; i <= halvings; i++) {
-    picture = resample(gl, picture, Math.max(1, width / 2 ** i), Math.max(1, height / 2 ** i));
+    picture = resize(gl, picture, width / 2 ** i, height / 2 ** i);
   }
 
   const sigmas = sigmaIn(picture);
@@ -84,5 +87,5 @@ export function blur(gl: Gl, source: Picture, radius: number): Picture {
     releasePicture(gl, picture);
     picture = { ...picture, tex: target, target };
   }
-  return halvings > 0 ? resample(gl, picture, width, height) : picture;
+  return halvings > 0 ? resize(gl, picture, width, height) : picture;
 }

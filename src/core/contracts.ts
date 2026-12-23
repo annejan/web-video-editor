@@ -279,8 +279,11 @@ export interface Compositor {
   readonly canvas: HTMLCanvasElement | OffscreenCanvas;
   /** Output pixels; may be smaller than the project for preview. Scene coordinates scale along. */
   setSize(width: number, height: number): void;
-  /** Draws synchronously. A media layer without a frame is skipped. */
-  render(scene: Scene, frames: ReadonlyMap<string, DecodedFrame>): void;
+  /**
+   * Draws synchronously. A media layer without a frame is skipped. `upcoming` are still images that later renders will
+   * need, by asset id and the most urgent first: a large photo goes to the graphics card bit by bit, not at the cut.
+   */
+  render(scene: Scene, frames: ReadonlyMap<string, DecodedFrame>, upcoming?: ReadonlyMap<Id, DecodedFrame>): void;
   /**
    * True while the browser has taken the graphics context away: render() then draws nothing. The compositor recovers
    * by itself and redraws its last scene; the exporter must not encode while this is true.
@@ -310,6 +313,11 @@ export interface Player {
   seek(frame: number): void;
   /** Redraws the current frame, e.g. after an edit. Coalesced. */
   refresh(): void;
+  /**
+   * Shows the project with a change that is not an edit, e.g. without an effect, until it is called with null.
+   * Resolves when that has been drawn.
+   */
+  preview(change: ((p: Project) => Project) | null): Promise<void>;
   getState(): PlayerState;
   subscribe(fn: () => void): () => void;
   /** Current output peaks 0..1, for the meters. */

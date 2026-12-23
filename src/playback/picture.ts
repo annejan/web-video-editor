@@ -90,7 +90,7 @@ export class Picture {
   private async draw({ project, frame, lookAhead }: Request): Promise<void> {
     this.loader ??= new SceneLoader(this.deps.media.createFrameSource());
     // Missing or damaged files leave their layer empty; the media module reports the state of the file.
-    const { scene, frames } = await this.loader.load(project, frame, lookAhead, true);
+    const { scene, frames, upcoming } = await this.loader.load(project, frame, lookAhead, true);
     const { compositor } = this;
     if (!compositor || this.disposed) return;
     const { width, height } = project.settings;
@@ -100,7 +100,7 @@ export class Picture {
       compositor.setSize(w, h);
       this.size = `${w}x${h}`;
     }
-    compositor.render(scene, frames);
+    compositor.render(scene, frames, upcoming);
     this.onDrawn(frame);
   }
 }

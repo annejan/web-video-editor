@@ -4,6 +4,8 @@ import type { Size } from './geometry';
 /** A texture and what is known about its mipmaps. Row 0 is always the top of the picture, colours are premultiplied. */
 export interface Tex extends Size {
   readonly handle: WebGLTexture;
+  /** False when browsers disagree on the size in texels: such a texture may only be read by shares of its size. */
+  exact: boolean;
   mipmapped: boolean;
   /** Current TEXTURE_MIN_FILTER, to avoid needless state changes. */
   minFilter: number;
@@ -98,21 +100,35 @@ export class Gl {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-    return { handle, width, height, mipmapped: false, minFilter: gl.LINEAR };
+    return { handle, width, height, exact: true, mipmapped: false, minFilter: gl.LINEAR };
   }
 
   /** Replaces the texture's picture. Colours arrive in sRGB, premultiplied, first row on top. */
-  upload(tex: Tex, source: TexImageSource, width: number, height: number): void {
+  upload(tex: Tex, source: TexImageSource, width: number, height: number, exact = true): void {
     const { gl } = this;
-    gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(gl.TEXTURE_2D, tex.handle);
-    // Both are ignored for an ImageBitmap, which is stored upright and premultiplied by default.
-    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
-    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+    this.bindForUpload(tex);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, source);
     tex.width = width;
     tex.height = height;
-    tex.mipmapped = false;
+    tex.exact = exact;
+  }
+
+  /** Gives the texture its size, for uploadRows() to fill. */
+  allocate(tex: Tex, width: number, height: number): void {
+    const { gl } = this;
+    this.bindForUpload(tex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, width, height, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    tex.width = width;
+    tex.height = height;
+  }
+
+  /** Uploads part of a picture that has the texture's size. */
+  uploadRows(tex: Tex, source: TexImageSource, first: number, count: number): void {
+    const { gl } = this;
+    this.bindForUpload(tex);
+    gl.pixelStorei(gl.UNPACK_SKIP_ROWS, first);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, first, tex.width, count, gl.RGBA, gl.UNSIGNED_BYTE, source);
+    gl.pixelStorei(gl.UNPACK_SKIP_ROWS, 0);
   }
 
   /** Chooses between bilinear and trilinear sampling, making the mipmaps when they are wanted and not there yet. */
@@ -210,6 +226,16 @@ export class Gl {
     this.programs.clear();
     gl.deleteTexture(this.white.handle);
     gl.deleteVertexArray(this.vertexArray);
+  }
+
+  private bindForUpload(tex: Tex): void {
+    const { gl } = this;
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, tex.handle);
+    // Both are ignored for an ImageBitmap, which is stored upright and premultiplied by default.
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+    tex.mipmapped = false;
   }
 
   private setUniform(program: Program, name: string, value: UniformValue): void {
