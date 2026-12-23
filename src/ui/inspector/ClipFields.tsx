@@ -1,11 +1,12 @@
 import { ops } from '../../core/ops';
 import { store } from '../../core/store';
 import type { BlendMode, Clip, FitMode, Track, Transition, TransitionType } from '../../core/types';
-import type { SelectedGroup } from '../components/clips';
+import { findClip, type SelectedGroup } from '../components/clips';
 import { ColourField, Row, Select } from '../components/fields';
 import { NumberField } from '../components/NumberField';
 import { TimecodeField } from '../components/TimecodeField';
 import { toast } from '../components/ui-state';
+import { changeSpeed } from '../menu/actions';
 import { useEditor } from '../useEditor';
 import { AnimatedField } from './AnimatedField';
 import { soundTarget, transformTarget } from './targets';
@@ -34,9 +35,14 @@ export function CommonFields({ group }: { group: SelectedGroup }) {
   const timed = useEditor((s) => clip.kind === 'media' && s.project.assets[clip.assetId]?.kind !== 'image');
   const ids = [group.video?.clip.id, group.audio?.clip.id].filter((id) => id !== undefined);
   const trim = (delta: number) => {
-    const before = store.getState().project;
     store.edit('Change duration', (p) => ops.trimClip(p, { id: clip.id, edge: 'end', delta }));
-    if (store.getState().project === before && delta > 0) toast('There is no room to make this clip longer: the file or the space on the track ends.');
+    const now = findClip(store.getState().project, clip.id)?.clip.duration ?? 0;
+    if (delta > 0 && now < clip.duration + delta) toast('The clip is as long as it can be: the file or the space on the track ends.');
+  };
+  const move = (delta: number) => {
+    const before = store.getState().project;
+    store.edit('Move clip', (p) => ops.moveClips(p, { ids, anchorId: clip.id, deltaFrames: delta, trackDelta: 0 }));
+    if (store.getState().project === before && delta !== 0) toast('The clip cannot be moved there: it is too far away, or a linked clip is on a locked track.');
   };
   return (
     <>
@@ -54,7 +60,7 @@ export function CommonFields({ group }: { group: SelectedGroup }) {
       </Row>
       <Row label="Position">
         <TimecodeField label="Position on the timeline" frame={clip.start} fps={fps}
-          onCommit={(f) => store.edit('Move clip', (p) => ops.moveClips(p, { ids, anchorId: clip.id, deltaFrames: f - clip.start, trackDelta: 0 }))} />
+          onCommit={(f) => move(f - clip.start)} />
       </Row>
       <Row label="Duration">
         <TimecodeField label="Duration" frame={clip.duration} fps={fps} onCommit={(f) => trim(Math.max(1, f) - clip.duration)} />
@@ -62,9 +68,9 @@ export function CommonFields({ group }: { group: SelectedGroup }) {
       {clip.kind === 'media' && timed && (
         <Row label="Speed">
           <NumberField label="Speed" value={clip.speed * 100} min={5} max={2000} step={5} digits={1} unit="%"
-            onChange={(v) => store.edit('Change speed', (p) => ops.setSpeed(p, { id: clip.id, speed: v / 100 }))} />
+            onChange={(v) => changeSpeed(clip.id, v / 100)} />
           {clip.speed !== 1 && (
-            <button type="button" className="button button-small" onClick={() => store.edit('Change speed', (p) => ops.setSpeed(p, { id: clip.id, speed: 1 }))}>Normal</button>
+            <button type="button" className="button button-small" onClick={() => changeSpeed(clip.id, 1)}>Normal</button>
           )}
         </Row>
       )}

@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { IconButton } from './Button';
+import { leaveField } from './focus';
 
 interface DialogProps {
   title: string;
@@ -50,7 +51,11 @@ export function Dialog({ title, onClose, children, footer, className = '', locke
         if (locked) e.currentTarget.showModal();
         else onClose();
       }}
-      onPointerDown={(e) => { if (!locked && e.target === e.currentTarget) onClose(); }}
+      onPointerDown={(e) => {
+        if (locked || e.target !== e.currentTarget) return;
+        leaveField();
+        onClose();
+      }}
     >
       <div className="dialog-box">
         <header className="dialog-head">

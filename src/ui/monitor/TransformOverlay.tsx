@@ -1,10 +1,12 @@
-import { useEffect, useRef, useState, type PointerEvent } from 'react';
+import { useEffect, useRef, useState, type MouseEvent, type PointerEvent } from 'react';
 import { evalAnimated, setAnimated } from '../../core/animated';
 import { ops } from '../../core/ops';
 import { store } from '../../core/store';
 import type { Id, Transform } from '../../core/types';
 import { selectedGroup, withPartners } from '../components/clips';
+import { leaveField } from '../components/focus';
 import { useSize } from '../components/useSize';
+import { editTitle } from '../menu/actions';
 import { shallowEqual, useEditor } from '../useEditor';
 import { clipAtPoint, pictureBox, type PictureBox } from './box';
 import { usePlaying } from './transport';
@@ -90,6 +92,7 @@ export function TransformOverlay() {
 
   const onPointerDown = (e: PointerEvent) => {
     if (e.button !== 0) return;
+    leaveField();
     const grip = (e.target as Element).getAttribute('data-grip') as Grip | null;
     if (grip && target) {
       begin(grip, target.id, e);
@@ -100,6 +103,13 @@ export function TransformOverlay() {
     const id = clipAtPoint(project, playhead, at.x, at.y);
     store.set({ selection: id ? withPartners(project, [id]).map((m) => m.clip.id) : [] });
     if (id) begin('move', id, e);
+  };
+
+  const onDoubleClick = (e: MouseEvent) => {
+    const at = toProject(e);
+    const { project, playhead } = store.getState();
+    const id = clipAtPoint(project, playhead, at.x, at.y);
+    if (id) editTitle(id);
   };
 
   const onPointerMove = (e: PointerEvent) => {
@@ -168,7 +178,7 @@ export function TransformOverlay() {
   return (
     <svg
       ref={ref} className="transform-overlay" viewBox={`0 0 ${frameWidth} ${frameHeight}`} preserveAspectRatio="none" aria-hidden="true"
-      onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={finish} onPointerCancel={finish}
+      onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={finish} onPointerCancel={finish} onDoubleClick={onDoubleClick}
     >
       {guides.x !== null && <line className="guide" x1={guides.x} x2={guides.x} y1={0} y2={frameHeight} />}
       {guides.y !== null && <line className="guide" y1={guides.y} y2={guides.y} x1={0} x2={frameWidth} />}
