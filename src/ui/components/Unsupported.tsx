@@ -1,3 +1,4 @@
+import { versionText } from '../../version';
 import { Logo } from '../icons';
 
 export function Unsupported({ missing }: { missing: string[] }) {
@@ -11,6 +12,7 @@ export function Unsupported({ missing }: { missing: string[] }) {
         Use a current version of Chrome, Edge or Firefox on a computer. If you do, check that hardware acceleration
         is switched on in the browser’s settings.
       </p>
+      <p className="hint">vidr editor {versionText}</p>
     </main>
   );
 }
@@ -23,6 +25,7 @@ export function StartFailed({ error }: { error: unknown }) {
       <p>Reload the page. If that does not help, this is what went wrong:</p>
       <p className="selectable"><code>{error instanceof Error ? error.message : String(error)}</code></p>
       <p>Your projects and files are still where they were.</p>
+      <p className="hint selectable">vidr editor {versionText}</p>
     </main>
   );
 }

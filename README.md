@@ -1,9 +1,13 @@
 # vidr editor
 
+[![CI](https://github.com/annejan/web-video-editor/actions/workflows/ci.yml/badge.svg)](https://github.com/annejan/web-video-editor/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/annejan/web-video-editor)](https://github.com/annejan/web-video-editor/releases)
+[![Licence: MIT](https://img.shields.io/badge/licence-MIT-blue)](LICENSE)
+
 A multi-track video editor in the spirit of [Kdenlive](https://kdenlive.org/) that runs completely in your browser.
 There is no server behind it: your files never leave your computer.
 
-It is made to be hosted at <https://vidr.nl/editor/>.
+**Use it at <https://vidr.nl/editor/>.** The [changelog](CHANGELOG.md) says what is new.
 
 ![The editor, with a bin, clip properties, two monitors and a timeline with video, title and audio tracks](docs/screenshot.png)
 
@@ -47,7 +51,8 @@ npm run test:e2e    # drives the real interface in Chrome and checks exports wit
 npm run build       # makes dist/
 ```
 
-[DESIGN.md](DESIGN.md) explains how the code is organised and the rules it keeps.
+[DESIGN.md](DESIGN.md) explains how the code is organised and the rules it keeps, and [CONTRIBUTING.md](CONTRIBUTING.md)
+how to send a change.
 
 ## Hosting
 
@@ -55,9 +60,18 @@ npm run build       # makes dist/
 `Content-Security-Policy: default-src 'self'`; the end-to-end tests run under it.
 
 ```sh
-scripts/deploy.sh user@host:/path/to/site/editor/
+scripts/deploy.sh user@host:/path/to/site/editor/ https://site/editor/
 ```
+
+Each [release](https://github.com/annejan/web-video-editor/releases) also has the built files as a zip. `version.json` in the
+build tells its version and commit.
+
+## Releases
+
+The version is kept in `package.json` only. Write the changes under "Unreleased" in the changelog, then run
+`scripts/release.sh 1.2.3`. It sets the version, commits, tags and pushes; GitHub tests the tag and publishes the release.
 
 ## Licence
 
-[MIT](LICENSE). The editor uses [Mediabunny](https://mediabunny.dev/) (MPL-2.0) and React (MIT).
+[MIT](LICENSE). The editor uses [Mediabunny](https://mediabunny.dev/) (MPL-2.0) and React (MIT). The
+build contains their licences in `licences.txt`.

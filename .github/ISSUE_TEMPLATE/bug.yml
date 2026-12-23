@@ -1,0 +1,39 @@
+name: Something does not work
+description: A crash, a wrong picture or sound, lost work, or anything else that is broken
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happens, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps
+      placeholder: |
+        1. Import …
+        2. Drag …
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Under Help > About
+      placeholder: 0.1.0 (d9c9c9d, 2026-12-24)
+    validations:
+      required: true
+  - type: input
+    id: browser
+    attributes:
+      label: Browser and system
+      placeholder: Firefox 162 on Windows 11
+    validations:
+      required: true
+  - type: textarea
+    id: file
+    attributes:
+      label: The file, if it concerns one
+      description: Its format and size, or the output of ffprobe. Everything here is public.

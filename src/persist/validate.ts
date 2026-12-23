@@ -285,7 +285,8 @@ export function validateProject(value: unknown): Project {
   const o = object(value, 'the project');
   if (o.version !== 1) {
     if (typeof o.version === 'number' && o.version > 1) {
-      throw new ProjectFormatError('This project was made with a newer version of the editor.');
+      const by = typeof o.savedWith === 'string' ? ` (${o.savedWith.slice(0, 40)})` : '';
+      throw new ProjectFormatError(`This project was made with a newer version of the editor${by}. Reload the page to get the latest one.`);
     }
     fail('version', `must be 1, not ${describe(o.version)}`);
   }
