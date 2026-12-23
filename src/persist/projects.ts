@@ -1,10 +1,9 @@
 /** Projects in the browser's own storage. */
-import type { EditorStore } from '../core/contracts';
 import type { Id, Project } from '../core/types';
 import { idbDelete, idbGet, idbGetAll, idbTransaction } from './db';
+import { projectFile } from './files';
+import { claimProject, openElsewhere, releaseProject } from './locks';
 import { validateProject } from './validate';
-
-const SAVE_DELAY = 800;
 
 interface StoredProject {
   id: Id;
@@ -15,8 +14,37 @@ interface StoredProject {
   project: Project;
 }
 
+export interface Unstored {
+  project: Project;
+  /** False: only the fact that it is open is new. */
+  edited: boolean;
+  /** The browser has refused to store it. */
+  failed: boolean;
+}
+
+/** What is newer than the storage, by project id. Kept by the autosave, which tries again until it is stored. */
+export const unstored = new Map<Id, Unstored>();
+
+/** A stored project that cannot be read. It stays in storage. */
+export class DamagedProjectError extends Error {
+  override name = 'DamagedProjectError';
+
+  constructor(readonly project: { id: Id; name: string }, cause: unknown) {
+    super(cause instanceof Error ? cause.message : String(cause), { cause });
+  }
+}
+
+/** The project belongs to another tab. */
+export class ProjectBusyError extends Error {
+  override name = 'ProjectBusyError';
+
+  constructor(readonly projectName = '') {
+    super('It is open in another tab.');
+  }
+}
+
 /** `edited` false only records that the project is open now; the time of its last edit stays. */
-async function write(project: Project, edited: boolean): Promise<void> {
+export async function write(project: Project, edited: boolean): Promise<void> {
   const now = Date.now();
   await idbTransaction('projects', 'readwrite', (objects) => {
     const save = (modified: number) => {
@@ -34,83 +62,91 @@ async function write(project: Project, edited: boolean): Promise<void> {
   });
 }
 
-/**
- * Saves the open project shortly after every change, and at once when the page is hidden or another project is
- * opened. Returns a function that saves what is left and stops. `onError` hears about failures, such as a full disk;
- * the project is then tried again with the next change.
- */
-export function autosave(
-  store: EditorStore,
-  onError: (error: unknown) => void = (error) => console.error('The project could not be saved.', error),
-): () => void {
-  let seen = store.getState().project;
-  let pending: { project: Project; edited: boolean } | null = null;
-  let timer: ReturnType<typeof setTimeout> | undefined;
-
-  const flush = (): void => {
-    clearTimeout(timer);
-    timer = undefined;
-    if (!pending) return;
-    const { project, edited } = pending;
-    pending = null;
-    write(project, edited).catch((error: unknown) => {
-      // Keep it for the next flush, unless something newer is waiting already.
-      if (!pending && seen === project) pending = { project, edited };
-      onError(error);
-    });
-  };
-
-  const unsubscribe = store.subscribe(() => {
-    const { project } = store.getState();
-    if (project === seen) return;
-    const switched = project.id !== seen.id;
-    if (switched) flush();
-    pending = { project, edited: !switched };
-    seen = project;
-    clearTimeout(timer);
-    timer = setTimeout(flush, SAVE_DELAY);
-  });
-
-  const onHide = (): void => {
-    if (document.visibilityState === 'hidden') flush();
-  };
-  window.addEventListener('pagehide', flush);
-  document.addEventListener('visibilitychange', onHide);
-
-  return () => {
-    unsubscribe();
-    window.removeEventListener('pagehide', flush);
-    document.removeEventListener('visibilitychange', onHide);
-    flush();
-  };
+function read({ id, name, project }: StoredProject): Project {
+  try {
+    return validateProject(project);
+  } catch (error) {
+    throw new DamagedProjectError({ id, name }, error);
+  }
 }
 
-/** The project that was open last. Null if there is none, or if it cannot be read; it then stays in storage. */
-export async function loadLast(): Promise<Project | null> {
-  const records = await idbGetAll<StoredProject>('projects');
-  records.sort((a, b) => b.opened - a.opened);
-  const last = records[0];
-  if (!last) return null;
+const TAB_KEY = 'vidr.project';
+/** After a reload the page that went away may hold on to the project for a moment. */
+const RELOAD_PATIENCE = 1000;
+
+/** With several tabs, each comes back to its own project after a reload. */
+export function rememberInTab(id: Id): void {
   try {
-    return validateProject(last.project);
-  } catch (error) {
-    console.error(`The last project, ${last.name}, could not be read.`, error);
+    sessionStorage.setItem(TAB_KEY, id);
+  } catch {
+    // Then the tab comes back to the project that was opened last.
+  }
+}
+
+function rememberedInTab(): string | null {
+  try {
+    return sessionStorage.getItem(TAB_KEY);
+  } catch {
     return null;
   }
 }
 
-/** Most recently edited first. */
-export async function listProjects(): Promise<{ id: Id; name: string; modified: number }[]> {
+/**
+ * The project that this tab had open, else the one that was open last, claimed for this tab. Null if there is none.
+ * Throws a `ProjectBusyError` or a `DamagedProjectError` if there is one but it cannot be used.
+ */
+export async function loadLast(): Promise<Project | null> {
   const records = await idbGetAll<StoredProject>('projects');
-  return records
-    .map(({ id, name, modified }) => ({ id, name, modified }))
-    .sort((a, b) => b.modified - a.modified);
+  const own = rememberedInTab();
+  records.sort((a, b) => b.opened - a.opened);
+  const last = records.find((r) => r.id === own) ?? records[0];
+  if (!last) return null;
+  if (!(await claimProject(last.id, RELOAD_PATIENCE))) throw new ProjectBusyError(last.name);
+  try {
+    // Read again: the other page may have stored its last change before it let go.
+    return read((await idbGet<StoredProject>('projects', last.id)) ?? last);
+  } catch (error) {
+    releaseProject(last.id);
+    throw error;
+  }
 }
 
-/** Null if there is no such project; throws a readable error if it is damaged. */
+export interface ListedProject {
+  id: Id;
+  name: string;
+  modified: number;
+  /** Open in another tab. */
+  busy: boolean;
+}
+
+/** Most recently edited first. Also has the projects that could not be stored. */
+export async function listProjects(): Promise<ListedProject[]> {
+  const [records, elsewhere] = await Promise.all([idbGetAll<StoredProject>('projects'), openElsewhere()]);
+  const known = new Map(records.map(({ id, name, modified }) => [id, { id, name, modified }]));
+  for (const [id, { project, edited }] of unstored) if (edited) known.set(id, { id, name: project.name, modified: Date.now() });
+  return [...known.values()].map((p) => ({ ...p, busy: elsewhere.has(p.id) })).sort((a, b) => b.modified - a.modified);
+}
+
+/** The newest version there is. Null if there is no such project; throws a `DamagedProjectError` if it cannot be read. */
 export async function openProject(id: Id): Promise<Project | null> {
+  const waiting = unstored.get(id);
+  if (waiting) return waiting.project;
   const record = await idbGet<StoredProject>('projects', id);
-  return record ? validateProject(record.project) : null;
+  return record ? read(record) : null;
 }
 
-export const deleteProject = (id: Id): Promise<void> => idbDelete('projects', id);
+/** What is stored for a project, readable or not, as a file. */
+export async function storedFile(id: Id): Promise<File | null> {
+  const record = await idbGet<StoredProject>('projects', id);
+  return record ? projectFile(record.name, record.project) : null;
+}
+
+export async function deleteProject(id: Id): Promise<void> {
+  if (!(await claimProject(id))) throw new ProjectBusyError();
+  try {
+    await idbDelete('projects', id);
+    unstored.delete(id);
+  } finally {
+    releaseProject(id);
+  }
+}

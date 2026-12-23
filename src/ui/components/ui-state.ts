@@ -13,8 +13,16 @@ export interface Toast {
   action?: { label: string; run: () => void };
 }
 
+/** A question that has to be answered before something goes on. There is always a Cancel button too. */
+export interface Question {
+  title: string;
+  text: string;
+  answers: { label: string; run: () => void }[];
+}
+
 export interface UiState {
   dialog: DialogName | null;
+  question: Question | null;
   toasts: Toast[];
   /** Marked part of the timeline: the first and the last frame. */
   range: { in: number | null; out: number | null };
@@ -22,9 +30,13 @@ export interface UiState {
   binSelection: Id[];
   /** Files being read, for the progress line in the bin. */
   importing: { done: number; total: number } | null;
+  /** The title whose text gets the keyboard as soon as it is on the screen. */
+  titleToEdit: Id | null;
 }
 
-let state: UiState = { dialog: null, toasts: [], range: { in: null, out: null }, binSelection: [], importing: null };
+let state: UiState = {
+  dialog: null, question: null, toasts: [], range: { in: null, out: null }, binSelection: [], importing: null, titleToEdit: null,
+};
 const listeners = new Set<() => void>();
 
 export const ui = {
@@ -47,11 +59,13 @@ export const closeDialog = (): void => ui.set({ dialog: null });
 
 let nextToast = 1;
 
+/** Messages go after a while, but an error that offers a way out stays until it is dismissed. */
 export function toast(text: string, kind: Toast['kind'] = 'info', detail?: string, action?: Toast['action']): void {
   const id = nextToast++;
   // The same message twice in a row is one toast with a fresh timer.
   const others = state.toasts.filter((t) => t.text !== text || t.detail !== detail);
   ui.set({ toasts: [...others.slice(-4), { id, kind, text, ...(detail ? { detail } : {}), ...(action ? { action } : {}) }] });
+  if (kind === 'error' && action) return;
   setTimeout(() => dismissToast(id), kind === 'error' || action ? 15_000 : 5_000);
 }
 
@@ -62,10 +76,10 @@ export function dismissToast(id: number): void {
 export const isAbort = (error: unknown): boolean => error instanceof DOMException && error.name === 'AbortError';
 
 /** Shows a failure in words. A cancelled picker is not a failure. */
-export function toastError(what: string, error: unknown): void {
+export function toastError(what: string, error: unknown, action?: Toast['action']): void {
   if (isAbort(error)) return;
   console.error(what, error);
-  toast(what, 'error', error instanceof Error ? error.message : String(error));
+  toast(what, 'error', error instanceof Error ? error.message : String(error), action);
 }
 
 /** Runs something asynchronous from an event handler and reports its failure. */

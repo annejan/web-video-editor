@@ -18,10 +18,11 @@
 .param.is-animated .param-key { color: var(--link); }
 .param.is-animated .param-label { color: var(--link); }
 
-.keyframes { grid-column: 1 / -1; display: flex; align-items: center; gap: 3px; padding: 1px 0 6px; }
+.keyframes { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 3px; padding: 1px 0 6px; }
 .keyframes .icon-button { width: 20px; height: 20px; }
+.keyframes .hint { flex-basis: 100%; }
 .keyframes .select { flex: none; width: 92px; height: 22px; font-size: 12px; }
-.key-strip { position: relative; flex: 1; height: 18px; margin: 0 6px; background: linear-gradient(#343846, #343846) center / 100% 3px no-repeat; touch-action: none; }
+.key-strip { position: relative; flex: 1; min-width: 60px; height: 18px; margin: 0 6px; background: linear-gradient(#343846, #343846) center / 100% 3px no-repeat; touch-action: none; }
 .key-dot { position: absolute; top: 50%; width: 10px; height: 10px; margin: -5px; padding: 0; border: 1px solid #14506f; border-radius: 1px; background: var(--link); transform: rotate(45deg); touch-action: none; cursor: ew-resize; }
 .key-dot:hover { background: #fff; }
 

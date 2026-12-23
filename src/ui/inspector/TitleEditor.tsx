@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import { ops } from '../../core/ops';
 import { store } from '../../core/store';
 import type { TitleClip, TitleStyle } from '../../core/types';
@@ -5,7 +6,7 @@ import { IconButton } from '../components/Button';
 import { Check, ColourField, Row } from '../components/fields';
 import { NumberField } from '../components/NumberField';
 import { Slider } from '../components/Slider';
-import { attempt, toast } from '../components/ui-state';
+import { attempt, toast, ui, useUi } from '../components/ui-state';
 import { canAskFonts, cssFamily, GENERIC, readLocalFonts, useFonts } from './fonts';
 
 const ALIGN = [
@@ -23,11 +24,28 @@ export function TitleEditor({ clip }: { clip: TitleClip }) {
   );
   const done = () => store.endCoalesce();
 
+  const text = useRef<HTMLTextAreaElement>(null);
+  const textAtFocus = useRef(title.text);
+  const wanted = useUi((s) => s.titleToEdit === clip.id);
+  useEffect(() => {
+    if (!wanted) return;
+    text.current?.focus();
+    text.current?.select();
+    ui.set({ titleToEdit: null });
+  }, [wanted]);
+
   return (
     <>
       <textarea
+        ref={text}
         className="title-text" aria-label="Text" value={title.text} rows={Math.min(8, Math.max(2, title.text.split('\n').length))}
-        placeholder="Type the title" onChange={(e) => patch({ text: e.currentTarget.value }, true)} onBlur={done}
+        placeholder="Type the title" onChange={(e) => patch({ text: e.currentTarget.value }, true)} onBlur={done} onFocus={() => { textAtFocus.current = title.text; }}
+        onKeyDown={(e) => {
+          // The field undoes the typing. Before that there is only the title itself, which has just been added perhaps.
+          if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.key.toLowerCase() !== 'z' || title.text !== textAtFocus.current) return;
+          e.preventDefault();
+          store.undo();
+        }}
       />
       <Row label="Font">{(id) => <FontSelect id={id} value={title.fontFamily} onChange={(fontFamily) => patch({ fontFamily })} />}</Row>
       <Row label="Style">
@@ -90,7 +108,12 @@ function FontSelect({ id, value, onChange }: { id: string; value: string; onChan
   const known = GENERIC.some((g) => g.value === value) || families.some((f) => cssFamily(f) === value);
   return (
     <>
-      <select id={id} className="select" value={value} onChange={(e) => onChange(e.currentTarget.value)}>
+      <select id={id} className="select" value={value} onChange={(e) => {
+        onChange(e.currentTarget.value);
+        // Otherwise the next letter key picks another font in place of a tool.
+        e.currentTarget.blur();
+      }}
+      >
         {!known && <option value={value}>{value.split(',')[0]?.replace(/"/g, '')}</option>}
         <optgroup label="General">{GENERIC.map((g) => <option key={g.value} value={g.value}>{g.label}</option>)}</optgroup>
         <optgroup label={complete ? 'On this computer' : 'Common fonts'}>

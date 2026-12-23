@@ -2,7 +2,7 @@ import type { ImportItem } from '../../core/contracts';
 import { ops } from '../../core/ops';
 import { store } from '../../core/store';
 import { fpsValue } from '../../core/time';
-import type { Asset, Id } from '../../core/types';
+import type { Asset, Id, Track } from '../../core/types';
 import { media } from '../../media';
 import { nearestRate } from '../components/rates';
 import { attempt, toast, ui } from '../components/ui-state';
@@ -33,16 +33,30 @@ export async function importItems(items: ImportItem[]): Promise<Id[]> {
   if (already) toast(`${plural(already, 'file is', 'files are')} already in the bin.`);
   if (!fresh.length) return known;
 
-  ui.set({ importing: { done: 0, total: fresh.length } });
+  const assets = await readFiles(fresh);
+  if (assets.length) {
+    store.edit(`Import ${plural(assets.length, 'file')}`, (p) => ops.addAssets(p, assets));
+    ui.set({ binSelection: assets.map((a) => a.id) });
+    if (!before.length) offerSettings(assets);
+  }
+  return [...known, ...assets.map((a) => a.id)];
+}
+
+/**
+ * Reads files for the open project, shows the progress and reports what fails. Reading takes a while: when another
+ * project has been opened by then, the files do not belong in it, and the answer is empty.
+ */
+export async function readFiles(items: ImportItem[]): Promise<Asset[]> {
+  const { id, name } = store.getState().project;
+  ui.set({ importing: { done: 0, total: items.length } });
   try {
-    const { assets, errors } = await media.importFiles(fresh, (done, total) => ui.set({ importing: { done, total } }));
-    if (assets.length) {
-      store.edit(`Import ${plural(assets.length, 'file')}`, (p) => ops.addAssets(p, assets));
-      ui.set({ binSelection: assets.map((a) => a.id) });
-      if (!before.length) offerSettings(assets);
-    }
+    const { assets, errors } = await media.importFiles(items, (done, total) => ui.set({ importing: { done, total } }));
     for (const e of errors) toast(`${e.name} was not imported.`, 'error', e.message);
-    return [...known, ...assets.map((a) => a.id)];
+    if (store.getState().project.id === id || !assets.length) return assets;
+    const what = assets.length === 1 ? `${assets[0]!.name} was` : `${assets.length} files were`;
+    toast(`${what} not imported.`, 'error', `Another project was opened in the meantime. Open “${name}” and import again.`);
+    for (const asset of assets) void media.forget(asset.id);
+    return [];
   } finally {
     ui.set({ importing: null });
   }
@@ -57,7 +71,7 @@ async function relinkSame(lost: Asset[], items: ImportItem[]): Promise<Id[]> {
 /** The first video decides nothing by itself, but its size and speed are usually what the project should have. */
 function offerSettings(assets: Asset[]): void {
   const video = assets.find((a) => a.kind === 'video')?.video;
-  const { settings, tracks } = store.getState().project;
+  const { id, settings, tracks } = store.getState().project;
   if (!video || tracks.some((t) => t.clips.length)) return;
   const fps = video.fps > 0 ? nearestRate(video.fps) : settings.fps;
   const even = (n: number) => Math.max(2, Math.round(n / 2) * 2);
@@ -67,7 +81,7 @@ function offerSettings(assets: Asset[]): void {
   const name = `${size.width} × ${size.height}, ${Number(fpsValue(fps).toFixed(3))} fps`;
   toast('This video has another size or frame rate than the project.', 'info', undefined, {
     label: `Use ${name}`,
-    run: () => store.edit('Project settings', (p) => ops.setSettings(p, { ...size, fps })),
+    run: () => store.edit('Project settings', (p) => (p.id === id ? ops.setSettings(p, { ...size, fps }) : p)),
   });
 }
 
@@ -85,26 +99,35 @@ export const pickAndRelink = (assets: Asset[]): void => attempt('The files could
 
 export const reconnect = (): void => attempt('The files could not be opened again.', () => media.requestPermissions());
 
-/** Removes assets and the clips that use them. The files themselves are cleaned up later: see `pruneMedia`. */
+/**
+ * Removes assets and the clips that use them, except those that a locked track needs. The files themselves are
+ * cleaned up later: see `pruneMedia`.
+ */
 export function removeAssets(ids: Id[]): void {
-  const { project, clipMonitor } = store.getState();
-  const names = ids.flatMap((id) => project.assets[id]?.name ?? []);
-  if (!names.length) return;
-  const wanted = new Set(ids);
-  const uses = project.tracks.flatMap((t) => t.clips).filter((c) => c.kind === 'media' && wanted.has(c.assetId)).length;
-  if (clipMonitor.assetId && wanted.has(clipMonitor.assetId)) store.set({ clipMonitor: { assetId: null, in: null, out: null } });
-  store.edit(`Remove ${plural(names.length, 'file')}`, (p) => ids.reduce((q, id) => ops.removeAsset(q, id), p));
-  ui.set({ binSelection: ui.getState().binSelection.filter((id) => !wanted.has(id)) });
-  if (uses) {
-    const after = store.getState().project;
-    const undo = () => {
+  const { project } = store.getState();
+  const known = ids.flatMap((id) => project.assets[id] ?? []);
+  if (!known.length) return;
+  store.edit(`Remove ${plural(known.length, 'file')}`, (p) => ids.reduce((q, id) => ops.removeAsset(q, id), p));
+  const after = store.getState().project;
+  ui.set({ binSelection: ui.getState().binSelection.filter((id) => after.assets[id]) });
+  const [removed, kept] = [known.filter((a) => !after.assets[a.id]), known.filter((a) => after.assets[a.id])];
+  if (kept.length) {
+    const tracks = project.tracks.filter((t) => t.locked && usesOn(t, kept) > 0).map((t) => t.name).join(' and ');
+    toast(`${kept.length === 1 ? `${kept[0]!.name} is` : `${kept.length} files are`} used on a locked track. Unlock ${tracks} first.`, 'error');
+  }
+  const uses = project.tracks.reduce((n, t) => n + usesOn(t, removed), 0);
+  if (!uses) return;
+  toast(`Removed ${removed.length === 1 ? removed[0]!.name : plural(removed.length, 'file')} and ${plural(uses, 'clip')} from the timeline.`, 'info', undefined, {
+    label: 'Undo',
+    run() {
       if (store.getState().project === after) store.undo();
       else toast('Something else has changed since then. Go back step by step with Undo in the Edit menu.');
-    };
-    toast(`Removed ${names.length === 1 ? names[0] : plural(names.length, 'file')} and ${plural(uses, 'clip')} from the timeline.`, 'info', undefined,
-      { label: 'Undo', run: undo });
-  }
+    },
+  });
 }
+
+const usesOn = (track: Track, assets: Asset[]): number =>
+  track.clips.filter((c) => c.kind === 'media' && assets.some((a) => a.id === c.assetId)).length;
 
 export function openInMonitor(id: Id): void {
   const { clipMonitor } = store.getState();

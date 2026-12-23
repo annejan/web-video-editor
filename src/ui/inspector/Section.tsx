@@ -1,10 +1,20 @@
-import type { ReactNode } from 'react';
+import { type ReactNode, useEffect } from 'react';
 import { useStored } from '../components/stored';
 import { Icon } from '../icons';
 
+interface SectionProps {
+  id: string;
+  title: string;
+  children: ReactNode;
+  action?: ReactNode;
+  /** Something in it is needed now: unfolds it. */
+  wanted?: boolean;
+}
+
 /** A part of the inspector that folds away. Remembers whether it was open. */
-export function Section({ id, title, children, action }: { id: string; title: string; children: ReactNode; action?: ReactNode }) {
+export function Section({ id, title, children, action, wanted = false }: SectionProps) {
   const [open, setOpen] = useStored<boolean>(`section.${id}`, true, (v) => typeof v === 'boolean');
+  useEffect(() => { if (wanted) setOpen(true); }, [wanted, setOpen]);
   return (
     <section className="section">
       <header className="section-head">

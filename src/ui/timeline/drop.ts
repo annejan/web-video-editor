@@ -7,7 +7,8 @@ import type { Asset, Id, Project } from '../../core/types';
 import { media } from '../../media';
 import { ASSET_DRAG_TYPE, dragPayload, usableStreams } from '../bin/drag';
 import type { AssetDrag, Streams } from '../bin/drag';
-import { attempt, toast, ui } from '../components/ui-state';
+import { readFiles } from '../bin/import';
+import { attempt, toast } from '../components/ui-state';
 import { isProjectFile } from '../menu/project-files';
 import { layoutTracks, nearestTrackIndex, trackHeights } from './layout';
 import { clearLive, live, setLive } from './live';
@@ -203,7 +204,9 @@ export function onDrop(e: DragEvent): void {
 async function importAndPlace(items: ImportItem[], at: { trackId: Id | null; start: number; mode: Mode }): Promise<void> {
   const known = await knownAssets(items);
   const fresh = items.filter((item) => !known.has(item));
-  const added = await importFresh(fresh);
+  const { id } = store.getState().project;
+  const added = fresh.length > 0 ? await readFiles(fresh) : [];
+  if (store.getState().project.id !== id) return;
   // In the order they were dropped; a file that could not be read leaves no hole.
   const assets = items.flatMap((item) => known.get(item) ?? added.find((a) => a.name === item.file.name && a.size === item.file.size) ?? []);
   if (assets.length === 0) return;
@@ -228,18 +231,6 @@ async function knownAssets(items: ImportItem[]): Promise<Map<ImportItem, Asset>>
     known.set(item, asset);
   }
   return known;
-}
-
-async function importFresh(items: ImportItem[]): Promise<Asset[]> {
-  if (items.length === 0) return [];
-  ui.set({ importing: { done: 0, total: items.length } });
-  try {
-    const { assets, errors } = await media.importFiles(items, (done, total) => ui.set({ importing: { done, total } }));
-    for (const { name, message } of errors) toast(`${name} was not imported.`, 'error', message);
-    return assets;
-  } finally {
-    ui.set({ importing: null });
-  }
 }
 
 /** One after the other from the drop position. */

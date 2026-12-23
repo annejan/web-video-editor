@@ -1,5 +1,8 @@
 import type { Rational } from './types';
 
+/** The last frame that anything can be at. No real project comes near, and sums of such positions stay exact. */
+export const MAX_FRAME = 1e9;
+
 export const fpsValue = (fps: Rational): number => fps.num / fps.den;
 
 export const framesToSeconds = (frames: number, fps: Rational): number => (frames * fps.den) / fps.num;

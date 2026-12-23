@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { formatTimecode, parseTimecode } from '../../core/time';
 import type { Rational } from '../../core/types';
 
@@ -13,9 +13,15 @@ interface TimecodeFieldProps {
 
 /** A time code that can be typed over; a sign makes it relative. */
 export function TimecodeField({ label, frame, fps, disabled, onCommit, className = '' }: TimecodeFieldProps) {
+  /** From the moment the field has the focus: it stands still then, also while the film plays. */
   const [draft, setDraft] = useState<string | null>(null);
+  const before = useRef('');
   const commit = () => {
     if (draft === null) return;
+    if (draft === before.current) {
+      setDraft(null);
+      return;
+    }
     const typed = parseTimecode(draft, fps);
     setDraft(null);
     if (typed === null) return;
@@ -27,7 +33,7 @@ export function TimecodeField({ label, frame, fps, disabled, onCommit, className
       type="text" className={`timecode ${className}`} aria-label={label} autoComplete="off" spellCheck={false} disabled={disabled}
       title={`${label}. Type 1:02 (minutes and seconds), 12.5 (seconds), 125 (frames), +10 or -10`}
       value={draft ?? formatTimecode(frame, fps)}
-      onFocus={(e) => { setDraft(formatTimecode(frame, fps)); e.currentTarget.select(); }}
+      onFocus={(e) => { before.current = formatTimecode(frame, fps); setDraft(before.current); e.currentTarget.select(); }}
       onChange={(e) => setDraft(e.currentTarget.value)}
       onBlur={commit}
       onKeyDown={(e) => {

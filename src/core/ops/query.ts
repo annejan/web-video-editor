@@ -1,5 +1,5 @@
 /** Read-only questions about a project. */
-import { framesToSeconds } from '../time';
+import { framesToSeconds, MAX_FRAME } from '../time';
 import type { Clip, Id, MediaClip, Project, Rational, Track, TrackKind } from '../types';
 
 /** Fractions of a frame by which a clip may pass the edges of its source: container times are rounded. */
@@ -79,6 +79,10 @@ export function rankOfTrack(project: Project, trackIndex: number): number {
   const videos = project.tracks.filter((t) => t.kind === 'video').length;
   return trackIndex < videos ? videos - 1 - trackIndex : trackIndex - videos;
 }
+
+/** Whether a clip ends beyond the last possible frame. Such a project could not be opened again. */
+export const isTooLong = (project: Project): boolean =>
+  project.tracks.some(({ clips }) => clips.length > 0 && clipEnd(clips.at(-1)!) > MAX_FRAME);
 
 export const countTracks = (project: Project, kind: TrackKind): number =>
   project.tracks.reduce((n, t) => n + (t.kind === kind ? 1 : 0), 0);

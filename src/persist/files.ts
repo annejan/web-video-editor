@@ -14,8 +14,22 @@ function fileName(name: string): string {
   return `${safe || 'project'}.vidr.json`;
 }
 
-export const toFile = (project: Project): File =>
-  new File([JSON.stringify(project, null, 1)], fileName(project.name), { type: 'application/json' });
+export const projectFile = (name: string, content: unknown): File =>
+  new File([JSON.stringify(content, null, 1)], fileName(name), { type: 'application/json' });
+
+export const toFile = (project: Project): File => projectFile(project.name, project);
+
+/** Whether two versions of a project have the same content. */
+export function sameProject(a: Project, b: Project): boolean {
+  if (a === b) return true;
+  // Checking a project also puts its fields in a fixed order.
+  const plain = (p: Project): string => JSON.stringify(validateProject(p));
+  try {
+    return plain(a) === plain(b);
+  } catch {
+    return false;
+  }
+}
 
 /** Checks everything; throws an error that can be shown to the user. */
 export async function fromFile(file: File): Promise<Project> {

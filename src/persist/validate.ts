@@ -2,14 +2,13 @@
 import { EFFECT_DEFS, effectDef } from '../core/effect-defs';
 import { anim } from '../core/animated';
 import { hasPicture, hasSound } from '../core/factory';
+import { MAX_FRAME } from '../core/time';
 import type {
   Animated, Asset, Clip, EffectInstance, Id, Keyframe, Marker, Project, ProjectSettings, TitleStyle, Track, Transition,
 } from '../core/types';
 
 type Json = Record<string, unknown>;
 
-/** Positions beyond this are no real project, and sums of them stay exact. */
-const MAX_FRAME = 1e9;
 const MAX_NUMBER = 1e12;
 const FORBIDDEN = new Set(['__proto__', 'constructor', 'prototype']);
 

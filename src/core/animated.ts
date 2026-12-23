@@ -1,3 +1,4 @@
+import { MAX_FRAME } from './time';
 import type { Animated, Easing, Keyframe } from './types';
 
 export const anim = (value: number): Animated => ({ value, keyframes: [] });
@@ -77,6 +78,9 @@ export function removeKeyframe(a: Animated, frame: number): Animated {
   return { value: keyframes.length === 0 ? a.keyframes[index]!.value : a.value, keyframes };
 }
 
+/** The value that the animation has at `frame` becomes the constant value. */
+export const removeAllKeyframes = (a: Animated, frame: number): Animated => (a.keyframes.length === 0 ? a : anim(evalAnimated(a, frame)));
+
 /** A keyframe already at the destination is replaced. */
 export function moveKeyframe(a: Animated, from: number, to: number): Animated {
   const target = Math.round(to);
@@ -87,13 +91,20 @@ export function moveKeyframe(a: Animated, from: number, to: number): Animated {
   return { ...a, keyframes };
 }
 
+/** The first frame without another keyframe, from `to` on in steps of `step`: a keyframe that is moved harms no other. */
+export function freeFrame(a: Animated, from: number, to: number, step: number): number {
+  let frame = to;
+  while (step !== 0 && frame !== from && a.keyframes.some((k) => k.frame === frame)) frame += step;
+  return frame;
+}
+
 /** Maps the time of every keyframe. When two land on the same frame the later one stays: it shapes what follows. */
 export function retimeKeyframes(a: Animated, map: (frame: number) => number): Animated {
   if (a.keyframes.length === 0) return a;
   const keyframes: Keyframe[] = [];
   for (const k of a.keyframes) {
     // Adding 0 turns -0 into 0.
-    const frame = Math.round(map(k.frame)) + 0;
+    const frame = Math.min(MAX_FRAME, Math.max(-MAX_FRAME, Math.round(map(k.frame)))) + 0;
     if (keyframes.at(-1)?.frame === frame) keyframes.pop();
     keyframes.push({ ...k, frame });
   }

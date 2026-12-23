@@ -5,7 +5,7 @@ import type { Clip, Id, Project, Track, TrackKind } from '../../core/types';
 import { findClip } from '../components/clips';
 import { ui } from '../components/ui-state';
 import { keyLabel } from '../keys';
-import { hasClipboard, linkSelection, place, runShortcut, unlinkSelection } from '../menu/actions';
+import { addTitle, changeSpeed, editTitle, hasClipboard, linkSelection, place, runShortcut, unlinkSelection } from '../menu/actions';
 import type { MenuEntry } from './ContextMenu';
 import { setTrackHeights, saveTrackHeights } from './layout';
 import { withLinks } from './selection';
@@ -22,7 +22,7 @@ function pasteAt(frame: number): void {
 }
 
 export function openInClipMonitor(clip: Clip): void {
-  if (clip.kind !== 'media') return;
+  if (clip.kind !== 'media') return editTitle(clip.id);
   const { project } = store.getState();
   const length = (clip.duration / fpsValue(project.settings.fps)) * clip.speed;
   const still = project.assets[clip.assetId]?.kind === 'image';
@@ -86,7 +86,7 @@ export function clipMenu(clip: Clip, track: Track, frame: number): MenuEntry[] {
       label: 'Speed', disabled: locked || media === null || still,
       items: SPEEDS.map((speed) => ({
         label: `${speed * 100}%`, checked: Math.abs((media?.speed ?? 1) - speed) < 0.001,
-        run: () => store.edit('Change speed', (p) => ops.setSpeed(p, { id: clip.id, speed })),
+        run: () => changeSpeed(clip.id, speed),
       })),
     },
     'separator',
@@ -106,7 +106,7 @@ export function gapMenu(track: Track | null, frame: number): MenuEntry[] {
     },
     { label: 'Paste here', disabled: !hasClipboard(), run: () => pasteAt(frame) },
     'separator',
-    { label: 'Add title here', run: () => { place('Add title', (p) => ops.placeTitle(p, { trackId: picture ? track.id : null, start: frame })); } },
+    { label: 'Add title here', run: () => addTitle(picture ? track.id : null, frame) },
     { label: 'Add colour here', run: () => { place('Add colour', (p) => ops.placeColor(p, { trackId: picture ? track.id : null, start: frame })); } },
     { label: 'Add marker here', run: () => store.edit('Add marker', (p) => ops.addMarker(p, frame)) },
     'separator',

@@ -1,4 +1,5 @@
 /** The one table of keyboard shortcuts: the handler, the tooltips, the menus and the help all read it. */
+import { leaveField } from './components/focus';
 
 export type ShortcutGroup = 'Playback' | 'Marks and placing' | 'Tools' | 'Editing' | 'View' | 'Project';
 
@@ -67,6 +68,9 @@ const NAMES: Record<string, string> = {
   ' ': 'Space', ArrowLeft: 'Left', ArrowRight: 'Right', ArrowUp: 'Up', ArrowDown: 'Down', '=': '+', _: '-', '−': '-',
 };
 
+/** What the browser itself would do something else with. These work in every field, menu and dialog. */
+const EVERYWHERE = new Set(['Ctrl+S', 'F1']);
+
 /** The event in the notation of the table, e.g. `Ctrl+Shift+Z`. */
 export function combinationOf(e: Pick<KeyboardEvent, 'key' | 'code' | 'ctrlKey' | 'metaKey' | 'altKey' | 'shiftKey'>): string {
   let key = NAMES[e.key] ?? e.key;
@@ -95,7 +99,9 @@ const VALUE_KEYS = new Set(['Left', 'Right', 'Up', 'Down', 'Home', 'End']);
 
 function belongsToControl(target: EventTarget | null, combination: string, pointerFocus: boolean): boolean {
   if (!(target instanceof HTMLElement)) return false;
-  if (target.isContentEditable || target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement) return true;
+  if (target.isContentEditable || target instanceof HTMLTextAreaElement) return true;
+  // Letters choose from a list, but it has no undo of its own.
+  if (target instanceof HTMLSelectElement) return !combination.startsWith('Ctrl+');
   if (target instanceof HTMLInputElement) {
     if (TEXT_INPUTS.has(target.type)) return true;
     if (target.type === 'range') return VALUE_KEYS.has(combination.replace('Shift+', ''));
@@ -108,6 +114,18 @@ function belongsToControl(target: EventTarget | null, combination: string, point
 export function installKeys(run: (id: ShortcutId) => void): () => void {
   let pointerFocus = false;
   const onPointer = () => { pointerFocus = true; };
+  const onEverywhere = (e: KeyboardEvent) => {
+    const combination = combinationOf(e);
+    const id = shortcutFor(combination);
+    if (!id || !EVERYWHERE.has(combination) || e.isComposing) return;
+    e.preventDefault();
+    // Help is a dialog too, and would close the one that is open.
+    if (e.repeat || (id === 'shortcuts' && document.querySelector('dialog[open]'))) return;
+    const field = document.activeElement;
+    leaveField();
+    run(id);
+    if (id === 'save' && field instanceof HTMLElement) field.focus({ preventScroll: true });
+  };
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.key === 'Tab') pointerFocus = false;
     if (e.defaultPrevented || e.isComposing || document.querySelector('dialog[open]')) return;
@@ -124,10 +142,13 @@ export function installKeys(run: (id: ShortcutId) => void): () => void {
     if (e.key === ' ' && pointerFocus && e.target instanceof HTMLButtonElement) e.preventDefault();
   };
   window.addEventListener('pointerdown', onPointer, true);
+  // Before menus and fields, which keep keys to themselves.
+  window.addEventListener('keydown', onEverywhere, true);
   window.addEventListener('keydown', onKeyDown);
   window.addEventListener('keyup', onKeyUp);
   return () => {
     window.removeEventListener('pointerdown', onPointer, true);
+    window.removeEventListener('keydown', onEverywhere, true);
     window.removeEventListener('keydown', onKeyDown);
     window.removeEventListener('keyup', onKeyUp);
   };

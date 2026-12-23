@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { evalAnimated } from '../../src/core/animated';
 import { findClip, linkedClips, maxClipDuration, ops } from '../../src/core/ops';
+import { MAX_FRAME } from '../../src/core/time';
 import type { Clip, Project } from '../../src/core/types';
+import { validateProject } from '../../src/persist/validate';
 import { checkInvariants, clipAt, deepFreeze, lock, mediaAt, newProject, put, spans, track } from './helpers';
 
 const move = (p: Project, clips: Clip[], deltaFrames: number, trackDelta = 0) =>
@@ -268,15 +270,77 @@ describe('deleting and gaps', () => {
   });
 });
 
+describe('keyframes of split clips', () => {
+  const key = (frame: number, value: number) => ({ frame, value, easing: 'linear' as const });
+  const faded = () => {
+    const p = put(newProject(), 'film', 'V1', 0, 200);
+    return ops.updateClip(p, clipAt(p, 'A1').id, (c) => (c.kind === 'media' ? { ...c, volume: { value: 1, keyframes: [key(20, 1), key(40, 0.2)] } } : c));
+  };
+
+  it('become a plain value in a part where nothing changes', () => {
+    const after = ops.splitAt(faded(), { frame: 100 });
+    expect(mediaAt(after, 'A1').volume.keyframes).toHaveLength(2);
+    expect(mediaAt(after, 'A1', 1).volume).toEqual({ value: 0.2, keyframes: [] });
+    expect(mediaAt(ops.splitAt(faded(), { frame: 10 }), 'A1').volume).toEqual({ value: 1, keyframes: [] });
+  });
+
+  it('stay as they are in a part that they still shape, and after a trim', () => {
+    const split = ops.splitAt(faded(), { frame: 30 });
+    expect(mediaAt(split, 'A1', 1).volume.keyframes.map((k) => k.frame)).toEqual([-10, 10]);
+    const p = faded();
+    const trimmed = ops.trimClip(p, { id: clipAt(p, 'A1').id, edge: 'start', delta: 100 });
+    expect(mediaAt(trimmed, 'A1').volume.keyframes.map((k) => k.frame)).toEqual([-80, -60]);
+    expect(ops.trimClip(trimmed, { id: clipAt(p, 'A1').id, edge: 'start', delta: -100 })).toEqual(p);
+  });
+});
+
+describe('the last possible frame', () => {
+  it('is not passed, so that every project can be opened again', () => {
+    let p = ops.placeTitle(newProject(), { trackId: null, start: 0, duration: 100 }).project;
+    const { id } = clipAt(p, 'V1');
+    const far = MAX_FRAME * 10;
+    expect(ops.moveClips(p, { ids: [id], anchorId: id, deltaFrames: far, trackDelta: 0 })).toBe(p);
+    expect(ops.trimClip(p, { id, edge: 'end', delta: far })).toBe(p);
+    expect(ops.insertSpace(p, { frame: 0, delta: far })).toBe(p);
+    expect(ops.placeTitle(p, { trackId: null, start: far })).toEqual({ project: p, clipIds: [] });
+    expect(ops.placeAsset(p, { assetId: 'film', trackId: null, start: far, mode: 'overwrite' })).toEqual({ project: p, clipIds: [] });
+    expect(ops.pasteClips(p, { data: ops.copyClips(p, [id]), frame: far })).toEqual({ project: p, clipIds: [] });
+    expect(ops.addMarker(p, far).markers[0]!.frame).toBe(MAX_FRAME);
+    p = ops.moveClips(p, { ids: [id], anchorId: id, deltaFrames: MAX_FRAME - 100, trackDelta: 0 });
+    expect(clipAt(p, 'V1').start).toBe(MAX_FRAME - 100);
+    expect(ops.setSettings(p, { fps: { num: 60, den: 1 } })).toBe(p);
+    expect(validateProject(p)).toEqual(p);
+  });
+});
+
 describe('speed', () => {
-  it('keeps the source range and stops at the next clip', () => {
-    const p = put(pair(), 'music', 'A1', 180, 10);
+  it('keeps the source range', () => {
+    const p = put(pair(), 'music', 'A1', 200, 10);
     const { id } = clipAt(p, 'V1');
     const slow = ops.setSpeed(p, { id, speed: 0.5 });
-    expect([spans(slow, 'V1'), spans(slow, 'A1')]).toEqual([['100-180'], ['100-180', '180-190']]);
+    expect([spans(slow, 'V1'), spans(slow, 'A1')]).toEqual([['100-200'], ['100-200', '200-210']]);
     expect(mediaAt(slow, 'V1')).toMatchObject({ sourceIn: 2, speed: 0.5 });
     expect(ops.setSpeed(p, { id, speed: 1 })).toBe(p);
     for (const speed of [0, -1, NaN, Infinity]) expect(ops.setSpeed(p, { id, speed })).toBe(p);
+  });
+
+  it('does nothing without room before the next clip, also when that is on the partner’s track', () => {
+    const p = put(pair(), 'music', 'A1', 180, 10);
+    expect(ops.setSpeed(p, { id: clipAt(p, 'V1').id, speed: 0.5 })).toBe(p);
+    expect(spans(ops.setSpeed(p, { id: clipAt(p, 'V1').id, speed: 0.7 }), 'V1')).toEqual(['100-171']);
+  });
+
+  it('comes back to the old length between two clips, whatever the speed was', () => {
+    let p = put(newProject(), 'film', 'V1', 0, 250);
+    p = ops.splitAt(ops.splitAt(p, { frame: 90 }), { frame: 181 });
+    const { id } = clipAt(p, 'V1', 1);
+    for (const speed of [1.3, 3.3, 7, 20, 100]) {
+      const back = ops.setSpeed(ops.setSpeed(p, { id, speed }), { id, speed: 1 });
+      const { start, duration } = clipAt(back, 'V1', 1);
+      expect(start).toBe(90);
+      expect(Math.abs(duration - 91)).toBeLessThanOrEqual(Math.ceil(speed / 2));
+      expect(mediaAt(back, 'V1', 1).speed).toBe(1);
+    }
   });
 
   it('stretches keyframes with the content', () => {

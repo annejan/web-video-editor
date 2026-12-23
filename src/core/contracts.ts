@@ -6,7 +6,8 @@ import type {
 
 /* ---------- core/ops.ts: `export const ops: Ops` ----------
  * Pure functions. Return the SAME project object when nothing changes. They never produce overlapping or
- * unsorted clips, non-integer positions, negative starts, or durations below 1, and never touch locked tracks.
+ * unsorted clips, non-integer positions, negative starts, durations below 1 or anything beyond MAX_FRAME, and never
+ * touch locked tracks.
  */
 export interface Ops {
   createProject(settings?: Partial<ProjectSettings>, name?: string): Project;
@@ -60,7 +61,7 @@ export interface Ops {
   /** Removes the link between clips; `link` gives them one common linkId. */
   unlinkClips(p: Project, ids: Id[]): Project;
   linkClips(p: Project, ids: Id[]): Project;
-  /** Keeps the source range, so duration changes; linked partners follow. Later clips are not overwritten: duration is clamped to the gap. */
+  /** Keeps the source range, so duration changes; linked partners follow. Does nothing when there is no room for that before the next clip. */
   setSpeed(p: Project, a: { id: Id; speed: number }): Project;
   updateClip(p: Project, id: Id, fn: (clip: Clip) => Clip): Project;
 
@@ -366,10 +367,16 @@ export interface ExportCapabilities {
 //   sink null: writes to a temporary OPFS file (falls back to memory) and returns it as `file`.
 
 /* ---------- persist/index.ts ---------- */
-// export function autosave(store: EditorStore): () => void          // debounced to IndexedDB, flushes on pagehide/visibilitychange
-// export function loadLast(): Promise<Project | null>
-// export function listProjects(): Promise<{ id: Id; name: string; modified: number }[]>
-// export function openProject(id: Id): Promise<Project | null>
-// export function deleteProject(id: Id): Promise<void>
+// export function autosave(store, onError?): () => void              // debounced to IndexedDB, flushes on pagehide/visibilitychange
+// export const unsavedProjects: { get(): readonly Project[]; subscribe(fn) }   // what the browser refused to store; kept and tried again
+// export function claimProject(id: Id): Promise<boolean>             // false: open in another tab. autosave() claims what is opened
+// export function releaseProject(id: Id): void                       // autosave() does it once a closed project is stored
+// export function openElsewhere(): Promise<Set<Id>>                  // projects that other tabs have open
+// export function loadLast(): Promise<Project | null>                // claims it; ProjectBusyError, DamagedProjectError
+// export function listProjects(): Promise<{ id: Id; name: string; modified: number; busy: boolean }[]>
+// export function openProject(id: Id): Promise<Project | null>       // DamagedProjectError when it cannot be read
+// export function storedFile(id: Id): Promise<File | null>           // what is stored, also when it is damaged
+// export function deleteProject(id: Id): Promise<void>               // ProjectBusyError when another tab has it open
+// export function sameProject(a: Project, b: Project): boolean
 // export function toFile(project: Project): File                     // <name>.vidr.json
 // export function fromFile(file: File): Promise<Project>             // validates everything; throws with a readable message

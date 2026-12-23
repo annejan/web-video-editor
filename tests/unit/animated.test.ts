@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  addKeyframe, anim, ease, evalAnimated, moveKeyframe, removeKeyframe, retimeKeyframes, setAnimated,
+  addKeyframe, anim, ease, evalAnimated, freeFrame, moveKeyframe, removeAllKeyframes, removeKeyframe, retimeKeyframes, setAnimated,
 } from '../../src/core/animated';
 import type { Animated, Easing } from '../../src/core/types';
 import { deepFreeze } from './helpers';
@@ -59,6 +59,19 @@ describe('animated values', () => {
     expect(moveKeyframe(ramp, 0, 20).keyframes.map((k) => [k.frame, k.value])).toEqual([[10, 100], [20, 0]]);
     expect(moveKeyframe(ramp, 1, 5)).toBe(ramp);
     expect(moveKeyframe(ramp, 10, 10)).toBe(ramp);
+  });
+
+  it('removes all keyframes and keeps the value at a frame', () => {
+    expect(removeAllKeyframes(ramp, 5)).toEqual(anim(50));
+    const still = anim(3);
+    expect(removeAllKeyframes(still, 5)).toBe(still);
+  });
+
+  it('finds a place next to other keyframes', () => {
+    expect(freeFrame(ramp, 20, 10, 1)).toBe(11);
+    expect(freeFrame(ramp, 20, 10, -1)).toBe(9);
+    expect(freeFrame(ramp, 20, 5, 1)).toBe(5);
+    expect(freeFrame(addKeyframe(ramp, 11), 12, 10, 1)).toBe(12);
   });
 
   it('keeps the later keyframe when two land on one frame', () => {

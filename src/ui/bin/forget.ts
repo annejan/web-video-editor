@@ -1,6 +1,6 @@
 import { store } from '../../core/store';
 import { pruneStoredMedia } from '../../media';
-import { listProjects, openProject } from '../../persist';
+import { listProjects, openElsewhere, openProject } from '../../persist';
 
 /**
  * Frees the storage of files that no project uses any more. Removing an asset can be undone, so its file is
@@ -8,6 +8,8 @@ import { listProjects, openProject } from '../../persist';
  */
 export async function pruneMedia(): Promise<void> {
   try {
+    // Another tab may just have read files that are not in a stored project yet.
+    if ((await openElsewhere()).size > 0) return;
     const keep = new Set<string>();
     for (const { id } of await listProjects()) {
       const project = await openProject(id);

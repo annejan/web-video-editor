@@ -4,7 +4,8 @@ import { ops } from '../../core/ops';
 import { store } from '../../core/store';
 import type { Id, Project, TrackKind } from '../../core/types';
 import { usableStreams } from '../bin/drag';
-import { openDialog, toast } from '../components/ui-state';
+import { findClip } from '../components/clips';
+import { openDialog, toast, ui } from '../components/ui-state';
 import type { ShortcutId } from '../keys';
 import { activeTransport, monitorAsset, seekFrame, shuttle } from '../monitor/transport';
 import { saveToFile } from './project-files';
@@ -134,7 +135,7 @@ export const SHORTCUT_ACTIONS: Record<ShortcutId, () => void> = {
   'zoom-out': zoomBy(1 / 1.25),
   'zoom-fit': () => window.dispatchEvent(new CustomEvent('vidr:zoom-fit')),
 
-  save: () => saveToFile(),
+  save: saveToFile,
   shortcuts: () => openDialog('shortcuts'),
 };
 
@@ -142,9 +143,27 @@ export const runShortcut = (id: ShortcutId): void => SHORTCUT_ACTIONS[id]();
 
 /* ---------- not on a key ---------- */
 
-export const addTitle = (): void => {
-  place('Add title', (p) => ops.placeTitle(p, { trackId: null, start: store.getState().playhead }));
+/** Selects a title and puts the keyboard in its text, in the properties. */
+export function editTitle(id: Id): void {
+  if (findClip(store.getState().project, id)?.clip.kind !== 'title') return;
+  if (!store.getState().selection.includes(id)) store.set({ selection: [id] });
+  ui.set({ titleToEdit: id });
+}
+
+/** Ready to type. By default at the playhead, where nothing is in its way. */
+export const addTitle = (trackId: Id | null = null, start: number = store.getState().playhead): void => {
+  const [id] = place('Add title', (p) => ops.placeTitle(p, { trackId, start }));
+  if (id) editTitle(id);
 };
+
+/** Says why when it is not possible. */
+export function changeSpeed(id: Id, speed: number): void {
+  const old = findClip(store.getState().project, id)?.clip;
+  store.edit('Change speed', (p) => ops.setSpeed(p, { id, speed }));
+  const now = findClip(store.getState().project, id)?.clip;
+  if (now !== old || (old?.kind === 'media' && old.speed === speed)) return;
+  toast('There is no room for this speed: the clip or its partner would run into the next one, or is on a locked track. Make room behind it first.', 'error');
+}
 
 export const addColour = (): void => {
   place('Add colour', (p) => ops.placeColor(p, { trackId: null, start: store.getState().playhead }));

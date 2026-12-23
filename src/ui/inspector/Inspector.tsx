@@ -1,6 +1,7 @@
 import { store } from '../../core/store';
 import type { Clip } from '../../core/types';
 import { useSelectedGroup } from '../components/clips';
+import { useUi } from '../components/ui-state';
 import { Icon } from '../icons';
 import { linkSelection, SHORTCUT_ACTIONS, unlinkSelection } from '../menu/actions';
 import { useEditor } from '../useEditor';
@@ -32,6 +33,7 @@ export function Inspector() {
 
 function ClipInspector() {
   const group = useSelectedGroup();
+  const titleWanted = useUi((s) => s.titleToEdit !== null);
   if (!group) return null;
   const { video, audio } = group;
   const clip = (video ?? audio)!.clip;
@@ -40,7 +42,7 @@ function ClipInspector() {
     <>
       {locked && <p className="locked-note"><Icon name="lock" size={14} /> The track is locked. Unlock it to make changes.</p>}
       <fieldset disabled={locked}>
-        {video?.clip.kind === 'title' && <Section id="title" title="Title"><TitleEditor clip={video.clip} /></Section>}
+        {video?.clip.kind === 'title' && <Section id="title" title="Title" wanted={titleWanted}><TitleEditor clip={video.clip} /></Section>}
         <Section id="clip" title="Clip">
           <CommonFields group={group} />
           {clip.kind === 'media' && <SourceButton clip={clip} />}
