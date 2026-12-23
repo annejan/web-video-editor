@@ -54,7 +54,7 @@ describe('evaluateScene', () => {
     const [key, blur] = clipAt(p, 'V1').effects;
     p = ops.updateEffect(p, id, blur!.id, (e) => ({ ...e, params: { radius: { value: 0, keyframes: [{ frame: 0, value: 0, easing: 'linear' }, { frame: 20, value: 20, easing: 'linear' }] } } }));
     expect(layer(p, 5).effects).toEqual([
-      { type: 'chroma-key', params: { similarity: 0.25, smoothness: 0.08, spill: 0.5 }, colors: { key: '#00ff00' } },
+      { type: 'chroma-key', params: { similarity: 0.4, smoothness: 0.15, spill: 0.5 }, colors: { key: '#00ff00' } },
       { type: 'blur', params: { radius: 5 }, colors: {} },
     ]);
     p = ops.updateEffect(p, id, key!.id, (e) => ({ ...e, enabled: false }));

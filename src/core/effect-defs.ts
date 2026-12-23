@@ -54,8 +54,9 @@ export const EFFECT_DEFS: readonly EffectDef[] = [
   video('blur', 'Gaussian blur', 'Blur and sharpen', [p('radius', 'Radius', 0, 100, 0.5, 10, 'px')]),
   video('sharpen', 'Sharpen', 'Blur and sharpen', [p('amount', 'Amount', 0, 4, 0.01, 0.6)]),
   video('chroma-key', 'Chroma key', 'Keying', [
-    p('similarity', 'Similarity', 0, 1, 0.005, 0.25),
-    p('smoothness', 'Smoothness', 0, 1, 0.005, 0.08),
+    // Shares of the way from the key colour to grey, so that they suit a dull green screen as well as a bright one.
+    p('similarity', 'Similarity', 0, 1, 0.005, 0.4),
+    p('smoothness', 'Smoothness', 0, 1, 0.005, 0.15),
     p('spill', 'Spill removal', 0, 1, 0.01, 0.5),
   ], [{ key: 'key', label: 'Key colour', default: '#00ff00' }]),
   video('crop', 'Crop', 'Shape', [
