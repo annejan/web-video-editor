@@ -121,10 +121,11 @@ test('an effect does not soften a photo that is larger than the frame', async ({
 
 test('long rolling credits stay sharp', async ({ editor }) => {
   await setUp(editor, {});
-  // 48,000 pixels high: twelve times the size at which a title still is a single texture.
-  const text = Array.from({ length: 3000 }, () => '\u2014'.repeat(20)).join('\n');
-  await placeTitle(editor, { text, fontSize: 16, lineHeight: 1, shadow: false }, 5000);
-  await expect.poll(() => contrast(editor, 'y')).toBeGreaterThan(160);
+  // 96,000 pixels high: many times the size at which a title still is a single texture. Full blocks give broad stripes
+  // of pure white in any font.
+  const text = Array.from({ length: 3000 }, () => '\u2588'.repeat(20)).join('\n');
+  await placeTitle(editor, { text, fontSize: 16, lineHeight: 2, shadow: false }, 5000);
+  await expect.poll(() => contrast(editor, 'y')).toBeGreaterThan(240);
 });
 
 test('a line that begins with a Hebrew letter runs from right to left', async ({ editor }) => {
