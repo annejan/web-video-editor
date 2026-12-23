@@ -36,3 +36,5 @@ export const media: MediaService = {
  * projects, not only of the open one.
  */
 export const pruneStoredMedia = (keep: ReadonlySet<Id>): Promise<void> => pruneStored(keep);
+
+export { assetOfFile } from './same-file';

@@ -5,6 +5,7 @@ import type { Compositor, ExportOptions, ExportProgress, MediaService } from '..
 import { fpsValue, framesToSeconds } from '../core/time';
 import type { Project } from '../core/types';
 import { type LoadedScene, SceneLoader } from '../playback/scene-loader';
+import { damagedParts, describeDamage } from './damage';
 import { ContextLostError, ExportError } from './errors';
 import { CONTAINERS } from './formats';
 import type { OutputFile } from './output-file';
@@ -13,7 +14,7 @@ import type { ExportPlan } from './preflight';
 import { markVp9ColorSpace, outputColorSpace, YuvConverter } from './yuv-converter';
 
 export interface ExportDeps {
-  media: Pick<MediaService, 'status' | 'problem' | 'createFrameSource' | 'openAudio'>;
+  media: Pick<MediaService, 'status' | 'problem' | 'damage' | 'createFrameSource' | 'openAudio'>;
   createCompositor(canvas: OffscreenCanvas): Compositor;
 }
 
@@ -132,7 +133,7 @@ class VideoPart {
 
   constructor(
     private readonly project: Project, private readonly plan: ExportPlan, config: NonNullable<ExportOptions['video']>,
-    deps: ExportDeps,
+    private readonly deps: ExportDeps,
   ) {
     this.canvas = new OffscreenCanvas(config.width, config.height);
     const colorSpace = outputColorSpace(config.codec);
@@ -195,7 +196,9 @@ class VideoPart {
       },
     });
     if (missing.length > 0 && !this.disposed) {
-      throw new ExportError(`The picture of ${missing.join(' and ')} could not be read. Check the file, or remove the clip.`);
+      const { from, to, options } = this.plan;
+      const damage = damagedParts(this.project, from, to, { ...options, audio: null }, this.deps.media);
+      throw new ExportError(describeDamage(this.project, damage) ?? `The picture of ${missing.join(' and ')} could not be read. Check the file, or remove the clip.`);
     }
     return result;
   }
@@ -294,8 +297,11 @@ class AudioPart {
     this.mix.dispose();
   }
 
-  /** A file that breaks off halfway gives silence from there on, and is then marked as faulty. */
+  /** A file that breaks off halfway gives silence from there on, and is then marked as faulty or damaged. */
   private checkFiles(): void {
+    const { from, to, options } = this.plan;
+    const damage = describeDamage(this.project, damagedParts(this.project, from, to, { ...options, video: null }, this.deps.media));
+    if (damage) throw new ExportError(damage);
     for (const id of this.mix.assetIds) {
       if (this.deps.media.status(id) === 'ready') continue;
       const name = this.project.assets[id]?.name ?? id;

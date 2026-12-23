@@ -4,6 +4,7 @@ import type { ExportOptions, MediaService } from '../core/contracts';
 import { evaluateAudio, projectDuration } from '../core/evaluate';
 import { fpsValue, framesToSeconds } from '../core/time';
 import type { Project } from '../core/types';
+import { damagedParts, describeDamage } from './damage';
 import { AUDIO_CODEC_NAMES, ExportError, VIDEO_CODEC_NAMES } from './errors';
 import { CONTAINERS, encodableSampleRate, evenSize } from './formats';
 
@@ -51,7 +52,8 @@ function usedAssets(project: Project, from: number, to: number, options: ExportO
 
 /** Refuses to start with files that are not there, instead of leaving them black or silent in the result. */
 export function checkMedia(
-  project: Project, from: number, to: number, options: ExportOptions, media: Pick<MediaService, 'status' | 'problem'>,
+  project: Project, from: number, to: number, options: ExportOptions,
+  media: Pick<MediaService, 'status' | 'problem' | 'damage'>,
 ): void {
   const used = usedAssets(project, from, to, options);
   const missing: string[] = [];
@@ -71,6 +73,8 @@ export function checkMedia(
   if (missing.length > 0) parts.push(`These files are missing: ${missing.join(', ')}. Find them again or remove their clips.`);
   if (unusable.length > 0) parts.push(`These files cannot be used: ${unusable.join(', ')}.`);
   if (loading.length > 0) parts.push(`These files are still being opened: ${loading.join(', ')}. Try again in a moment.`);
+  const damage = describeDamage(project, damagedParts(project, from, to, options, media));
+  if (damage) parts.push(damage);
   if (parts.length > 0) throw new ExportError(parts.join(' '));
 }
 
