@@ -8,6 +8,8 @@ import { acquireMedia, type MediaLease, type OpenMedia } from './open-media';
 import { getEntry, reportDamage } from './registry';
 import { TIME_TOLERANCE, VideoStream } from './video-stream';
 
+/** Key frames tried after a damaged picture before the rest of the file is left for later. */
+const MAX_DAMAGED_KEYS = 20;
 /** Failed attempts at one picture before the last resort. */
 const MAX_FAILURES = 3;
 
@@ -159,7 +161,7 @@ class KeyedStream {
         } else if (fragile) {
           console.warn(`Decoding failed at ${formatTime(job.time)}.`, error);
           // It is not tried again for each picture up to the next key frame. What comes before is still attempted.
-          reportDamage(job.assetId, { stream: 'picture', from: target, to: await nextKeyFrame(media, target) });
+          reportDamage(job.assetId, { stream: 'picture', from: target, to: await nextReadable(media, stream, target) });
           return null;
         } else if (!job.resolve) {
           return null;
@@ -203,6 +205,20 @@ class KeyedStream {
     this.picture = null;
     this.fragile = null;
   }
+}
+
+/** Source time of the first key frame after `target` that can be decoded, so that one spot is reported in one piece. */
+async function nextReadable(media: OpenMedia, stream: VideoStream, target: number): Promise<number> {
+  let time = await nextKeyFrame(media, target);
+  for (let i = 0; i < MAX_DAMAGED_KEYS && time !== Infinity; i++) {
+    try {
+      await stream.exactFrameAt(time + media.origin);
+      break;
+    } catch {
+      time = await nextKeyFrame(media, time + TIME_TOLERANCE);
+    }
+  }
+  return time;
 }
 
 /** Source time of the first key frame after `target`; Infinity if there is none or it cannot be found. */
