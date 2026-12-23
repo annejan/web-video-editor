@@ -12,6 +12,8 @@ type Frames = ReadonlyMap<string, DecodedFrame>;
 
 /** Largest intermediate picture, in pixels. Only strongly enlarged clips with effects get there. */
 const MAX_EFFECT_PIXELS = 4096 * 4096;
+/** Milliseconds that a render may spend on the pictures of later ones. */
+const PREPARE_TIME = 6;
 
 /** Everything that lives in the graphics context and has to be made again after it was lost. */
 interface Resources {
@@ -53,7 +55,7 @@ class WebGLCompositor implements Compositor {
     if (this.canvas.height !== h) this.canvas.height = h;
   }
 
-  render(scene: Scene, frames: Frames): void {
+  render(scene: Scene, frames: Frames, upcoming?: Frames): void {
     if (this.disposed) return;
     this.last = { scene, frames };
     if (this.context.isContextLost()) return;
@@ -66,6 +68,7 @@ class WebGLCompositor implements Compositor {
     gl.clear(frame, ...parseHex(scene.background), 1);
     for (const node of scene.nodes) this.drawNode(this.resources, frame, scene, node, frames);
     gl.pass(null, PRESENT_FRAGMENT, { uPicture: frame });
+    if (upcoming) this.prepare(sources, upcoming);
   }
 
   dispose(): void {
@@ -76,6 +79,13 @@ class WebGLCompositor implements Compositor {
     this.canvas.removeEventListener('webglcontextrestored', this.onRestored);
     // The context itself stays usable: a canvas gives the same one to the next compositor.
     this.releaseResources();
+  }
+
+  private prepare(sources: SourceTextures, stills: Frames): void {
+    const start = performance.now();
+    for (const [assetId, { image }] of stills) {
+      while (!sources.prepare(assetId, image)) if (performance.now() - start > PREPARE_TIME) return;
+    }
   }
 
   private readonly onLost = (event: Event): void => {
@@ -195,7 +205,7 @@ class WebGLCompositor implements Compositor {
       return region && sources.titlePicture(key, content.title, region);
     }
     const picture = content.kind === 'media'
-      ? sources.frame(key, content.assetId, frames.get(key))
+      ? sources.frame(key, content.assetId, content.still, frames.get(key))
       : { tex: gl.white, rotation: 0 as const, box: { width: scene.width, height: scene.height } };
     if (!picture) return null;
     const box = fitBox(picture.box, layer.fit, scene);

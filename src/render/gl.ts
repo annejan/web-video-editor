@@ -113,6 +113,24 @@ export class Gl {
     tex.exact = exact;
   }
 
+  /** Gives the texture its size, for uploadRows() to fill. */
+  allocate(tex: Tex, width: number, height: number): void {
+    const { gl } = this;
+    this.bindForUpload(tex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, width, height, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    tex.width = width;
+    tex.height = height;
+  }
+
+  /** Uploads part of a picture that has the texture's size. */
+  uploadRows(tex: Tex, source: TexImageSource, first: number, count: number): void {
+    const { gl } = this;
+    this.bindForUpload(tex);
+    gl.pixelStorei(gl.UNPACK_SKIP_ROWS, first);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, first, tex.width, count, gl.RGBA, gl.UNSIGNED_BYTE, source);
+    gl.pixelStorei(gl.UNPACK_SKIP_ROWS, 0);
+  }
+
   /** Chooses between bilinear and trilinear sampling, making the mipmaps when they are wanted and not there yet. */
   setMipmaps(tex: Tex, wanted: boolean): void {
     const { gl } = this;

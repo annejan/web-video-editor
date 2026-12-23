@@ -278,8 +278,11 @@ export interface Compositor {
   readonly canvas: HTMLCanvasElement | OffscreenCanvas;
   /** Output pixels; may be smaller than the project for preview. Scene coordinates scale along. */
   setSize(width: number, height: number): void;
-  /** Draws synchronously. A media layer without a frame is skipped. */
-  render(scene: Scene, frames: ReadonlyMap<string, DecodedFrame>): void;
+  /**
+   * Draws synchronously. A media layer without a frame is skipped. `upcoming` are still images that later renders will
+   * need, by asset id and the most urgent first: a large photo goes to the graphics card bit by bit, not at the cut.
+   */
+  render(scene: Scene, frames: ReadonlyMap<string, DecodedFrame>, upcoming?: ReadonlyMap<Id, DecodedFrame>): void;
   /**
    * True while the browser has taken the graphics context away: render() then draws nothing. The compositor recovers
    * by itself and redraws its last scene; the exporter must not encode while this is true.
