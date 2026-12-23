@@ -126,7 +126,7 @@ test('playing backwards shows the pictures on the way', async ({ editor, page })
   await editor.seek(179);
   await editor.expectColour('blue');
   await page.evaluate(() => void window.__vidr.player.play(-1));
-  await expect.poll(() => editor.playhead()).toBeLessThan(110);
+  await expect.poll(() => editor.playhead(), { intervals: [50] }).toBeLessThan(110);
   await editor.expectColour('lime');
   await expect.poll(() => editor.playhead(), { timeout: 15_000 }).toBe(0);
   await editor.expectColour('red');
