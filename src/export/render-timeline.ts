@@ -188,8 +188,11 @@ class VideoPart {
 
   private async load(index: number): ReturnType<SceneLoader['load']> {
     const missing: string[] = [];
-    const result = await this.loader.load(this.project, this.plan.from + index, LOOK_AHEAD, false, (assetId, time) => {
-      missing.push(`“${this.project.assets[assetId]?.name ?? assetId}” at ${time.toFixed(2)} s`);
+    const result = await this.loader.load(this.project, this.plan.from + index, {
+      lookAhead: LOOK_AHEAD,
+      onMissing: (assetId, time) => {
+        missing.push(`“${this.project.assets[assetId]?.name ?? assetId}” at ${time.toFixed(2)} s`);
+      },
     });
     if (missing.length > 0 && !this.disposed) {
       throw new ExportError(`The picture of ${missing.join(' and ')} could not be read. Check the file, or remove the clip.`);
@@ -198,7 +201,7 @@ class VideoPart {
   }
 
   /** Draws once more if the graphics driver restarted in the middle: a half-drawn frame must not end up in the file. */
-  private async draw({ scene, frames }: LoadedScene, timestamp: number, duration: number, signal: AbortSignal): Promise<VideoFrame> {
+  private async draw({ scene, frames }: Omit<LoadedScene, 'late'>, timestamp: number, duration: number, signal: AbortSignal): Promise<VideoFrame> {
     for (let attempt = 1; ; attempt++) {
       if (this.compositor.contextLost) await this.contextBack(signal);
       signal.throwIfAborted();

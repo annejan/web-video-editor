@@ -193,6 +193,14 @@ export interface EditorStore {
 
 export type AssetStatus = 'ready' | 'loading' | 'needs-permission' | 'missing' | 'error';
 
+/** A stretch of a file, in source seconds, that cannot be decoded although the rest can. */
+export interface Damage {
+  stream: 'picture' | 'sound';
+  from: number;
+  /** Infinity: to the end. */
+  to: number;
+}
+
 export interface ImportItem {
   file: File;
   /** Chromium: kept in IndexedDB so the file is reopened after a reload without copying it. Without it the file is copied to OPFS. */
@@ -229,6 +237,8 @@ export interface MediaService {
    * e.g. when there was no room to keep a copy, so the file must be chosen again after a reload.
    */
   problem(assetId: Id): string | null;
+  /** What was found to be damaged so far. The status stays 'ready', because the rest of the file can be used. */
+  damage(assetId: Id): readonly Damage[];
   /** Called on any status, thumbnail or waveform change. */
   subscribe(fn: () => void): () => void;
   /** Cached, low-priority. Do not close the bitmap. */
@@ -255,10 +265,13 @@ export interface FrameSource {
   /**
    * The picture shown at `time`. Going forward in small steps on one streamKey is a sequential decode and fast;
    * jumps reseek. Before the first picture gives the first, past the end gives the last. The frame belongs to the source and
-   * stays valid until the next get() on the same streamKey, release() or dispose(). Never close it.
+   * stays valid until a later get() on the same streamKey has given its frame, release() or dispose(). Never close it.
    * Overlapping get() calls on one streamKey run in order; with `latestOnly`, waiting ones that were overtaken give null.
+   * Aborting `hurry` ends a long wait: the source then gives the nearest picture it has come across so far.
    */
-  get(req: { assetId: Id; streamKey: string; time: number; latestOnly?: boolean }): Promise<DecodedFrame | null>;
+  get(req: {
+    assetId: Id; streamKey: string; time: number; latestOnly?: boolean; hurry?: AbortSignal;
+  }): Promise<DecodedFrame | null>;
   /** Opens a stream ahead of a cut so that its first get() is immediate. */
   prepare(req: { assetId: Id; streamKey: string; time: number }): void;
   /** Closes every stream whose key is not listed. */
