@@ -76,10 +76,11 @@ function ask(painter: Painter, key: string, request: Omit<Request, 'wanted'>): v
   timer = setTimeout(pump, SETTLE_MS);
 }
 
-/** The painter is about to draw something else, or is gone. */
-export function forgetRequests(painter: Painter): void {
+/** The painters are about to draw something else, or are gone. */
+export function forgetRequests(painters: ReadonlySet<Painter>): void {
   for (const [key, request] of queue) {
-    if (request.wanted.delete(painter) && request.wanted.size === 0) queue.delete(key);
+    for (const painter of request.wanted) if (painters.has(painter)) request.wanted.delete(painter);
+    if (request.wanted.size === 0) queue.delete(key);
   }
 }
 

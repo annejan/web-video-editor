@@ -1,13 +1,10 @@
 import { memo } from 'react';
 import type { CSSProperties } from 'react';
-import { formatTimecode, fpsValue } from '../../core/time';
-import type { Asset, Clip, Rational, TransitionType, TrackKind } from '../../core/types';
-import { ClipCanvas } from './ClipCanvas';
+import { formatTimecode } from '../../core/time';
+import type { Clip, Rational, TransitionType, TrackKind } from '../../core/types';
 
 /** Below these widths a clip leaves out what could not be read or grabbed anyway. */
-const PLAIN = 5;
 const WITH_HANDLES = 14;
-const WITH_PICTURE = 16;
 const WITH_LABEL = 30;
 
 const TRANSITION_NAMES: Record<TransitionType, string> = {
@@ -17,7 +14,6 @@ const TRANSITION_NAMES: Record<TransitionType, string> = {
 
 export interface ClipViewProps {
   clip: Clip;
-  asset: Asset | undefined;
   kind: TrackKind;
   trackName: string;
   locked: boolean;
@@ -31,6 +27,10 @@ export interface ClipViewProps {
   height: number;
   zoom: number;
   fps: Rational;
+  /** Too narrow for anything but its colour. */
+  plain: boolean;
+  /** Its picture or waveform is on the canvas under it. */
+  media: boolean;
   selected: boolean;
   ghost: boolean;
   offline: boolean;
@@ -44,9 +44,8 @@ function describe({ clip, trackName, fps, offline, selected }: ClipViewProps): s
 }
 
 export const ClipView = memo(function ClipView(props: ClipViewProps) {
-  const { clip, asset, kind, locked, left, width, cut, full, height, zoom, fps, selected, ghost, offline, focusable } = props;
+  const { clip, kind, locked, left, width, cut, full, height, zoom, plain, media, selected, ghost, offline, focusable } = props;
   const type = clip.kind === 'media' ? kind : clip.kind;
-  const plain = full < PLAIN;
   const handles = full >= WITH_HANDLES && !locked;
   const drawn = height - 2;
   const labelled = full >= WITH_LABEL;
@@ -56,13 +55,10 @@ export const ClipView = memo(function ClipView(props: ClipViewProps) {
 
   return (
     <div
-      className={`tl-clip tl-clip--${type}${selected ? ' is-selected' : ''}${ghost ? ' is-ghost' : ''}${offline ? ' is-offline' : ''}${plain ? (full > 2 ? ' is-plain is-edged' : ' is-plain') : ''}`}
+      className={`tl-clip tl-clip--${type}${selected ? ' is-selected' : ''}${ghost ? ' is-ghost' : ''}${offline ? ' is-offline' : ''}${media ? ' has-media' : ''}${plain ? (full > 2 ? ' is-plain is-edged' : ' is-plain') : ''}`}
       style={style} data-testid={`clip-${clip.id}`} data-clip-id={clip.id}
       role="button" aria-pressed={selected} aria-label={describe(props)} tabIndex={focusable ? 0 : -1}
     >
-      {clip.kind === 'media' && asset && !offline && full >= WITH_PICTURE && (
-        <ClipCanvas clip={clip} asset={asset} kind={kind} width={width} height={drawn} offset={cut} zoom={zoom} fps={fpsValue(fps)} />
-      )}
       {!plain && (clip.fadeIn > 0 || clip.fadeOut > 0) && (
         <Fades width={width} height={drawn} cut={cut} full={full} fadeIn={clip.fadeIn * zoom} fadeOut={clip.fadeOut * zoom} />
       )}
