@@ -2,9 +2,10 @@
 import type { Ops } from '../contracts';
 import { createTrack, DEFAULT_MARKER_COLOR, DEFAULT_SETTINGS, newId } from '../factory';
 import { retimeKeyframes } from '../animated';
+import { MAX_FRAME } from '../time';
 import type { Marker, Project, ProjectSettings, Rational, Track, TrackKind } from '../types';
 import { clamp, fitExtras, mapAnimated, whole } from './clip';
-import { clipEnd, countTracks, locateClips } from './query';
+import { clipEnd, countTracks, isTooLong, locateClips } from './query';
 import { finish, mapClips, removeClips } from './tracks';
 
 const MAX_SIZE = 16384;
@@ -85,7 +86,8 @@ export const setSettings: Ops['setSettings'] = (p, patch) => {
       transitionIn: clip.transitionIn && { ...clip.transitionIn, duration: clip.transitionIn.duration * ratio },
     });
   });
-  const markers = p.markers.map((m) => ({ ...m, frame: Math.round(m.frame * ratio) }));
+  if (isTooLong(rescaled)) return p;
+  const markers = p.markers.map((m) => ({ ...m, frame: markerFrame(m.frame * ratio) }));
   return { ...rescaled, settings, markers };
 };
 
@@ -148,11 +150,13 @@ export const moveTrack: Ops['moveTrack'] = (p, trackId, toIndex) => {
   return to === from ? p : { ...p, tracks: p.tracks.toSpliced(from, 1).toSpliced(to, 0, track) };
 };
 
+const markerFrame = (frame: number, fallback = 0): number => clamp(whole(frame, fallback), 0, MAX_FRAME);
+
 const byFrame = (a: Marker, b: Marker): number => a.frame - b.frame;
 
 /** A second marker on the same frame is not made; a name given for it goes to the one that is there. */
 export const addMarker: Ops['addMarker'] = (p, frame, name) => {
-  const at = Math.max(0, whole(frame));
+  const at = markerFrame(frame);
   const existing = p.markers.find((m) => m.frame === at);
   if (existing) return name === undefined ? p : updateMarker(p, existing.id, { name });
   const marker = { id: newId(), frame: at, name: name ?? `Marker ${p.markers.length + 1}`, color: DEFAULT_MARKER_COLOR };
@@ -166,7 +170,7 @@ export const updateMarker: Ops['updateMarker'] = (p, id, patch) => {
   const index = p.markers.findIndex((m) => m.id === id);
   const old = p.markers[index];
   if (!old) return p;
-  const next: Marker = { ...old, ...patch, id: old.id, frame: Math.max(0, whole(patch.frame ?? NaN, old.frame)) };
+  const next: Marker = { ...old, ...patch, id: old.id, frame: markerFrame(patch.frame ?? NaN, old.frame) };
   if (next.frame === old.frame && next.name === old.name && next.color === old.color) return p;
   return { ...p, markers: p.markers.with(index, next).sort(byFrame) };
 };

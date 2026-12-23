@@ -171,7 +171,11 @@ export const setSpeed: Ops['setSpeed'] = (p, { id, speed }) => {
   for (const { clip, track, clipIndex } of group) {
     const after = track.clips.slice(clipIndex + 1).find((c) => !ids.has(c.id));
     const end = clipEnd(clip);
-    limits.set(end, Math.min(limits.get(end) ?? Infinity, after?.start ?? Infinity));
+    const limit = after?.start ?? Infinity;
+    // Lengths are whole frames, so a clip that was fast may come back a little too long. More than that would cut
+    // off content that a later change of speed does not bring back.
+    if (place(clip, end) - limit > Math.ceil(clip.speed / next / 2)) return p;
+    limits.set(end, Math.min(limits.get(end) ?? Infinity, limit));
   }
   const result = mapClips(p, (clip) => {
     if (!ids.has(clip.id) || clip.kind !== 'media') return clip;

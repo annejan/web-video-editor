@@ -6,7 +6,8 @@ import type {
 
 /* ---------- core/ops.ts: `export const ops: Ops` ----------
  * Pure functions. Return the SAME project object when nothing changes. They never produce overlapping or
- * unsorted clips, non-integer positions, negative starts, or durations below 1, and never touch locked tracks.
+ * unsorted clips, non-integer positions, negative starts, durations below 1 or anything beyond MAX_FRAME, and never
+ * touch locked tracks.
  */
 export interface Ops {
   createProject(settings?: Partial<ProjectSettings>, name?: string): Project;
@@ -60,7 +61,7 @@ export interface Ops {
   /** Removes the link between clips; `link` gives them one common linkId. */
   unlinkClips(p: Project, ids: Id[]): Project;
   linkClips(p: Project, ids: Id[]): Project;
-  /** Keeps the source range, so duration changes; linked partners follow. Later clips are not overwritten: duration is clamped to the gap. */
+  /** Keeps the source range, so duration changes; linked partners follow. Does nothing when there is no room for that before the next clip. */
   setSpeed(p: Project, a: { id: Id; speed: number }): Project;
   updateClip(p: Project, id: Id, fn: (clip: Clip) => Clip): Project;
 

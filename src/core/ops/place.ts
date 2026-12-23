@@ -42,6 +42,11 @@ function ensureTrack(p: Project, kind: TrackKind, rank: number): { project: Proj
 
 const nothing = (project: Project): { project: Project; clipIds: Id[] } => ({ project, clipIds: [] });
 
+function placedOr(before: Project, after: Project, clips: readonly Clip[]): { project: Project; clipIds: Id[] } {
+  const project = finish(before, after);
+  return project === before ? nothing(before) : { project, clipIds: clips.map((c) => c.id) };
+}
+
 export const placeAsset: Ops['placeAsset'] = (p, a) => {
   const asset = p.assets[a.assetId];
   const given = a.trackId === null ? null : p.tracks.findIndex((t) => t.id === a.trackId);
@@ -94,7 +99,7 @@ export const placeAsset: Ops['placeAsset'] = (p, a) => {
   } else {
     project = overwriteWith(project, placed);
   }
-  return { project: finish(p, project), clipIds: placed.map((x) => x.clip.id) };
+  return placedOr(p, project, placed.map((x) => x.clip));
 };
 
 /** Places a clip without a source on a video track; without a track it goes where nothing is in its way. */
@@ -115,7 +120,7 @@ function placeGenerated(p: Project, trackId: Id | null, clip: Clip, above: boole
     ({ project, trackId: target } = ensureTrack(p, 'video', rank < lowest ? -1 : rank));
   }
   const trackIndex = project.tracks.findIndex((t) => t.id === target);
-  return { project: finish(p, overwriteWith(project, [{ trackIndex, clip }])), clipIds: [clip.id] };
+  return placedOr(p, overwriteWith(project, [{ trackIndex, clip }]), [clip]);
 }
 
 const stillSpan = (p: Project, start: number, duration: number | undefined) => ({
@@ -180,5 +185,5 @@ export const pasteClips: Ops['pasteClips'] = (p, { data, frame }) => {
     // The frame rate may have changed since the copy, and with it the length that the source allows.
     clip: fitExtras({ ...i.clip, start: i.clip.start + delta, duration: Math.min(i.clip.duration, maxClipDuration(p, i.clip)) }),
   }));
-  return { project: finish(p, overwriteWith(project, placed)), clipIds: placed.map((x) => x.clip.id) };
+  return placedOr(p, overwriteWith(project, placed), placed.map((x) => x.clip));
 };

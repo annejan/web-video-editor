@@ -1,5 +1,5 @@
 /** Operations on a single clip. */
-import { retimeKeyframes } from '../animated';
+import { anim, evalAnimated, retimeKeyframes } from '../animated';
 import { newId } from '../factory';
 import type { Animated, Clip, Id, Rational } from '../types';
 import { sourceStep } from './query';
@@ -48,6 +48,16 @@ export const leftOfCut = (clip: Clip, offset: number): Clip => fitExtras({ ...cl
 
 export const rightOfCut = (clip: Clip, offset: number, fps: Rational): Clip =>
   fitExtras({ ...cutHead(clip, offset, fps), transitionIn: null, fadeIn: 0 });
+
+/**
+ * For the parts of a clip that is split: a value whose keyframes all lie before or all after the part does not change
+ * in it, so it becomes a plain value. Otherwise setting it would make a slope from a keyframe that nobody sees.
+ */
+export const settle = (clip: Clip): Clip => mapAnimated(clip, (a) => {
+  const { keyframes } = a;
+  const outside = keyframes.length > 0 && (keyframes.at(-1)!.frame <= 0 || keyframes[0]!.frame >= clip.duration);
+  return outside ? anim(evalAnimated(a, 0)) : a;
+});
 
 /** A copy that shares no ids with the original. */
 export const withNewIds = (clip: Clip, linkId: Id | null = clip.linkId): Clip =>

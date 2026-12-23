@@ -1,8 +1,8 @@
 /** Building blocks for operations that change clips on tracks. */
 import { newId } from '../factory';
 import type { Clip, Id, Project, Track } from '../types';
-import { leftOfCut, rightOfCut, withNewIds } from './clip';
-import { clipEnd, findClip, overlaps } from './query';
+import { leftOfCut, rightOfCut, settle, withNewIds } from './clip';
+import { clipEnd, findClip, isTooLong, overlaps } from './query';
 
 export const byStart = (a: Clip, b: Clip): number => a.start - b.start;
 
@@ -111,7 +111,7 @@ export function cutClips(p: Project, frame: number, match: (clip: Clip, track: T
     if (!clip || !match(clip, track)) return track.clips;
     if (clip.linkId !== null) cutLinks.add(clip.linkId);
     const offset = frame - clip.start;
-    return track.clips.toSpliced(index, 1, leftOfCut(clip, offset), withNewIds(rightOfCut(clip, offset, fps)));
+    return track.clips.toSpliced(index, 1, settle(leftOfCut(clip, offset)), withNewIds(settle(rightOfCut(clip, offset, fps))));
   });
   return cutLinks.size ? relinkCut(next, cutLinks, frame, frame) : next;
 }
@@ -123,10 +123,10 @@ const follows = (track: Track, index: number): boolean => {
 
 /**
  * Every operation on clips ends here: removes transitions whose clip no longer follows another one while it did
- * before, and links that have only one clip left.
+ * before, and links that have only one clip left. Refuses a change that puts a clip beyond the last possible frame.
  */
 export function finish(before: Project, after: Project): Project {
-  if (after === before) return before;
+  if (after === before || isTooLong(after)) return before;
   const members = new Map<Id, number>();
   for (const track of after.tracks) {
     for (const { linkId } of track.clips) if (linkId !== null) members.set(linkId, (members.get(linkId) ?? 0) + 1);
