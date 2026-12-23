@@ -26,7 +26,7 @@ export function TitleEditor({ clip }: { clip: TitleClip }) {
   return (
     <>
       <textarea
-        className="title-text" aria-label="Text" value={title.text} rows={Math.min(8, Math.max(2, title.text.split('\n').length))}
+        className="title-text" aria-label="Text" dir="auto" value={title.text} rows={Math.min(8, Math.max(2, title.text.split('\n').length))}
         placeholder="Type the title" onChange={(e) => patch({ text: e.currentTarget.value }, true)} onBlur={done}
       />
       <Row label="Font">{(id) => <FontSelect id={id} value={title.fontFamily} onChange={(fontFamily) => patch({ fontFamily })} />}</Row>

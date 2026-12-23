@@ -12,6 +12,7 @@ interface Line {
   /** Reach of the letters above and below the baseline, without the outline. Both 0 for an empty line. */
   ascent: number;
   descent: number;
+  direction: 'ltr' | 'rtl';
 }
 
 export interface TitleLayout extends Size {
@@ -27,6 +28,16 @@ const BOX_PADDING_Y = 0.15;
 const SHADOW_OFFSET = 0.06;
 const SHADOW_BLUR = 0.12;
 const SHADOW_COLOR = 'rgba(0, 0, 0, 0.65)';
+
+/** The first strong character decides, as with dir="auto" in HTML: a letter, or one of the invisible direction marks. */
+const STRONG = /[\p{L}\u200e\u200f\u061c]/u;
+const RIGHT_TO_LEFT = new RegExp(String.raw`[\u200f\u061c\p{Script=Adlam}\p{Script=Arabic}\p{Script=Hanifi_Rohingya}\p{Script=Hebrew}`
+  + String.raw`\p{Script=Mandaic}\p{Script=Mende_Kikakui}\p{Script=Nko}\p{Script=Samaritan}\p{Script=Syriac}\p{Script=Thaana}]`, 'u');
+
+export function lineDirection(text: string): 'ltr' | 'rtl' {
+  const first = STRONG.exec(text)?.[0];
+  return first !== undefined && RIGHT_TO_LEFT.test(first) ? 'rtl' : 'ltr';
+}
 
 let scratch: Canvas2D | null = null;
 
@@ -60,7 +71,11 @@ export function layoutTitle(title: TitleStyle): TitleLayout {
   const baseline = ((fontBoundingBoxAscent - fontBoundingBoxDescent) / 1000) * title.fontSize;
   setFont(ctx, title);
   const texts = title.text.split(/\r\n|\r|\n/);
-  const metrics = texts.map((text) => ctx.measureText(text));
+  const directions = texts.map(lineDirection);
+  const metrics = texts.map((text, i) => {
+    ctx.direction = directions[i]!;
+    return ctx.measureText(text);
+  });
   const blockWidth = Math.max(0, ...metrics.map((m) => m.width));
   const advance = title.fontSize * title.lineHeight;
   const padX = title.outlineWidth + (title.boxColor ? BOX_PADDING_X * title.fontSize : 0);
@@ -82,7 +97,7 @@ export function layoutTitle(title: TitleStyle): TitleLayout {
       overY = Math.max(overY, m.actualBoundingBoxAscent + ink - y, y + m.actualBoundingBoxDescent + ink - height);
     }
     return {
-      text, x, y,
+      text, x, y, direction: directions[i]!,
       ascent: inked ? m.actualBoundingBoxAscent : 0, descent: inked ? m.actualBoundingBoxDescent : 0,
     };
   });
@@ -151,7 +166,10 @@ export function drawTitle(
   ctx.strokeStyle = title.outlineColor;
   ctx.fillStyle = title.color;
   const outlined = title.outlineWidth > 0;
-  const each = (draw: (line: Line) => void) => lines.forEach(draw);
+  const each = (draw: (line: Line) => void) => lines.forEach((line) => {
+    ctx.direction = line.direction;
+    draw(line);
+  });
 
   if (title.shadow) {
     // Only the shadow: the letters that cast it are drawn outside the canvas.
