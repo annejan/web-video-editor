@@ -5,11 +5,12 @@ const LUMA = 'const vec3 LUMA = vec3(0.2126, 0.7152, 0.0722);';
 const PICTURE = `
 in vec2 vUv;
 uniform sampler2D uPicture;
-uniform vec2 uBox;    // size of the picture in project pixels, with the margin
-uniform vec2 uMargin; // transparent space around the actual content (shadows of titles, spread of a blur)
+uniform vec2 uBox;     // size of what is in the texture, in project pixels
+uniform vec2 uContent; // size of the clip's own picture
+uniform vec2 uMargin;  // from the texture's top left corner to that of the content, see Picture
 out vec4 outColour;
 vec2 contentPosition() { return vUv * uBox - uMargin; }
-vec2 contentSize() { return uBox - 2.0 * uMargin; }
+vec2 contentSize() { return uContent; }
 `;
 
 /** An effect that changes each colour `c` (not premultiplied) by itself. */

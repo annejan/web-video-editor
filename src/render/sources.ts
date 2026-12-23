@@ -3,8 +3,11 @@ import type { DecodedFrame } from '../core/contracts';
 import type { TitleStyle } from '../core/types';
 import type { Size } from './geometry';
 import { type Gl, KEEP_RENDERS, type Tex } from './gl';
-import type { Picture } from './picture';
-import { layoutTitle, rasteriseTitle, type TitleLayout } from './titles';
+import { cropTo, drawPicture, type Picture } from './picture';
+import { longestPart, type Region } from './region';
+import { drawTitle, layoutTitle, type TitleLayout, type TitleRaster, titleRaster } from './titles';
+
+type Image = DecodedFrame['image'];
 
 interface FrameEntry {
   tex: Tex;
@@ -14,45 +17,153 @@ interface FrameEntry {
 }
 
 interface TitleEntry {
-  tex: Tex;
-  /** Everything the texture depends on. */
+  /** The title as text, for comparing. */
   signature: string;
   layout: TitleLayout;
-  scale: number;
+  parity: string;
+  raster: TitleRaster;
+  /** The title in squares of TILE texels, or as a whole; by index. Null: nothing to see there. */
+  tiles: Map<number, { tex: Tex | null; lastUsed: number }>;
   lastUsed: number;
 }
 
+/** Side of the pieces in which a title is drawn that is too large for one texture. */
+const TILE = 1024;
 /** Pixel size of an image as it is stored; 0 once it has been closed. */
-function storedSize(image: DecodedFrame['image']): Size {
+function storedSize(image: Image): Size {
   return 'displayWidth' in image
-    ? { width: image.displayWidth, height: image.displayHeight }
+    ? { width: image.visibleRect?.width ?? 0, height: image.visibleRect?.height ?? 0 }
     : { width: image.width, height: image.height };
 }
 
+/** Whether every browser makes a texture of storedSize(): Firefox takes the display size where pixels are not square. */
+function hasSquarePixels(image: Image): boolean {
+  return !('displayWidth' in image)
+    || (image.displayWidth === image.visibleRect?.width && image.displayHeight === image.visibleRect.height);
+}
+
 export class SourceTextures {
+  /** By layer key. */
   private readonly frames = new Map<string, FrameEntry>();
+  /** By layer key. */
   private readonly titles = new Map<string, TitleEntry>();
 
   constructor(private readonly gl: Gl) {}
 
   /** Frees what has not been drawn for a while. */
   collect(): void {
-    for (const cache of [this.frames, this.titles]) {
-      for (const [key, entry] of cache) {
-        if (this.gl.now - entry.lastUsed <= KEEP_RENDERS) continue;
-        this.gl.gl.deleteTexture(entry.tex.handle);
-        cache.delete(key);
+    const old = (entry: { lastUsed: number }) => this.gl.now - entry.lastUsed > KEEP_RENDERS;
+    for (const [key, entry] of this.frames) {
+      if (!old(entry)) continue;
+      this.free(entry.tex);
+      this.frames.delete(key);
+    }
+    for (const [key, entry] of this.titles) {
+      for (const [index, tile] of entry.tiles) {
+        if (!old(tile)) continue;
+        this.free(tile.tex);
+        entry.tiles.delete(index);
       }
+      if (old(entry)) this.titles.delete(key);
     }
   }
 
   /** Null when the frame is missing or was closed before it could be uploaded. */
-  frame(key: string, assetId: string, frame: DecodedFrame | undefined): Picture | null {
+  frame(
+    key: string, assetId: string, frame: DecodedFrame | undefined,
+  ): Pick<Picture, 'tex' | 'rotation' | 'box'> | null {
+    const tex = this.moving(key, assetId, frame);
+    return tex && frame ? { tex, rotation: frame.rotation, box: { width: frame.width, height: frame.height } } : null;
+  }
+
+  /**
+   * `density` is the wanted number of texels per project pixel; it is lowered when the title is too large for one
+   * texture and even its part of the size `needed`, in project pixels, is. Null for a title that shows nothing.
+   */
+  title(key: string, title: TitleStyle, density: number, needed: Size, output: Size): TitleRaster | null {
+    if (!title.text.trim() && !title.boxColor) return null;
+    if (!(title.fontSize > 0) || !(density > 0)) return null;
+    const signature = JSON.stringify(title);
+    const parity = `${output.width % 2} ${output.height % 2}`;
+    let entry = this.titles.get(key);
+    const layout = entry?.signature === signature ? entry.layout : layoutTitle(title);
+    const scale = this.titleScale(layout, density, needed, output);
+    if (entry?.layout !== layout || entry.raster.scale !== scale || entry.parity !== parity) {
+      for (const { tex } of entry?.tiles.values() ?? []) this.free(tex);
+      entry = { signature, layout, parity, raster: titleRaster(layout, scale, output), tiles: new Map(), lastUsed: 0 };
+      this.titles.set(key, entry);
+    }
+    entry.lastUsed = this.gl.now;
+    return entry.raster;
+  }
+
+  /** Titles up to this size are made in one piece, and larger ones are put together up to this size. */
+  largestTitle(output: Size): number {
+    return Math.min(this.gl.maxTextureSize, Math.max(4096, 2 * output.width, 2 * output.height));
+  }
+
+  private titleScale(layout: TitleLayout, density: number, needed: Size, output: Size): number {
+    const width = layout.width + 2 * layout.marginX;
+    const height = layout.height + 2 * layout.marginY;
+    // A few texels less, because the raster is rounded up.
+    const side = longestPart(this.largestTitle(output)) - 4;
+    if (Math.max(width, height) * density <= side) return density;
+    const longest = Math.max(Math.min(width, needed.width), Math.min(height, needed.height)) * density;
+    // In steps, so that a zoom does not draw it anew for every frame.
+    return longest <= side ? density : density * 2 ** (Math.floor(Math.log2(side / longest) * 4) / 4);
+  }
+
+  /** The region of the title that title() was last called for with this key. */
+  titlePicture(key: string, title: TitleStyle, region: Region): Picture | null {
+    const entry = this.titles.get(key);
+    if (!entry) return null;
+    const { raster } = entry;
+    const { layout } = raster;
+    const box = { width: raster.width / raster.scale, height: raster.height / raster.scale };
+    const frame = {
+      box, content: { width: layout.width, height: layout.height },
+      marginX: (box.width - layout.width) / 2, marginY: (box.height - layout.height) / 2,
+    };
+    const common = { rotation: 0, freeStanding: true } as const;
+    if (region.width === raster.width && region.height === raster.height) {
+      const tex = this.tile(entry, title, -1, { x: 0, y: 0, width: raster.width, height: raster.height });
+      return tex && { ...frame, ...common, tex, target: null };
+    }
+
+    const target = this.gl.acquire(region.width, region.height, false);
+    this.gl.clear(target, 0, 0, 0, 0);
+    const columns = Math.ceil(raster.width / TILE);
+    for (let row = Math.floor(region.y / TILE); row * TILE < region.y + region.height; row++) {
+      for (let column = Math.floor(region.x / TILE); column * TILE < region.x + region.width; column++) {
+        const x = column * TILE;
+        const y = row * TILE;
+        const size = { width: Math.min(TILE, raster.width - x), height: Math.min(TILE, raster.height - y) };
+        const tex = this.tile(entry, title, row * columns + column, { x, y, ...size });
+        if (!tex) continue;
+        drawPicture(this.gl, target, { ...common, tex, target: null, box: size, content: size, marginX: 0, marginY: 0 },
+          { a: size.width, b: 0, c: 0, d: size.height, e: x - region.x, f: y - region.y });
+      }
+    }
+    return { ...cropTo(frame, region), ...common, tex: target, target };
+  }
+
+  dispose(): void {
+    for (const { tex } of this.frames.values()) this.free(tex);
+    for (const { tiles } of this.titles.values()) for (const { tex } of tiles.values()) this.free(tex);
+    this.frames.clear();
+    this.titles.clear();
+  }
+
+  private free(tex: Tex | null): void {
+    if (tex) this.gl.gl.deleteTexture(tex.handle);
+  }
+
+  private moving(key: string, assetId: string, frame: DecodedFrame | undefined): Tex | null {
     let entry = this.frames.get(key);
     if (!frame) {
       // The file may be replaced before the next frame arrives, with the same time stamp.
       if (entry) {
-        this.gl.gl.deleteTexture(entry.tex.handle);
+        this.free(entry.tex);
         this.frames.delete(key);
       }
       return null;
@@ -67,50 +178,26 @@ export class SourceTextures {
       this.frames.set(key, entry);
     }
     entry.lastUsed = this.gl.now;
-    return {
-      tex: entry.tex, target: null, rotation: frame.rotation, box: { width: frame.width, height: frame.height },
-      marginX: 0, marginY: 0, freeStanding: false,
-    };
+    return entry.tex;
   }
 
-  /** `density` is the wanted number of texels per project pixel. Null for a title that shows nothing. */
-  title(key: string, title: TitleStyle, density: number, output: Size): Picture | null {
-    if (!title.text.trim() && !title.boxColor) return null;
-    if (!(title.fontSize > 0) || !(density > 0)) return null;
-    const signature = JSON.stringify([title, density, output.width % 2, output.height % 2]);
-    let entry = this.titles.get(key);
-    if (entry?.signature !== signature) {
-      const layout = layoutTitle(title);
-      const raster = rasteriseTitle(title, layout, density, output, this.largestTitle(output));
-      const tex = entry?.tex ?? this.gl.createTexture();
-      this.gl.upload(tex, raster.canvas, raster.width, raster.height);
-      entry = { tex, signature, layout, scale: raster.scale, lastUsed: 0 };
-      this.titles.set(key, entry);
+  private tile(entry: TitleEntry, title: TitleStyle, index: number, part: { x: number; y: number } & Size): Tex | null {
+    let tile = entry.tiles.get(index);
+    if (!tile) {
+      const canvas = drawTitle(title, entry.raster, part);
+      const tex = canvas && this.gl.createTexture();
+      if (tex) this.gl.upload(tex, canvas, part.width, part.height);
+      tile = { tex, lastUsed: 0 };
+      entry.tiles.set(index, tile);
     }
-    entry.lastUsed = this.gl.now;
-    const { tex, layout, scale } = entry;
-    const box = { width: tex.width / scale, height: tex.height / scale };
-    return {
-      tex, target: null, rotation: 0, box,
-      marginX: (box.width - layout.width) / 2, marginY: (box.height - layout.height) / 2, freeStanding: true,
-    };
+    tile.lastUsed = this.gl.now;
+    return tile.tex;
   }
 
-  /** A strongly enlarged title is mostly outside the frame; more than this would only cost memory. */
-  private largestTitle(output: Size): number {
-    return Math.min(this.gl.maxTextureSize, Math.max(4096, 2 * output.width, 2 * output.height));
-  }
-
-  dispose(): void {
-    for (const { tex } of [...this.frames.values(), ...this.titles.values()]) this.gl.gl.deleteTexture(tex.handle);
-    this.frames.clear();
-    this.titles.clear();
-  }
-
-  private uploadFitting(tex: Tex, image: DecodedFrame['image'], size: Size): void {
+  private uploadFitting(tex: Tex, image: Image, size: Size): void {
     const reduce = this.gl.maxTextureSize / Math.max(size.width, size.height);
     if (reduce >= 1) {
-      this.gl.upload(tex, image, size.width, size.height);
+      this.gl.upload(tex, image, size.width, size.height, hasSquarePixels(image));
       return;
     }
     const width = Math.max(1, Math.floor(size.width * reduce));

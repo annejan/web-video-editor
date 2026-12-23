@@ -53,9 +53,6 @@ export function placeBox(
   };
 }
 
-/** Maps the unit square onto the whole of a target. */
-export const fillTarget = (size: Size): Affine => ({ a: size.width, b: 0, c: 0, d: size.height, e: 0, f: 0 });
-
 export type QuarterTurn = 0 | 90 | 180 | 270;
 
 /**

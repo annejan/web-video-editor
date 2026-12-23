@@ -1,11 +1,12 @@
 /** Runs a layer's video effects one after another on its own picture, before the clip is placed in the frame. */
 import type { SceneLayer } from '../core/contracts';
 import { effectDef } from '../core/effect-defs';
-import { blur } from './blur';
+import { blur, BLUR_REACH } from './blur';
 import * as fx from './effect-shaders';
-import { parseHex } from './geometry';
+import { parseHex, type Size } from './geometry';
 import type { Gl, UniformValue } from './gl';
 import { type Picture, releasePicture } from './picture';
+import { type Area, grow } from './region';
 
 type Effect = SceneLayer['effects'][number];
 type Values = (key: string) => number;
@@ -54,6 +55,29 @@ export function activeEffects(effects: readonly Effect[]): Effect[] {
   });
 }
 
+/**
+ * The part of a picture that the effects need to get the given part of their result right, both in units of the
+ * picture's box, whose width is `width` and whose height is `height`.
+ */
+export function neededArea(effects: readonly Effect[], result: Area, { width, height }: Size): Area {
+  return effects.reduceRight((area, effect) => {
+    const value = reader(effect);
+    switch (effect.type) {
+      case 'blur': return grow(area, BLUR_REACH * value('radius'));
+      case 'pixelate': return grow(area, value('size'));
+      case 'sharpen': return grow(area, 1);
+      case 'mirror': {
+        const [flipX, flipY] = [value('horizontal') > 0.5, value('vertical') > 0.5];
+        return {
+          left: flipX ? width - area.right : area.left, right: flipX ? width - area.left : area.right,
+          top: flipY ? height - area.bottom : area.top, bottom: flipY ? height - area.top : area.bottom,
+        };
+      }
+      default: return area;
+    }
+  }, result);
+}
+
 /** Needs an upright picture. Returns the result; the given picture is released. */
 export function applyEffects(gl: Gl, picture: Picture, effects: readonly Effect[], frame: number): Picture {
   return effects.reduce((current, effect) => applyEffect(gl, current, effect, frame), picture);
@@ -61,8 +85,7 @@ export function applyEffects(gl: Gl, picture: Picture, effects: readonly Effect[
 
 function applyEffect(gl: Gl, picture: Picture, effect: Effect, frame: number): Picture {
   const value = reader(effect);
-  const { tex, box, marginX, marginY } = picture;
-  const content = { width: box.width - 2 * marginX, height: box.height - 2 * marginY };
+  const { tex, box, content, marginX, marginY } = picture;
 
   switch (effect.type) {
     case 'blur':
@@ -76,10 +99,16 @@ function applyEffect(gl: Gl, picture: Picture, effect: Effect, frame: number): P
         uFeather: (value('feather') / 100) * Math.min(content.width, content.height),
         uTexel: Math.max(box.width / tex.width, box.height / tex.height),
       });
-    case 'mirror':
-      return run(gl, picture, fx.MIRROR, { uFlip: [value('horizontal'), value('vertical')] });
+    case 'mirror': {
+      const flip = [value('horizontal'), value('vertical')] as const;
+      return {
+        ...run(gl, picture, fx.MIRROR, { uFlip: flip }),
+        marginX: flip[0] > 0.5 ? box.width - marginX - content.width : marginX,
+        marginY: flip[1] > 0.5 ? box.height - marginY - content.height : marginY,
+      };
+    }
     case 'pixelate':
-      return pixelate(gl, picture, value('size'), content);
+      return pixelate(gl, picture, value('size'));
     default: {
       const shader = DIRECT[effect.type];
       const def = effectDef(effect.type);
@@ -101,22 +130,23 @@ function run(gl: Gl, picture: Picture, shader: string, uniforms: Record<string, 
   return { ...picture, tex: target, target };
 }
 
-function commonUniforms({ tex, box, marginX, marginY }: Picture): Record<string, UniformValue> {
+function commonUniforms({ tex, box, content, marginX, marginY }: Picture): Record<string, UniformValue> {
   return {
     uPicture: tex,
     uBox: [box.width, box.height],
+    uContent: [content.width, content.height],
     uMargin: [marginX, marginY],
     uTexelsPerPixel: [tex.width / box.width, tex.height / box.height],
   };
 }
 
 /** Blocks are counted from the content's top left corner. */
-function pixelate(gl: Gl, picture: Picture, size: number, content: { width: number; height: number }): Picture {
+function pixelate(gl: Gl, picture: Picture, size: number): Picture {
   const { tex, box, marginX, marginY } = picture;
   const firstX = Math.floor(-marginX / size);
   const firstY = Math.floor(-marginY / size);
   const blocks = gl.acquire(
-    Math.ceil((content.width + marginX) / size) - firstX, Math.ceil((content.height + marginY) / size) - firstY, true,
+    Math.ceil((box.width - marginX) / size) - firstX, Math.ceil((box.height - marginY) / size) - firstY, true,
   );
   const uniforms = { uFirstBlock: [firstX, firstY], uSize: size };
   gl.setMipmaps(tex, (size * Math.max(tex.width / box.width, tex.height / box.height)) > 8);
