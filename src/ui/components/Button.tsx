@@ -1,4 +1,4 @@
-import type { ButtonHTMLAttributes } from 'react';
+import type { ButtonHTMLAttributes, Ref } from 'react';
 import { Icon, type IconName } from '../icons';
 
 interface IconButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'title' | 'type'> {
@@ -9,6 +9,7 @@ interface IconButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, 
   tip?: string;
   pressed?: boolean;
   size?: number;
+  ref?: Ref<HTMLButtonElement>;
 }
 
 export function IconButton({ icon, label, tip, pressed, size, className = '', ...rest }: IconButtonProps) {

@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, useRef } from 'react';
 import { addKeyframe, evalAnimated, removeKeyframe, setAnimated } from '../../core/animated';
 import { store } from '../../core/store';
 import type { Animated, Clip } from '../../core/types';
@@ -56,6 +56,7 @@ export function AnimatedField({
   // The target is made anew on every render, its key says which one it is.
   }, [clipId, key]);
 
+  const keyButton = useRef<HTMLButtonElement>(null);
   if (!animated) return null;
   const set = (shown: number) => change(label, (a, frame) => setAnimated(a, frame, fromShown(shown)), true);
   const done = () => store.endCoalesce();
@@ -70,14 +71,20 @@ export function AnimatedField({
       <NumberField label={`${label}, value`} value={shown} min={hardMin} max={hardMax} step={step} unit={unit} onChange={set} onDone={done}
         {...(format ? { format } : {})} />
       <IconButton
-        className="param-key" icon={onKeyframe ? 'keyframe-on' : 'keyframe'} size={14} pressed={onKeyframe}
+        ref={keyButton} className="param-key" icon={onKeyframe ? 'keyframe-on' : 'keyframe'} size={14} pressed={onKeyframe}
         label={hasKeys ? (onKeyframe ? `Remove the keyframe for ${label}` : `Add a keyframe for ${label}`) : `Animate ${label}`}
         tip={hasKeys ? (onKeyframe ? 'Remove the keyframe at the playhead' : 'Add a keyframe at the playhead') : 'Animate: add a keyframe at the playhead'}
         onClick={() => (onKeyframe
           ? change('Remove keyframe', (a, frame) => removeKeyframe(a, frame))
           : change('Add keyframe', (a, frame) => addKeyframe(a, frame)))}
+        onKeyDown={(e) => {
+          // On this button it is about the keyframe, not about the clip.
+          if (e.key !== 'Delete' && e.key !== 'Backspace') return;
+          e.preventDefault();
+          if (onKeyframe) change('Remove keyframe', (a, frame) => removeKeyframe(a, frame));
+        }}
       />
-      {hasKeys && <KeyframeStrip label={label} clip={clip} animated={animated} change={change} />}
+      {hasKeys && <KeyframeStrip label={label} clip={clip} animated={animated} change={change} onFocusLost={() => keyButton.current?.focus()} />}
     </div>
   );
 }
