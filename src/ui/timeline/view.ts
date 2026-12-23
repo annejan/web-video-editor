@@ -10,6 +10,7 @@ const BLOCK = 2 ** 18;
 /** While scrolling, the range that is drawn moves on in steps of this many pixels. */
 const STEP = 512;
 const OVERSCAN = 512;
+const ROOM_STEP = 256;
 
 export interface ViewWindow {
   /** CSS pixels per frame. */
@@ -19,6 +20,8 @@ export interface ViewWindow {
   /** Range of timeline pixels to draw. */
   from: number;
   to: number;
+  /** Upper limit of `to - from`. It does not depend on scroll or zoom, so that a canvas of this width can stay. */
+  room: number;
 }
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
@@ -37,7 +40,7 @@ class TimelineView {
   zoom = clampZoom(store.getState().zoom);
   /** Length of what is shown, including a drag preview. */
   contentFrames = 1;
-  readonly window = new Value<ViewWindow>({ zoom: this.zoom, origin: 0, from: 0, to: 0 });
+  readonly window = new Value<ViewWindow>({ zoom: this.zoom, origin: 0, from: 0, to: 0, room: 0 });
   /** The element whose left edge is timeline pixel `scroll`; set by the Timeline component. */
   lanes: HTMLElement | null = null;
   body: HTMLElement | null = null;
@@ -59,7 +62,10 @@ class TimelineView {
   private changed(): void {
     const origin = Math.floor(this.scroll / BLOCK) * BLOCK;
     const start = Math.floor(this.scroll / STEP) * STEP;
-    const next = { zoom: this.zoom, origin, from: Math.max(0, start - OVERSCAN), to: start + STEP + this.width + OVERSCAN };
+    const next = {
+      zoom: this.zoom, origin, from: Math.max(0, start - OVERSCAN), to: start + STEP + this.width + OVERSCAN,
+      room: Math.ceil((this.width + STEP + 2 * OVERSCAN) / ROOM_STEP) * ROOM_STEP,
+    };
     const old = this.window.get();
     if (next.zoom !== old.zoom || next.from !== old.from || next.to !== old.to) this.window.set(next);
     for (const fn of [...this.listeners]) fn();
@@ -136,6 +142,11 @@ class TimelineView {
   frameAt(clientX: number): number {
     const left = this.lanes?.getBoundingClientRect().left ?? 0;
     return (clientX - left + this.scroll) / this.zoom;
+  }
+
+  /** Whole timeline pixel under the pointer. */
+  pixelAt(clientX: number): number {
+    return Math.floor(clientX - (this.lanes?.getBoundingClientRect().left ?? 0)) + this.scroll;
   }
 
   /** Height within the track area. */
