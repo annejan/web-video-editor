@@ -20,8 +20,6 @@ export interface OpenMedia {
   readonly origin: number;
   readonly video: { readonly track: InputVideoTrack; readonly decodable: boolean; readonly packets: EncodedPacketSink } | null;
   readonly audio: { readonly track: InputAudioTrack; readonly decodable: boolean } | null;
-  /** Stretches of the picture, in container time, that could not be decoded even after a retry. */
-  readonly badRanges: { from: number; to: number }[];
 }
 
 export interface MediaLease {
@@ -60,7 +58,6 @@ export async function openFile(file: Blob): Promise<OpenMedia> {
         track: videoTrack, decodable: await canDecode(videoTrack), packets: new EncodedPacketSink(videoTrack),
       },
       audio: audioTrack && { track: audioTrack, decodable: await canDecode(audioTrack) },
-      badRanges: [],
     };
   } catch (error) {
     input.dispose();

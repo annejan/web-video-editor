@@ -1,13 +1,15 @@
 import type { ExportJob, ExportOptions, ExportProgress } from '../core/contracts';
 import type { Project } from '../core/types';
-import { media } from '../media';
+import { assetOfFile, media } from '../media';
 import { createCompositor } from '../render';
-import { abortError, toExportError } from './errors';
+import { abortError, ExportError, toExportError } from './errors';
+import { exportName } from './names';
 import { checkMedia, planExport } from './preflight';
 import { openOutputFile, removeOldExports, removeOwnExports } from './output-file';
 import { type ExportDeps, renderTimeline } from './render-timeline';
 
 export { exportCapabilities } from './formats';
+export { exportName } from './names';
 export { removeOldExports } from './output-file';
 
 /** Renders the project as it is now; later edits have no influence. */
@@ -19,7 +21,15 @@ export function startExport(
   return { done, cancel: () => abort.abort(abortError()) };
 }
 
-const EXTENSION_UNSAFE = /[\\/:*?"<>|\p{Cc}]+/gu;
+/** Writing over a file that the project reads would destroy the original. */
+async function checkTarget(project: Project, sink: FileSystemFileHandle): Promise<void> {
+  const id = await assetOfFile(Object.keys(project.assets), sink);
+  if (id === null) return;
+  const name = project.assets[id]!.name;
+  const emptied = await sink.getFile().then((file) => file.size === 0, () => false);
+  throw new ExportError(`“${name}” is a file that this project uses, so the export cannot be written to it. Choose another name.`
+    + (emptied ? ' The browser emptied the file when you agreed to replace it: put it back from another copy.' : ''));
+}
 
 async function run(
   project: Project, requested: ExportOptions, sink: FileSystemFileHandle | null,
@@ -27,6 +37,7 @@ async function run(
 ): Promise<{ file: File | null; bytes: number }> {
   let options = requested;
   try {
+    if (sink) await checkTarget(project, sink);
     const plan = await planExport(project, requested);
     options = plan.options;
     onProgress({ phase: 'preparing', frame: 0, totalFrames: plan.to - plan.from, speed: 0 });
@@ -37,8 +48,7 @@ async function run(
     const file = await openOutputFile(sink);
     try {
       const mimeType = await renderTimeline(project, plan, file, onProgress, signal, deps);
-      const base = project.name.replace(EXTENSION_UNSAFE, ' ').trim() || 'video';
-      return await file.finish(`${base}.${options.container}`, mimeType);
+      return await file.finish(exportName(project, options.container), mimeType);
     } catch (error) {
       await file.discard();
       throw error;

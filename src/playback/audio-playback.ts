@@ -65,6 +65,8 @@ export class AudioPlayback {
   async start(project: Project, from: number, ready: Promise<void>): Promise<boolean> {
     this.halt();
     const session = ++this.session;
+    // Before any wait: update() may bring a newer one at any moment from here on.
+    this.project = project;
     const ctx = await this.open(project.settings.sampleRate);
     if (!ctx || session !== this.session) return false;
 
@@ -72,8 +74,8 @@ export class AudioPlayback {
     const first = Math.round(from * rate);
     this.bus = this.createBus(ctx);
     this.mix = new Mix(ctx, this.bus);
-    this.project = project;
-    this.segments = evaluateAudio(project);
+    const opened = this.project;
+    this.segments = evaluateAudio(opened);
     this.applyTrackVolumes(false);
     const voices: Voice[] = [];
     for (const segment of this.segments) {
@@ -87,6 +89,11 @@ export class AudioPlayback {
     await ready;
     if (session !== this.session) return false;
 
+    if (this.project !== opened) {
+      // Edited while the sound was being opened.
+      this.applyTrackVolumes(false);
+      this.changed = true;
+    }
     this.shift = Math.ceil((ctx.currentTime + LEAD) * rate) - first;
     this.timer = setInterval(() => this.pump(), PUMP_INTERVAL);
     this.pump();

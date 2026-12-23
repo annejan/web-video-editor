@@ -6,7 +6,7 @@ import { createFrameSource } from './frame-source';
 import { forget, relink, requestPermissions, restore } from './locate';
 import { itemsFromDrop, pickFiles } from './picker';
 import { importFiles } from './probe';
-import { getEntry, subscribe } from './registry';
+import { getEntry, problemOf, subscribe } from './registry';
 import { pruneStored } from './storage';
 import { thumbnail } from './thumbnails';
 import { forgetWaveform, waveform } from './waveforms';
@@ -22,7 +22,8 @@ export const media: MediaService = {
     await Promise.all([forget(assetId), forgetWaveform(assetId)]);
   },
   status: (assetId) => getEntry(assetId)?.status ?? 'missing',
-  problem: (assetId) => getEntry(assetId)?.problem ?? null,
+  problem: problemOf,
+  damage: (assetId) => getEntry(assetId)?.damage ?? [],
   subscribe,
   thumbnail,
   waveform,
@@ -35,3 +36,5 @@ export const media: MediaService = {
  * projects, not only of the open one.
  */
 export const pruneStoredMedia = (keep: ReadonlySet<Id>): Promise<void> => pruneStored(keep);
+
+export { assetOfFile } from './same-file';

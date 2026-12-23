@@ -1,6 +1,7 @@
 import { type VideoSample, VideoSampleSink } from 'mediabunny';
 import type { DecodedFrame } from '../core/contracts';
-import { admitDecoder, type DecoderOwner, releaseDecoder } from './decoder-pool';
+import { DecodeRun, type RunLimits } from './decode-run';
+import { admitDecoder, type DecoderOwner, pictureAllowance, releaseDecoder } from './decoder-pool';
 import type { OpenMedia } from './open-media';
 
 /**
@@ -12,84 +13,94 @@ export const TIME_TOLERANCE = 0.0006;
 const ALWAYS_SKIP = 1;
 /** Seconds of decoding that a seek must save to be worth opening a new decoder. */
 const MIN_SEEK_GAIN = 0.75;
+/** Steps back of up to this many seconds count as going backwards, not as a jump. */
+const STEP_BACK = 1;
+/** Seconds decoded ahead. Hardware decoders were seen to pause for 0.3 s. */
+const AHEAD_SECONDS = 0.4;
+const MAX_AHEAD = 24;
+/** Pictures kept for stepping back. */
+const BEHIND = 8;
+/** Pictures decoded in one go when moving backwards. */
+const MAX_BLOCK = 64;
+/** Decoders in hardware lend out only a few pictures. */
+const HARDWARE_BEHIND = 2;
+const HARDWARE_BLOCK = 6;
+
+type Run = DecodeRun<VideoSample>;
 
 interface HeldPicture {
   frame: DecodedFrame;
-  /** The picture is right for container times from ≤ t < until. */
+  /** Container time stamp of the picture, and up to when it is shown. */
   from: number;
   until: number;
 }
 
-/** Sequential decoder for one place in one file. Calls must not overlap. All times are container time. */
+/** Pictures from one place in one file. Calls must not overlap. All times are container time. */
 export class VideoStream implements DecoderOwner {
   busy = false;
+  reserved = false;
   lastUsed = 0;
   preferSoftware = false;
 
-  private iterator: AsyncGenerator<VideoSample, void, unknown> | null = null;
-  /** The first picture that is not due yet. */
-  private next: VideoSample | null = null;
-  private ended = false;
+  private run: Run | null = null;
+  /** When moving backwards: the stretch before the one in `run`, decoded while that one is being shown. */
+  private earlier: Run | null = null;
+  /** What was handed out last. Independent of the runs, so it survives them. */
   private held: HeldPicture | null = null;
-  /** Whether `held` is the picture right before `next`. */
-  private contiguous = false;
-  /** Where the current iterator was started. */
-  private startedAt = 0;
+  /** Bytes of one picture, and seconds that it lasts; estimates until the first one is there. */
+  private pictureBytes = 0;
+  private pictureSeconds = 1 / 30;
+  private hardware = false;
   private closed = false;
 
   constructor(private readonly media: OpenMedia & { video: NonNullable<OpenMedia['video']> }) {}
 
-  /** The picture shown at `time`; null if there is none or the stream was closed meanwhile. */
-  async frameAt(time: number): Promise<DecodedFrame | null> {
+  /**
+   * The picture shown at `time`; null if there is none or the stream was closed meanwhile. Once `hurry` is aborted, a
+   * picture from close by is given instead of waiting for the right one.
+   */
+  async frameAt(time: number, hurry?: AbortSignal): Promise<DecodedFrame | null> {
+    this.reserved = false;
     const t = time + TIME_TOLERANCE;
-    if (this.held && t >= this.held.from && t < this.held.until) return this.held.frame;
-    if (!(await this.isWithinReach(t))) this.start(t);
-
-    let found: VideoSample | null = null;
+    const { held } = this;
+    const backwards = held !== null && t < held.from && held.from - t <= STEP_BACK;
+    if (held && !this.run && t >= held.from && t < held.until) return held.frame;
     try {
-      for (;;) {
-        const sample = this.next ?? (await this.pull());
-        this.next = null;
-        if (this.closed) {
-          sample?.close();
-          break;
-        }
-        if (!sample) break;
-        if (sample.timestamp > t && (found !== null || this.contiguous)) {
-          this.next = sample;
-          break;
-        }
-        const isFirst = sample.timestamp > t;
-        found?.close();
-        found = sample;
-        this.contiguous = true;
-        if (isFirst) {
-          this.next = await this.pull();
-          break;
-        }
-      }
-      if (this.closed) return null;
-      if (found) this.hold(found, t);
-      if (!this.held || !this.contiguous) return null;
-      this.held.until = this.next?.timestamp ?? Infinity;
-      return this.held.frame;
+      const run = await this.runFor(t, backwards);
+      const sample = await run?.read(t, hurry);
+      if (this.closed || !run || !sample) return null;
+      const isRight = run.has(t);
+      this.hand(sample, t, isRight ? run.endOf(t) : sample.timestamp);
+      if (!backwards) this.dropEarlier();
+      else if (isRight) await this.lookBack(run, t);
+      return this.held?.frame ?? null;
     } catch (error) {
       this.suspend();
       throw error;
+    }
+  }
+
+  /** The picture at `time`, given to the decoder without anything that comes after it in the file. */
+  async exactFrameAt(time: number): Promise<DecodedFrame | null> {
+    this.suspend();
+    const t = time + TIME_TOLERANCE;
+    const sample = await this.sink().getSample(t);
+    if (!sample) return null;
+    try {
+      if (this.closed) return null;
+      this.hand(sample, t, sample.timestamp);
+      return this.held?.frame ?? null;
     } finally {
-      found?.close();
+      sample.close();
     }
   }
 
   /** Gets a decoder ready to answer frameAt(time) quickly, without touching the picture that was handed out. */
   async prime(time: number): Promise<void> {
+    this.reserved = true;
     const t = time + TIME_TOLERANCE;
-    if (this.held && t >= this.held.from && t < this.held.until) return;
-    if (await this.isWithinReach(t)) return;
-    this.start(t);
     try {
-      this.next = await this.pull();
-      if (this.closed) this.dropNext();
+      await (await this.runFor(t, false))?.read(t);
     } catch (error) {
       this.suspend();
       throw error;
@@ -97,75 +108,113 @@ export class VideoStream implements DecoderOwner {
   }
 
   suspend(): void {
-    void this.iterator?.return().catch(() => undefined);
-    this.iterator = null;
-    this.contiguous = false;
-    this.dropNext();
+    this.run?.close();
+    this.run = null;
+    this.dropEarlier();
     releaseDecoder(this);
   }
 
   close(): void {
     this.closed = true;
     this.suspend();
-    this.dropHeld();
+    closeFrame(this.held?.frame);
+    this.held = null;
   }
 
-  private async isWithinReach(t: number): Promise<boolean> {
-    if (!this.iterator || (this.ended && !this.contiguous && !this.next)) return false;
-    const earliest = this.contiguous && this.held ? this.held.from : Math.min(this.startedAt, this.next?.timestamp ?? Infinity);
-    if (t < earliest) return false;
-    const position = this.next?.timestamp ?? (this.contiguous && this.held ? this.held.until : this.startedAt);
-    if (t - position <= ALWAYS_SKIP) return true;
+  /** The run that gives the picture at `t` soonest. */
+  private async runFor(t: number, backwards: boolean): Promise<Run | null> {
+    const { earlier } = this;
+    if (this.run && (await this.isWithinReach(this.run, t))) {
+      this.run.setLimits(this.limits(backwards));
+    } else if (earlier && !earlier.failed && t >= earlier.earliest) {
+      // Also when it has not come so far yet: a new decoder would have to start at the same key frame.
+      this.earlier = null;
+      this.run?.close();
+      this.run = earlier;
+    } else {
+      // The old decoder goes first: two at a time would be slower.
+      this.run?.close();
+      this.run = null;
+      this.dropEarlier();
+      const run = await this.start(t, backwards);
+      if (this.closed) {
+        run.close();
+        releaseDecoder(this);
+      } else {
+        this.run = run;
+      }
+    }
+    return this.run;
+  }
+
+  private async isWithinReach(run: Run, t: number): Promise<boolean> {
+    if (t < run.earliest) return false;
+    if (run.has(t)) return true;
+    if (run.failed) return false;
+    if (t - run.reached <= ALWAYS_SKIP) return true;
     const key = await this.media.video.packets.getKeyPacket(t, { metadataOnly: true });
-    return !key || key.timestamp - position < MIN_SEEK_GAIN;
+    return !key || key.timestamp - run.reached < MIN_SEEK_GAIN;
   }
 
-  private start(t: number): void {
-    this.suspend();
-    if (this.closed) return;
-    const sink = new VideoSampleSink(
+  /** Decodes from the key frame before `t`. That is no slower than leaving out what comes before `t`. */
+  private async start(t: number, backwards: boolean): Promise<Run> {
+    const key = await this.media.video.packets.getKeyPacket(t, { metadataOnly: true });
+    admitDecoder(this);
+    const from = key?.timestamp ?? -Infinity;
+    return new DecodeRun(this.sink().samples(from), from, this.limits(backwards));
+  }
+
+  /** Decodes the stretch before the one in hand, in time before that is used up. */
+  private async lookBack(run: Run, t: number): Promise<void> {
+    if (this.earlier || run.earliest === -Infinity || run.countBefore(t) > this.limits(true).behind / 2) return;
+    const before = run.earliest - TIME_TOLERANCE;
+    const key = await this.media.video.packets.getKeyPacket(before, { metadataOnly: true });
+    if (!key || this.closed || this.run !== run) return;
+    this.earlier = new DecodeRun(this.sink().samples(key.timestamp), key.timestamp, this.limits(true));
+    // A failure is reported when the run is asked for a picture.
+    this.earlier.read(before).catch(() => undefined);
+  }
+
+  private dropEarlier(): void {
+    this.earlier?.close();
+    this.earlier = null;
+  }
+
+  private limits(backwards: boolean): RunLimits {
+    const room = Math.max(4, Math.floor(pictureAllowance() / (this.pictureBytes || 1920 * 1080 * 1.5)));
+    if (backwards) return { behind: this.hardware ? HARDWARE_BLOCK : Math.min(MAX_BLOCK, room), ahead: 1 };
+    const ahead = Math.min(MAX_AHEAD, Math.ceil(AHEAD_SECONDS / this.pictureSeconds), Math.ceil(room * 0.7));
+    return { behind: Math.min(this.hardware ? HARDWARE_BEHIND : BEHIND, room - ahead), ahead };
+  }
+
+  private sink(): VideoSampleSink {
+    return new VideoSampleSink(
       this.media.video.track, this.preferSoftware ? { hardwareAcceleration: 'prefer-software' } : undefined,
     );
-    admitDecoder(this);
-    this.startedAt = t;
-    this.ended = false;
-    // Begins with the picture that covers `t`, or with the first one if t lies before it.
-    this.iterator = sink.samples(t);
   }
 
-  private async pull(): Promise<VideoSample | null> {
-    if (!this.iterator || this.ended) return null;
-    const result = await this.iterator.next();
-    if (!result.done) return result.value;
-    this.ended = true;
-    // The iterator has closed its decoder by itself.
-    releaseDecoder(this);
-    return null;
-  }
-
-  private hold(sample: VideoSample, t: number): void {
+  /** `until` is the time stamp of the sample itself if it is not the right one for `t`, only one from close by. */
+  private hand(sample: VideoSample, t: number, until: number): void {
     const from = sample.timestamp > t ? -Infinity : sample.timestamp;
     const timestamp = sample.timestamp - this.media.origin;
     // After a seek within the same picture the consumer can keep its texture.
     if (this.held?.frame.timestamp === timestamp) {
-      this.held.from = from;
+      Object.assign(this.held, { from, until });
       return;
     }
+    this.pictureBytes = sample.codedWidth * sample.codedHeight * 1.5;
+    if (sample.duration > 0.001) this.pictureSeconds = sample.duration;
+    // Decoders in software give three separate planes, those in hardware NV12 or something they keep to themselves.
+    this.hardware = !sample.format?.startsWith('I4');
     const frame = toDecodedFrame(sample, timestamp);
-    this.dropHeld();
-    this.held = { frame, from, until: Infinity };
+    closeFrame(this.held?.frame);
+    this.held = { frame, from, until };
   }
+}
 
-  private dropNext(): void {
-    this.next?.close();
-    this.next = null;
-  }
-
-  private dropHeld(): void {
-    const image = this.held?.frame.image;
-    if (image && 'close' in image) image.close();
-    this.held = null;
-  }
+function closeFrame(frame: DecodedFrame | undefined): void {
+  const image = frame?.image;
+  if (image && 'close' in image) image.close();
 }
 
 function toDecodedFrame(sample: VideoSample, timestamp: number): DecodedFrame {

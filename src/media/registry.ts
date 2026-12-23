@@ -1,11 +1,14 @@
-import type { AssetStatus } from '../core/contracts';
+import type { AssetStatus, Damage } from '../core/contracts';
 import type { Asset, Id } from '../core/types';
+import { formatTime } from './errors';
 
 /** What this session knows about one asset's file. */
 export interface MediaEntry {
   asset: Asset;
   status: AssetStatus;
   problem: string | null;
+  /** Found while decoding this file. */
+  damage: Damage[];
   file: File | null;
   handle: FileSystemFileHandle | null;
   /** Set while the file is being looked for. */
@@ -53,7 +56,7 @@ export const allEntries = (): Iterable<MediaEntry> => entries.values();
 export function ensureEntry(asset: Asset): MediaEntry {
   let entry = entries.get(asset.id);
   if (!entry) {
-    entry = { asset, status: 'loading', problem: null, file: null, handle: null, pending: null };
+    entry = { asset, status: 'loading', problem: null, damage: [], file: null, handle: null, pending: null };
     entries.set(asset.id, entry);
   }
   entry.asset = asset;
@@ -64,6 +67,7 @@ export function attachFile(asset: Asset, file: File, handle: FileSystemFileHandl
   const entry = ensureEntry(asset);
   entry.file = file;
   entry.handle = handle;
+  entry.damage = [];
   fireFileChange(asset.id);
   reportDecodable(asset.id, asset.video, asset.audio);
   return entry;
@@ -93,6 +97,24 @@ export function setStatus(assetId: Id, status: AssetStatus, problem: string | nu
   entry.status = status;
   entry.problem = problem;
   notify();
+}
+
+/** The rest of the file stays usable, so the status does not change. */
+export function reportDamage(assetId: Id, damage: Damage): void {
+  const entry = entries.get(assetId);
+  if (!entry) return;
+  const known = entry.damage.find((d) => d.stream === damage.stream && d.to === damage.to);
+  if (known && known.from <= damage.from) return;
+  entry.damage = [...entry.damage.filter((d) => d !== known), damage].sort((a, b) => a.from - b.from);
+  notify();
+}
+
+export function problemOf(assetId: Id): string | null {
+  const entry = entries.get(assetId);
+  if (!entry) return null;
+  const places = entry.damage.map(({ stream, from, to }) =>
+    `The ${stream} is damaged ${to === Infinity ? `from ${formatTime(from)} on` : `between ${formatTime(from)} and ${formatTime(Math.ceil(to))}`}.`);
+  return [entry.problem, ...places].filter(Boolean).join(' ') || null;
 }
 
 export function detachFile(assetId: Id, status: AssetStatus, problem: string | null): void {

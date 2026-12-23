@@ -10,9 +10,16 @@ export interface PictureDeps {
 interface Request {
   project: Project;
   frame: number;
-  /** Frames around the request whose clips should be opened already; negative when playing backwards. */
+  /** Frames around the request whose clips should be opened already; negative when playing backwards, 0 when paused. */
   lookAhead: number;
+  /** Not the continuation of the request before. */
+  jump: boolean;
 }
+
+/** While playing, a layer whose picture takes longer than this keeps the one it has, so that the rest moves on. */
+const PATIENCE = 50;
+/** A drawing that takes longer than this makes way for a jump. */
+const JUMP_AFTER = 250;
 
 /**
  * Draws single frames of the project on a canvas. One at a time: whatever is asked for during a drawing replaces
@@ -27,10 +34,12 @@ export class Picture {
   private waiting: Request | null = null;
   private last: Request | null = null;
   private busy = false;
+  /** Of the drawing under way. */
+  private current: { since: number; hurry: AbortController; timer?: ReturnType<typeof setTimeout> } | null = null;
   private idle: Promise<void> = Promise.resolve();
   private disposed = false;
 
-  constructor(private readonly deps: PictureDeps, private readonly onDrawn: (frame: number) => void) {}
+  constructor(private readonly deps: PictureDeps, private readonly onDrawn: (frame: number, late: boolean) => void) {}
 
   attach(canvas: HTMLCanvasElement | null): void {
     if (canvas === this.canvas) return;
@@ -50,12 +59,15 @@ export class Picture {
   }
 
   /** Resolves when nothing is left to draw. */
-  request(project: Project, frame: number, lookAhead = 0): Promise<void> {
-    this.waiting = { project, frame, lookAhead };
+  request(project: Project, frame: number, lookAhead = 0, jump = lookAhead === 0): Promise<void> {
+    this.waiting = { project, frame, lookAhead, jump };
     this.last = this.waiting;
     if (!this.busy && !this.disposed) {
       this.busy = true;
       this.idle = this.run();
+    } else if (jump && this.current) {
+      const { since, hurry } = this.current;
+      this.current.timer ??= setTimeout(() => hurry.abort(), Math.max(0, since + JUMP_AFTER - performance.now()));
     }
     return this.idle;
   }
@@ -69,7 +81,7 @@ export class Picture {
   }
 
   private repeat(): void {
-    if (this.last) void this.request(this.last.project, this.last.frame, this.last.lookAhead);
+    if (this.last) void this.request(this.last.project, this.last.frame, this.last.lookAhead, false);
   }
 
   private async run(): Promise<void> {
@@ -88,11 +100,18 @@ export class Picture {
   }
 
   private async draw({ project, frame, lookAhead }: Request): Promise<void> {
+    const hurry = new AbortController();
+    this.current = { since: performance.now(), hurry };
     this.loader ??= new SceneLoader(this.deps.media.createFrameSource());
     // Missing or damaged files leave their layer empty; the media module reports the state of the file.
-    const { scene, frames, upcoming } = await this.loader.load(project, frame, lookAhead, true);
+    const { scene, frames, upcoming, late } = await this.loader.load(project, frame, {
+      lookAhead, latestOnly: true, hurry: hurry.signal, ...(lookAhead !== 0 && { patience: PATIENCE }),
+    });
+    this.current = null;
     const { compositor } = this;
     if (!compositor || this.disposed) return;
+    // While scrubbing, a picture from close by shows where one is. In playback it would be a flash of something else.
+    if (hurry.signal.aborted && lookAhead !== 0) return;
     const { width, height } = project.settings;
     const w = Math.max(1, Math.round(width * this.quality));
     const h = Math.max(1, Math.round(height * this.quality));
@@ -101,6 +120,6 @@ export class Picture {
       this.size = `${w}x${h}`;
     }
     compositor.render(scene, frames, upcoming);
-    this.onDrawn(frame);
+    this.onDrawn(frame, late);
   }
 }

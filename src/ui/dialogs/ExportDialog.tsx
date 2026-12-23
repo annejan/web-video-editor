@@ -3,7 +3,7 @@ import type { ExportCapabilities, ExportJob, ExportProgress } from '../../core/c
 import { projectDuration } from '../../core/evaluate';
 import { store } from '../../core/store';
 import { formatTimecode, framesToSeconds, fpsValue } from '../../core/time';
-import { exportCapabilities, startExport } from '../../export';
+import { exportCapabilities, exportName, startExport } from '../../export';
 import { Dialog } from '../components/Dialog';
 import { formatBytes, formatDuration } from '../components/format';
 import { closeDialog, isAbort, toastError, useUi } from '../components/ui-state';
@@ -16,7 +16,7 @@ import { ExportProgressView, type Finished } from './ExportProgress';
 import { ExportSettings } from './ExportSettings';
 
 interface PickerWindow {
-  showSaveFilePicker?: (o: { suggestedName: string; types: { description: string; accept: Record<string, `.${string}`[]> }[] }) => Promise<FileSystemFileHandle>;
+  showSaveFilePicker?: (o: { suggestedName: string; id: string; startIn: 'videos'; types: { description: string; accept: Record<string, `.${string}`[]> }[] }) => Promise<FileSystemFileHandle>;
 }
 
 type Stage =
@@ -91,14 +91,17 @@ export function ExportDialog() {
 
   const start = async () => {
     if (!form) return;
-    const base = project.name.replace(/[\\/:*?"<>|\p{Cc}]+/gu, ' ').trim() || 'video';
+    const suggestedName = exportName(project, form.container);
     const options = toOptions(form, project, range);
     let sink: FileSystemFileHandle | null = null;
     const picker = (window as PickerWindow).showSaveFilePicker;
     if (picker) {
       try {
         sink = await picker.call(window, {
-          suggestedName: `${base}.${form.container}`,
+          suggestedName,
+          // A folder of its own, not the one the project's files were opened from.
+          id: 'export',
+          startIn: 'videos',
           types: [{ description: form.video ? 'Video' : 'Sound', accept: { [mimeOf(form)]: [`.${form.container}`] } }],
         });
       } catch (error) {
@@ -118,7 +121,7 @@ export function ExportDialog() {
     job.current = current;
     try {
       const { file, bytes } = await current.done;
-      setStage({ at: 'done', result: { file, bytes, name: file?.name ?? sink?.name ?? base, seconds: (performance.now() - started) / 1000 } });
+      setStage({ at: 'done', result: { file, bytes, name: file?.name ?? sink?.name ?? suggestedName, seconds: (performance.now() - started) / 1000 } });
     } catch (error) {
       if (isAbort(error)) setStage({ at: 'form' });
       else {

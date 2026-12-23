@@ -1,10 +1,10 @@
 import type { AudioReader } from '../core/contracts';
 import type { Id } from '../core/types';
 import { decodeAudio } from './audio-decode';
-import { describeError, isDisposed, isUnreadable } from './errors';
+import { isDisposed, isUnreadable } from './errors';
 import { reopen } from './locate';
 import { acquireMedia, type MediaLease } from './open-media';
-import { getEntry, setStatus } from './registry';
+import { getEntry, reportDamage } from './registry';
 
 export async function openAudio(assetId: Id): Promise<AudioReader | null> {
   if (getEntry(assetId)?.asset.kind === 'image') return null;
@@ -66,7 +66,7 @@ function createReader(assetId: Id, first: MediaLease): AudioReader {
             if (!(await reopen(assetId))) return;
           } else if (!isDisposed(error)) {
             console.warn('Decoding sound failed.', error);
-            setStatus(assetId, 'error', `The sound could not be decoded completely. ${describeError(error)}`);
+            reportDamage(assetId, { stream: 'sound', from: position, to: Infinity });
             return;
           }
         }

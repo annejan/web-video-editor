@@ -1,12 +1,15 @@
 import type { DecodedFrame, FrameSource } from '../core/contracts';
 import type { Id } from '../core/types';
 import { noteFrameRequest } from './decoder-pool';
-import { describeError, formatTime, isDisposed, isUnreadable } from './errors';
+import { formatTime, isDisposed, isUnreadable } from './errors';
 import { acquirePicture, type PictureLease } from './images';
 import { reopen } from './locate';
 import { acquireMedia, type MediaLease, type OpenMedia } from './open-media';
-import { getEntry, setStatus } from './registry';
+import { getEntry, reportDamage } from './registry';
 import { TIME_TOLERANCE, VideoStream } from './video-stream';
+
+/** Failed attempts at one picture before the last resort. */
+const MAX_FAILURES = 3;
 
 type Request = Parameters<FrameSource['get']>[0];
 
@@ -14,6 +17,7 @@ interface Job {
   time: number;
   assetId: Id;
   latestOnly: boolean;
+  hurry?: AbortSignal | undefined;
   /** Null for prepare(). */
   resolve: ((frame: DecodedFrame | null) => void) | null;
 }
@@ -29,10 +33,10 @@ export function createFrameSource(): FrameSource {
   };
 
   return {
-    get({ assetId, streamKey, time, latestOnly = false }: Request) {
+    get({ assetId, streamKey, time, latestOnly = false, hurry }: Request) {
       if (disposed) return Promise.resolve(null);
       noteFrameRequest();
-      return new Promise((resolve) => enqueue(streamKey, { assetId, time, latestOnly, resolve }));
+      return new Promise((resolve) => enqueue(streamKey, { assetId, time, latestOnly, hurry, resolve }));
     },
     prepare({ assetId, streamKey, time }) {
       if (!disposed) enqueue(streamKey, { assetId, time, latestOnly: true, resolve: null });
@@ -60,6 +64,8 @@ class KeyedStream {
   private assetId: Id | null = null;
   private media: MediaLease | null = null;
   private video: VideoStream | null = null;
+  /** Container time up to the next damage: pictures here only decode if the decoder does not see what comes after them. */
+  private fragile: { from: number; to: number } | null = null;
   private picture: { lease: PictureLease; frame: DecodedFrame } | null = null;
 
   push(job: Job): void {
@@ -126,14 +132,21 @@ class KeyedStream {
       const stream = this.video;
       if (!media || !stream) return null;
       const time = job.time + media.origin;
-      const target = time + TIME_TOLERANCE;
-      if (media.badRanges.some((range) => target >= range.from && target < range.to)) return null;
+      const target = job.time + TIME_TOLERANCE;
+      const within = (range: { from: number; to: number }): boolean => target >= range.from && target < range.to;
+      if (getEntry(job.assetId)?.damage.some((d) => d.stream === 'picture' && within(d))) return null;
+      const fragile = failures === MAX_FAILURES || (this.fragile !== null && within(this.fragile));
 
       stream.busy = true;
       try {
-        if (job.resolve) return await stream.frameAt(time);
-        await stream.prime(time);
-        return null;
+        if (!job.resolve) {
+          if (!fragile) await stream.prime(time);
+          return null;
+        }
+        if (!fragile) return await stream.frameAt(time, job.hurry);
+        const frame = await stream.exactFrameAt(time);
+        if (failures > 0) this.fragile = { from: target, to: await nextKeyFrame(media, target) };
+        return frame;
       } catch (error) {
         if (this.closed) return null;
         if (isDisposed(error)) {
@@ -143,13 +156,19 @@ class KeyedStream {
           this.releaseSource();
           if (reopened || !(await reopen(job.assetId))) return null;
           reopened = true;
-        } else if (++failures >= 3) {
-          await markBad(job.assetId, media, time, error);
+        } else if (fragile) {
+          console.warn(`Decoding failed at ${formatTime(job.time)}.`, error);
+          // It is not tried again for each picture up to the next key frame. What comes before is still attempted.
+          reportDamage(job.assetId, { stream: 'picture', from: target, to: await nextKeyFrame(media, target) });
+          return null;
+        } else if (!job.resolve) {
           return null;
         } else {
           // The first failure may date from long ago, such as a hardware decoder the browser took back from an idle
-          // tab. A fresh decoder solves that; if it fails as well, the last attempt avoids the hardware.
-          stream.preferSoftware = failures === 2;
+          // tab. A fresh decoder solves that; if it fails as well, the next attempt avoids the hardware. The last one
+          // stops at the picture itself, in case the damage comes after it.
+          failures++;
+          stream.preferSoftware = failures >= 2;
         }
       } finally {
         stream.busy = false;
@@ -182,27 +201,18 @@ class KeyedStream {
     this.media = null;
     this.picture?.lease.release();
     this.picture = null;
+    this.fragile = null;
   }
 }
 
-/**
- * Remembers that the pictures from here to the next key frame cannot be decoded, so that it is not tried again for
- * each of them. What comes before is still attempted, because the damage may start anywhere in the group.
- */
-async function markBad(assetId: Id, media: OpenMedia, time: number, error: unknown): Promise<void> {
-  const from = time + TIME_TOLERANCE;
-  let to = Infinity;
+/** Source time of the first key frame after `target`; Infinity if there is none or it cannot be found. */
+async function nextKeyFrame(media: OpenMedia, target: number): Promise<number> {
   try {
     const packets = media.video?.packets;
-    const key = await packets?.getKeyPacket(from, { metadataOnly: true });
-    if (packets && key) to = (await packets.getNextKeyPacket(key, { metadataOnly: true }))?.timestamp ?? Infinity;
+    const key = await packets?.getKeyPacket(target + media.origin, { metadataOnly: true });
+    const next = packets && key ? await packets.getNextKeyPacket(key, { metadataOnly: true }) : null;
+    return next ? next.timestamp - media.origin : Infinity;
   } catch {
-    // The rest of the picture counts as unusable then.
+    return Infinity;
   }
-  const known = media.badRanges.find((range) => range.to === to);
-  if (known) known.from = Math.min(known.from, from);
-  else media.badRanges.push({ from, to });
-  const place = formatTime(time - media.origin);
-  console.warn(`Decoding failed at ${place}.`, error);
-  setStatus(assetId, 'error', `The picture could not be decoded around ${place}. ${describeError(error)}`);
 }
