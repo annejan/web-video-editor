@@ -85,10 +85,15 @@ export class YuvConverter {
   convert(canvas: OffscreenCanvas, timestamp: number, duration: number): VideoFrame {
     if (this.gl.isContextLost()) this.gl = this.createContext();
     const { gl } = this;
+    // Neither brightness nor colour is ever 0. While the graphics driver restarts, reading does nothing, and the buffer
+    // still holds the picture before.
+    const last = this.pixels.length - 1;
+    this.pixels[0] = 0;
+    this.pixels[last] = 0;
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, canvas);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.readPixels(0, 0, this.stride / 4, this.rows, gl.RGBA, gl.UNSIGNED_BYTE, this.pixels);
-    if (gl.isContextLost()) throw new ContextLostError();
+    if (this.pixels[0] === 0 || this.pixels[last] === 0 || gl.isContextLost()) throw new ContextLostError();
     return new VideoFrame(this.pixels, {
       format: 'NV12',
       codedWidth: this.width,
