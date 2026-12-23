@@ -3,8 +3,8 @@ import { Value } from './value';
 
 /** What a gesture in progress shows on top of the project. Nothing of it is in the document until the gesture ends. */
 export interface Live {
-  /** Sets the cursor and stops hover effects. */
-  gesture: 'move' | 'trim' | 'fade' | 'slip' | 'spacer' | 'band' | 'scrub' | 'drop' | 'marker' | 'height' | 'track' | null;
+  /** Sets the cursor and stops hover effects. 'blocked' = the clips cannot do that; the hint says why. */
+  gesture: 'blocked' | 'move' | 'trim' | 'fade' | 'slip' | 'spacer' | 'band' | 'scrub' | 'drop' | 'marker' | 'height' | 'track' | null;
   /** The project as it will be when the pointer is released. */
   preview: Project | null;
   /** Clips being moved or placed. */

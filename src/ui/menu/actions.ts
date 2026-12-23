@@ -8,6 +8,7 @@ import { findClip } from '../components/clips';
 import { openDialog, toast, ui } from '../components/ui-state';
 import type { ShortcutId } from '../keys';
 import { activeTransport, monitorAsset, seekFrame, shuttle } from '../monitor/transport';
+import { clampZoom } from '../timeline/view';
 import { saveToFile } from './project-files';
 
 /** Everything the menus, keys and buttons can do. Decides nothing about editing itself: that is in `ops`. */
@@ -78,7 +79,7 @@ function copy(): boolean {
 
 const setTool = (tool: 'select' | 'razor' | 'spacer' | 'slip') => () => store.set({ tool });
 const zoomBy = (factor: number) => () =>
-  store.set({ zoom: Math.min(60, Math.max(0.002, store.getState().zoom * factor)) });
+  store.set({ zoom: clampZoom(store.getState().zoom * factor) });
 
 export const SHORTCUT_ACTIONS: Record<ShortcutId, () => void> = {
   play: () => activeTransport().toggle(),

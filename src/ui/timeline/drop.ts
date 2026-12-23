@@ -1,15 +1,13 @@
 import type { DragEvent } from 'react';
-import type { ImportItem } from '../../core/contracts';
 import { ops } from '../../core/ops';
 import { store } from '../../core/store';
 import { formatTimecode } from '../../core/time';
-import type { Asset, Id, Project } from '../../core/types';
-import { media } from '../../media';
+import type { Id, Project } from '../../core/types';
 import { ASSET_DRAG_TYPE, dragPayload, usableStreams } from '../bin/drag';
 import type { AssetDrag, Streams } from '../bin/drag';
-import { readFiles } from '../bin/import';
-import { attempt, toast } from '../components/ui-state';
+import { toast } from '../components/ui-state';
 import { isProjectFile } from '../menu/project-files';
+import { dropFiles, showFileMark } from './file-drop';
 import { layoutTracks, nearestTrackIndex, trackHeights } from './layout';
 import { clearLive, live, setLive } from './live';
 import { createSnapper } from './snapping';
@@ -107,22 +105,6 @@ function preview(): Placed | null {
   return placed;
 }
 
-function showFileMark(): void {
-  const { project } = store.getState();
-  const index = nearestTrackIndex(layoutTracks(project.tracks, trackHeights.get()), view.yAt(pointer.y));
-  const frame = fileStart();
-  setLive({
-    gesture: 'drop', dropMark: { frame, trackId: project.tracks[index]?.id ?? null },
-    hint: { x: pointer.x, y: pointer.y, text: `Import and place at ${formatTimecode(frame, project.settings.fps)}` },
-  });
-}
-
-function fileStart(): number {
-  const { project } = store.getState();
-  const frame = Math.max(0, Math.round(view.frameAt(pointer.x)));
-  return Math.max(0, Math.round(createSnapper(project, [])([frame], 0).delta) + frame);
-}
-
 function scrollAtEdges(): void {
   scrollTimer = 0;
   const left = view.lanes?.getBoundingClientRect().left ?? 0;
@@ -145,7 +127,7 @@ export function onDragOver(e: DragEvent): void {
   pointer = { x: e.clientX, y: e.clientY, ctrl: e.ctrlKey || e.metaKey };
   let possible = true;
   if (known) possible = openSession(payload) !== null && preview() !== null;
-  else showFileMark();
+  else showFileMark(e, pointer);
   e.dataTransfer.dropEffect = possible ? 'copy' : 'none';
   scrollTimer ||= requestAnimationFrame(scrollAtEdges);
 }
@@ -191,66 +173,7 @@ export function onDrop(e: DragEvent): void {
     }
     e.preventDefault();
     e.stopPropagation();
-    const { project } = store.getState();
-    const index = nearestTrackIndex(layoutTracks(project.tracks, trackHeights.get()), view.yAt(pointer.y));
-    const at = { trackId: project.tracks[index]?.id ?? null, start: fileStart(), mode: pointer.ctrl ? 'insert' as const : 'overwrite' as const };
     endDrop();
-    // Before the first await: the browser empties the DataTransfer when this handler returns.
-    const items = media.itemsFromDrop(e.dataTransfer);
-    attempt('The files could not be imported.', async () => importAndPlace(await items, at));
+    dropFiles(e, pointer);
   }
-}
-
-async function importAndPlace(items: ImportItem[], at: { trackId: Id | null; start: number; mode: Mode }): Promise<void> {
-  const known = await knownAssets(items);
-  const fresh = items.filter((item) => !known.has(item));
-  const { id } = store.getState().project;
-  const added = fresh.length > 0 ? await readFiles(fresh) : [];
-  if (store.getState().project.id !== id) return;
-  // In the order they were dropped; a file that could not be read leaves no hole.
-  const assets = items.flatMap((item) => known.get(item) ?? added.find((a) => a.name === item.file.name && a.size === item.file.size) ?? []);
-  if (assets.length === 0) return;
-  let made: Id[] = [];
-  store.edit(assets.length > 1 ? 'Import and place files' : 'Import and place file', (p) => {
-    const next = placeInRow(added.length > 0 ? ops.addAssets(p, added) : p, assets, at);
-    made = next.clipIds;
-    return next.project;
-  });
-  if (made.length > 0) store.set({ selection: made });
-}
-
-/** Files that are in the bin already are used from there. One that was missing is connected again. */
-async function knownAssets(items: ImportItem[]): Promise<Map<ImportItem, Asset>> {
-  const known = new Map<ImportItem, Asset>();
-  for (const item of items) {
-    const { name, size, lastModified } = item.file;
-    const asset = Object.values(store.getState().project.assets)
-      .find((a) => a.name === name && a.size === size && a.lastModified === lastModified);
-    if (!asset) continue;
-    if (media.status(asset.id) !== 'ready' && media.status(asset.id) !== 'loading') await media.relink([asset], [item]);
-    known.set(item, asset);
-  }
-  return known;
-}
-
-/** One after the other from the drop position. */
-function placeInRow(project: Project, assets: Asset[], at: { trackId: Id | null; start: number; mode: Mode }): Placed {
-  let { start } = at;
-  const clipIds: Id[] = [];
-  for (const asset of assets) {
-    const streams = usableStreams(asset);
-    if (!streams) {
-      toast(`${asset.name} is in the bin, but this browser cannot decode it.`, 'error');
-      continue;
-    }
-    const track = project.tracks.find((t) => t.id === at.trackId);
-    const fits = track && !track.locked && (streams === 'both' || streams === track.kind);
-    const others = streams === 'both' ? [] : project.tracks.filter((t) => t.kind === streams && !t.locked);
-    const nearest = streams === 'video' ? others.at(-1) : others[0];
-    const placed = ops.placeAsset(project, placing({ assetId: asset.id }, streams, fits ? track.id : nearest?.id ?? null, start, at.mode));
-    ({ project } = placed);
-    clipIds.push(...placed.clipIds);
-    start += lengthOf(project, placed);
-  }
-  return { project, clipIds };
 }

@@ -22,12 +22,27 @@ const clipOf = (project: Project, id: Id): Clip | undefined => {
 const rankOf = (project: Project, track: Track): number =>
   project.tracks.filter((t) => t.kind === track.kind).findIndex((t) => t.id === track.id);
 
+const isHeld = (m: PlacedClip): boolean => m.track.locked && m.clip.linkId !== null;
+
+/** Says why linked clips stay where they are: one of them is on a locked track. Null when nothing holds them. */
+function whyHeld(group: readonly PlacedClip[]): string | null {
+  const holder = group.find(isHeld);
+  return holder ? `Linked ${holder.track.kind === 'audio' ? 'sound' : 'picture'} on ${holder.track.name} is locked` : null;
+}
+
+const showHeld = (p: DragPoint, why: string): void => setLive({ gesture: 'blocked', hint: hintAt(p, why) });
+
 /** Moves the selection, or the one clip that is not in it. */
 export function moveGesture(ev: PointerEvent, anchor: PlacedClip, moving: Id[], onClick: () => void): void {
   const { project } = store.getState();
   const fps = project.settings.fps;
-  const members = withPartners(project, moving).filter((m) => !m.track.locked);
+  const group = withPartners(project, moving);
+  // The same clips as `ops.moveClips` takes: a locked track holds its clips and everything linked to them.
+  const heldLinks = new Set(group.filter(isHeld).map((m) => m.clip.linkId));
+  const members = group.filter((m) => !m.track.locked && !heldLinks.has(m.clip.linkId));
+  const held = whyHeld(group);
   const moved = ids(members);
+  const ghosts = new Set(moved);
   const edges = members.flatMap(({ clip }) => [clip.start, clip.start + clip.duration]);
   const snap = createSnapper(project, moved);
   const layout = layoutTracks(project.tracks, trackHeights.get());
@@ -41,6 +56,7 @@ export function moveGesture(ev: PointerEvent, anchor: PlacedClip, moving: Id[], 
   let result = project;
 
   const wantedTrackDelta = (y: number): number => {
+    if (ranks.length === 0) return 0;
     const target = project.tracks[nearestTrackIndex(layout, y)];
     if (!target) return trackDelta;
     // Above the audio tracks is video: a sound dragged there stays on the first audio track, and the reverse.
@@ -54,14 +70,15 @@ export function moveGesture(ev: PointerEvent, anchor: PlacedClip, moving: Id[], 
     autoScroll: 'both',
     click: onClick,
     move(p) {
-      if (members.length === 0) return;
+      if (held && members.length === 0) return showHeld(p, held);
       trackDelta = wantedTrackDelta(p.y);
       const snapped = snap(edges, Math.max(p.delta, -earliest));
       const deltaFrames = Math.max(Math.round(snapped.delta), -earliest);
       result = ops.moveClips(project, { ids: moved, anchorId: anchor.clip.id, deltaFrames, trackDelta });
+      const start = clipOf(result, anchor.clip.id)?.start ?? anchor.clip.start;
       setLive({
-        gesture: 'move', preview: result, ghosts: new Set(moved), snap: snapped.snappedTo,
-        hint: hintAt(p, `${formatTimecode(anchor.clip.start + deltaFrames, fps)}  ${signedTimecode(deltaFrames, fps)}`),
+        gesture: 'move', preview: result, ghosts, snap: snapped.snappedTo,
+        hint: hintAt(p, `${formatTimecode(start, fps)}  ${signedTimecode(start - anchor.clip.start, fps)}${held ? `\n${held}` : ''}`),
       });
     },
     end: () => commit(moved.length > 1 ? 'Move clips' : 'Move clip', project, result),
@@ -72,8 +89,13 @@ export function moveGesture(ev: PointerEvent, anchor: PlacedClip, moving: Id[], 
 export function trimGesture(ev: PointerEvent, { clip }: PlacedClip, edge: 'start' | 'end'): void {
   const { project } = store.getState();
   const fps = project.settings.fps;
-  const members = ids(withPartners(project, [clip.id]));
-  const at = edge === 'start' ? clip.start : clip.start + clip.duration;
+  const edgeOf = (c: Clip) => (edge === 'start' ? c.start : c.start + c.duration);
+  const at = edgeOf(clip);
+  const group = withPartners(project, [clip.id]);
+  const members = ids(group);
+  const ghosts = new Set(members);
+  // Partners that begin or end elsewhere are not trimmed along.
+  const held = whyHeld(group.filter((m) => edgeOf(m.clip) === at));
   const snap = createSnapper(project, members);
   let result = project;
   let ripple = false;
@@ -82,14 +104,15 @@ export function trimGesture(ev: PointerEvent, { clip }: PlacedClip, edge: 'start
     autoScroll: 'x',
     threshold: 2,
     move(p) {
+      if (held) return showHeld(p, held);
       ripple = p.shift;
       const snapped = snap([at], p.delta);
       const delta = Math.round(snapped.delta);
       result = ops.trimClip(project, { id: clip.id, edge, delta, ripple });
       const after = clipOf(result, clip.id) ?? clip;
-      const edgeNow = edge === 'start' ? after.start : after.start + after.duration;
+      const edgeNow = edgeOf(after);
       setLive({
-        gesture: 'trim', preview: result, ghosts: new Set(members),
+        gesture: 'trim', preview: result, ghosts,
         // The clip may have stopped short of the snap point, at the end of its source.
         snap: snapped.snappedTo !== null && edgeNow === snapped.snappedTo ? snapped.snappedTo : null,
         hint: hintAt(p, `${formatTimecode(after.duration, fps)}  ${signedTimecode(after.duration - clip.duration, fps)}${ripple ? '  ripple' : ''}`),
@@ -103,6 +126,7 @@ export function fadeGesture(ev: PointerEvent, { clip }: PlacedClip, side: 'in' |
   const { project } = store.getState();
   const fps = project.settings.fps;
   const original = side === 'in' ? clip.fadeIn : clip.fadeOut;
+  const ghosts = new Set([clip.id]);
   const room = clip.duration - (side === 'in' ? clip.fadeOut : clip.fadeIn);
   let result = project;
 
@@ -114,7 +138,7 @@ export function fadeGesture(ev: PointerEvent, { clip }: PlacedClip, side: 'in' |
       result = frames === original ? project
         : ops.updateClip(project, clip.id, (c) => (side === 'in' ? { ...c, fadeIn: frames } : { ...c, fadeOut: frames }));
       setLive({
-        gesture: 'fade', preview: result, ghosts: new Set([clip.id]),
+        gesture: 'fade', preview: result, ghosts,
         hint: hintAt(p, `Fade ${side} ${formatTimecode(frames, fps)}`),
       });
     },
@@ -126,6 +150,7 @@ export function transitionGesture(ev: PointerEvent, { clip }: PlacedClip): void 
   const { transitionIn } = clip;
   if (!transitionIn) return;
   const { project } = store.getState();
+  const ghosts = new Set([clip.id]);
   let result = project;
 
   beginDrag(ev, {
@@ -135,7 +160,7 @@ export function transitionGesture(ev: PointerEvent, { clip }: PlacedClip): void 
       const duration = Math.max(1, Math.min(clip.duration, transitionIn.duration + p.delta));
       result = duration === transitionIn.duration ? project : ops.setTransition(project, clip.id, { ...transitionIn, duration });
       setLive({
-        gesture: 'trim', preview: result, ghosts: new Set([clip.id]),
+        gesture: 'trim', preview: result, ghosts,
         hint: hintAt(p, `Transition ${formatTimecode(duration, project.settings.fps)}`),
       });
     },
@@ -146,7 +171,10 @@ export function transitionGesture(ev: PointerEvent, { clip }: PlacedClip): void 
 /** The source follows the pointer: dragging to the right shows earlier material. */
 export function slipGesture(ev: PointerEvent, { clip }: PlacedClip, onClick: () => void): void {
   const { project } = store.getState();
-  const members = ids(withPartners(project, [clip.id]));
+  const group = withPartners(project, [clip.id]);
+  const ghosts = new Set(ids(group));
+  // A picture file has nothing to slip, so it holds nothing either.
+  const held = whyHeld(group.filter((m) => m.clip.kind === 'media' && project.assets[m.clip.assetId]?.kind !== 'image'));
   let result = project;
 
   beginDrag(ev, {
@@ -154,12 +182,13 @@ export function slipGesture(ev: PointerEvent, { clip }: PlacedClip, onClick: () 
     click: onClick,
     move(p) {
       if (clip.kind !== 'media') return;
+      if (held) return showHeld(p, held);
       result = ops.slipClip(project, { id: clip.id, delta: -p.delta });
       const after = clipOf(result, clip.id);
       const moved = after?.kind === 'media' ? after.sourceIn - clip.sourceIn : 0;
       const frames = Math.round((moved * project.settings.fps.num) / project.settings.fps.den);
       setLive({
-        gesture: 'slip', preview: result, ghosts: new Set(members),
+        gesture: 'slip', preview: result, ghosts,
         hint: hintAt(p, `Slip ${signedTimecode(frames, project.settings.fps)}`),
       });
     },
@@ -207,21 +236,3 @@ export function spacerGesture(ev: PointerEvent, track: Track | null): void {
     end: () => commit('Insert or remove space', project, result),
   });
 }
-
-/** Cuts the clip under the pointer with its partners, or all tracks with Shift. */
-export function razorAt(frame: number, clip: Clip | null): void {
-  if (clip) store.edit('Split clip', (p) => ops.splitAt(p, { frame, ids: [clip.id] }));
-  else store.edit('Split all tracks', (p) => ops.splitAt(p, { frame }));
-}
-
-/** Where the razor cuts for a pointer position, with snapping to playhead, markers and other edges. */
-export function razorFrame(clientX: number): number {
-  const { project } = store.getState();
-  const frame = Math.max(0, Math.round(view.frameAt(clientX)));
-  if (razorSnap?.project !== project || razorSnap.playhead !== store.getState().playhead) {
-    razorSnap = { project, playhead: store.getState().playhead, snap: createSnapper(project, []) };
-  }
-  return Math.max(0, Math.round(frame + razorSnap.snap([frame], 0).delta));
-}
-
-let razorSnap: { project: Project; playhead: number; snap: ReturnType<typeof createSnapper> } | null = null;

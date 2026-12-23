@@ -26,7 +26,7 @@ export function scrubTo(frame: number): void {
 
 /** Follows the pointer from the press on, also outside the ruler. */
 export function scrubGesture(ev: globalThis.PointerEvent): void {
-  const snap = createSnapper(store.getState().project, [], false);
+  const snap = createSnapper(store.getState().project, [], { withPlayhead: false });
   beginDrag(ev, {
     threshold: 0,
     autoScroll: 'x',

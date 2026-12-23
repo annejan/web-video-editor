@@ -1,11 +1,10 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { flushSync } from 'react-dom';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useSyncExternalStore } from 'react';
 import { projectDuration } from '../../core/evaluate';
 import type { Id } from '../../core/types';
 import { media } from '../../media';
-import { findClip } from '../components/clips';
 import { useEditor } from '../useEditor';
 import { store } from '../../core/store';
+import { useClipFocus } from './clip-focus';
 import { ContextMenu, openMenu } from './ContextMenu';
 import { endDrop, onDragLeave, onDragOver, onDrop } from './drop';
 import {
@@ -34,7 +33,7 @@ export function Timeline() {
   const heights = useValue(trackHeights, (h) => h);
   const drawn = useValue(view.window, (w) => w);
   const offline = useOffline();
-  const [focusId, setFocusId] = useState<Id | null>(null);
+  const ratio = useSyncExternalStore(subscribeRatio, () => devicePixelRatio || 1);
   const body = useRef<HTMLDivElement>(null);
   const lanes = useRef<HTMLDivElement>(null);
   const root = useRef<HTMLDivElement>(null);
@@ -44,7 +43,7 @@ export function Timeline() {
   const layout = useMemo(() => layoutTracks(tracks, heights), [tracks, heights]);
   const selection = useMemo(() => new Set(selected), [selected]);
   const trackIds = useMemo(() => tracks.map((t) => t.id), [tracks]);
-  const focused = focusId !== null && findClip(project, focusId) ? focusId : null;
+  const { stops, onFocus, moveFocus } = useClipFocus(project);
 
   useSize(lanes, body);
   useStripScroll(lanes, drawn.origin);
@@ -60,17 +59,6 @@ export function Timeline() {
     if (projectDuration(store.getState().project) > 0) view.fit();
     else view.scrollTo(0);
   }, [projectId]);
-
-  const moveFocus = useCallback((id: Id) => {
-    const placed = findClip(store.getState().project, id);
-    if (!placed) return;
-    flushSync(() => {
-      view.reveal(placed.clip.start);
-      setFocusId(id);
-    });
-    lanes.current?.querySelector<HTMLElement>(`[data-clip-id="${CSS.escape(id)}"]`)?.focus({ preventScroll: true });
-    body.current?.querySelector(`[data-track-id="${CSS.escape(placed.track.id)}"]`)?.scrollIntoView({ block: 'nearest' });
-  }, []);
 
   const movedFrom = trackMove ? trackIds.indexOf(trackMove.id) : -1;
   const classes = `tl is-tool-${tool}${gesture ? ` is-busy is-${gesture}` : ''}`;
@@ -106,14 +94,14 @@ export function Timeline() {
           onDoubleClick={onLaneDoubleClick} onContextMenu={onLaneContextMenu} onKeyDown={(e) => onLaneKeyDown(e, moveFocus)}
           onFocus={(e) => {
             const id = (e.target as HTMLElement).dataset['clipId'];
-            if (id) setFocusId(id);
+            if (id) onFocus(id);
           }}
         >
           {tracks.map((track, i) => (
             <Lane
               key={track.id} track={track} index={i} top={layout.tops[i]!} height={layout.heights[i]!} window={drawn}
-              assets={assets} fps={settings.fps} selection={selection} ghosts={ghosts} offline={offline}
-              focusId={focused !== null && track.clips.some((c) => c.id === focused) ? focused : null}
+              assets={assets} fps={settings.fps} selection={selection} ghosts={ghosts} fading={gesture === 'move' || gesture === 'drop'}
+              offline={offline} tabStop={stops[i]!} ratio={ratio}
             />
           ))}
           {layout.divider !== null && <div className="tl-divider" style={{ top: layout.divider }} />}
@@ -130,6 +118,22 @@ export function Timeline() {
       <ContextMenu />
     </div>
   );
+}
+
+/** The window can go to a screen with another density without a change of size. */
+function subscribeRatio(fn: () => void): () => void {
+  let query: MediaQueryList | null = null;
+  const watch = () => {
+    query?.removeEventListener('change', changed);
+    query = matchMedia(`(resolution: ${devicePixelRatio}dppx)`);
+    query.addEventListener('change', changed);
+  };
+  const changed = () => {
+    watch();
+    fn();
+  };
+  watch();
+  return () => query?.removeEventListener('change', changed);
 }
 
 /** Tells the view how much room there is, and connects it to the zoom in the store. */

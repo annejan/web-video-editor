@@ -113,9 +113,9 @@
 .tl-lane { position: absolute; left: 0; right: 0; box-sizing: border-box; overflow: clip; border-bottom: 1px solid var(--line); contain: strict; }
 .tl-lane--video { background: var(--tl-lane-video); }
 .tl-lane--audio { background: var(--tl-lane-audio); }
-.tl-lane.is-off .tl-clip { opacity: 0.4; }
+.tl-lane.is-off :is(.tl-clip, .tl-lane-canvas) { opacity: 0.4; }
 .tl-lane.is-locked { background-image: repeating-linear-gradient(135deg, transparent 0 7px, color-mix(in srgb, var(--text) 6%, transparent) 7px 9px); }
-.tl-lane.is-locked .tl-clip { filter: saturate(0.5) brightness(0.8); cursor: default; }
+.tl-lane.is-locked :is(.tl-clip, .tl-lane-canvas) { filter: saturate(0.5) brightness(0.8); cursor: default; }
 .tl-strip { position: absolute; inset: 0; will-change: transform; }
 .tl-divider {
   position: absolute; left: 0; right: 0; height: 8px; box-sizing: border-box;
@@ -158,7 +158,8 @@
 .tl-height-grip { position: absolute; left: 0; right: 0; bottom: 0; height: 5px; cursor: ns-resize; touch-action: none; }
 .tl-height-grip:hover { background: color-mix(in srgb, var(--link) 55%, transparent); }
 
-/* Clips */
+/* Clips. Pictures, waveforms and the narrowest clips are on one canvas for the whole lane. */
+.tl-lane-canvas { position: absolute; top: 1px; display: block; pointer-events: none; }
 .tl-clip {
   position: absolute; top: 1px; bottom: 1px; box-sizing: border-box; overflow: hidden; border-radius: 3px;
   background: var(--track-video); color: #fff; touch-action: none; contain: strict;
@@ -171,8 +172,10 @@
 .tl-clip.is-plain { border-radius: 0; }
 .tl-clip.is-plain { outline: 0; }
 .tl-clip.is-plain.is-edged { border-left: 1px solid rgb(0 0 0 / 0.45); }
+.tl-clip.has-media { background: none; }
+/* The edges are drawn with the pictures. */
+.tl-clip--video.has-media { outline: 0; }
 .tl-clip.is-selected { z-index: 1; }
-/* The pictures cover an outline of the clip itself. */
 .tl-clip-outline { position: absolute; inset: 0; border-radius: inherit; pointer-events: none; }
 .tl-clip.is-selected > .tl-clip-outline { border: 2px solid var(--accent); }
 .tl-clip.is-selected.is-plain { background: var(--accent); }
@@ -182,7 +185,6 @@
 .tl-clip.is-offline {
   background: repeating-linear-gradient(135deg, #7d2530 0 10px, #56202a 10px 20px);
 }
-.tl-clip-canvas { position: absolute; top: 0; left: 0; display: block; pointer-events: none; }
 .tl-clip-label {
   position: absolute; top: 0; left: 0; display: flex; align-items: center; gap: 4px; box-sizing: border-box;
   max-width: 100%; height: 15px; padding: 0 5px; overflow: hidden; border-radius: 3px 0 4px;
@@ -220,6 +222,7 @@
 .tl:is(.is-trim, .is-fade, .is-slip, .is-spacer), .tl:is(.is-trim, .is-fade, .is-slip, .is-spacer) * { cursor: ew-resize !important; }
 .tl:is(.is-move, .is-marker, .is-track), .tl:is(.is-move, .is-marker, .is-track) * { cursor: grabbing !important; }
 .tl.is-height, .tl.is-height * { cursor: ns-resize !important; }
+.tl.is-blocked, .tl.is-blocked * { cursor: not-allowed !important; }
 
 /* The preview comes and goes under the pointer. The browser drops nothing when the element it is over disappears. */
 .tl.is-drop .tl-lanes > *, .tl.is-drop .tl-headers > * { pointer-events: none; }

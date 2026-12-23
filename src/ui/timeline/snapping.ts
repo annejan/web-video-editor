@@ -11,10 +11,20 @@ export interface Snapped {
   snappedTo: number | null;
 }
 
+interface SnapOptions {
+  /** Default true. */
+  withPlayhead?: boolean;
+  /** Leaves out the frames for which it says no. */
+  useful?: (frame: number) => boolean;
+}
+
 /** Snapping for one gesture: the points are gathered once, from the project as it was at the start. */
-export function createSnapper(project: Project, excludeClipIds: Id[], withPlayhead = true): (edges: number[], delta: number) => Snapped {
+export function createSnapper(
+  project: Project, excludeClipIds: Id[], { withPlayhead = true, useful }: SnapOptions = {},
+): (edges: number[], delta: number) => Snapped {
   const { playhead } = store.getState();
-  const points = snapPoints(project, { excludeClipIds, ...(withPlayhead ? { playhead } : {}) });
+  const all = snapPoints(project, { excludeClipIds, ...(withPlayhead ? { playhead } : {}) });
+  const points = useful ? all.filter(useful) : all;
   return (edges, delta) => {
     if (!store.getState().snapping) return { delta, snappedTo: null };
     return snapDelta({ points, edges, delta, threshold: SNAP_PIXELS / view.zoom });
