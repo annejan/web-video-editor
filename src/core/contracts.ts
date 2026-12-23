@@ -312,6 +312,11 @@ export interface Player {
   seek(frame: number): void;
   /** Redraws the current frame, e.g. after an edit. Coalesced. */
   refresh(): void;
+  /**
+   * Shows the project with a change that is not an edit, e.g. without an effect, until it is called with null.
+   * Resolves when that has been drawn.
+   */
+  preview(change: ((p: Project) => Project) | null): Promise<void>;
   getState(): PlayerState;
   subscribe(fn: () => void): () => void;
   /** Current output peaks 0..1, for the meters. */

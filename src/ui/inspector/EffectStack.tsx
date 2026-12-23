@@ -8,6 +8,7 @@ import { Check, ColourField, Row } from '../components/fields';
 import { Menu, type MenuEntry } from '../components/Menu';
 import { attempt } from '../components/ui-state';
 import { Icon } from '../icons';
+import { player } from '../services';
 import { AnimatedField } from './AnimatedField';
 import { Section } from './Section';
 import { effectTarget } from './targets';
@@ -73,7 +74,7 @@ function Effect({ clip, effect, index, count }: { clip: Clip; effect: EffectInst
       {def?.colors.map((c) => (
         <Row key={c.key} label={c.label}>
           <ColourField label={c.label} value={effect.colors[c.key] ?? c.default} onChange={(v) => setColour(c.key, v, true)} onDone={() => store.endCoalesce()} />
-          <PickColour onPick={(v) => setColour(c.key, v, false)} />
+          <PickColour clip={clip} index={index} onPick={(v) => setColour(c.key, v, false)} />
         </Row>
       ))}
       {def?.params.map((p) => (isSwitch(p) ? (
@@ -93,14 +94,27 @@ interface EyeDropperWindow {
   EyeDropper?: new () => { open(): Promise<{ sRGBHex: string }> };
 }
 
-/** Takes the colour from a point on the screen, e.g. the green behind an actor. Not in every browser. */
-function PickColour({ onPick }: { onPick: (hex: string) => void }) {
+/** Resolves when what has been drawn is on the screen. */
+const onScreen = () => new Promise<void>((resolve) => { requestAnimationFrame(() => requestAnimationFrame(() => resolve())); });
+
+/**
+ * Takes the colour from a point on the screen, e.g. the green behind an actor. Not in every browser. Meanwhile the
+ * monitor shows the clip as the effect gets it: the effect itself would already have changed the colour.
+ */
+function PickColour({ clip, index, onPick }: { clip: Clip; index: number; onPick: (hex: string) => void }) {
   const { EyeDropper } = window as EyeDropperWindow;
   if (!EyeDropper) return null;
   return (
     <button type="button" className="button button-small" onClick={() => attempt('The colour could not be read.', async () => {
-      const { sRGBHex } = await new EyeDropper().open();
-      if (/^#[0-9a-f]{6}$/i.test(sRGBHex)) onPick(sRGBHex.toLowerCase());
+      player.pause();
+      try {
+        await player.preview((p) => ops.updateClip(p, clip.id, (c) => ({ ...c, effects: c.effects.slice(0, index) })));
+        await onScreen();
+        const { sRGBHex } = await new EyeDropper().open();
+        if (/^#[0-9a-f]{6}$/i.test(sRGBHex)) onPick(sRGBHex.toLowerCase());
+      } finally {
+        void player.preview(null);
+      }
     })}
     >
       Pick from picture
