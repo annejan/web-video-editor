@@ -1,0 +1,166 @@
+import type { ClipboardData } from '../../core/contracts';
+import { projectDuration } from '../../core/evaluate';
+import { ops } from '../../core/ops';
+import { store } from '../../core/store';
+import type { Id, Project, TrackKind } from '../../core/types';
+import { usableStreams } from '../bin/drag';
+import { openDialog, toast } from '../components/ui-state';
+import type { ShortcutId } from '../keys';
+import { activeTransport, monitorAsset, seekFrame, shuttle } from '../monitor/transport';
+import { saveToFile } from './project-files';
+
+/** Everything the menus, keys and buttons can do. Decides nothing about editing itself: that is in `ops`. */
+
+let clipboard: ClipboardData | null = null;
+export const hasClipboard = (): boolean => clipboard !== null;
+
+/** Runs an operation that makes clips as one undo step and selects them. */
+export function place(label: string, fn: (p: Project) => { project: Project; clipIds: Id[] }): Id[] {
+  let made: Id[] = [];
+  store.edit(label, (p) => {
+    const { project, clipIds } = fn(p);
+    made = clipIds;
+    return project;
+  });
+  if (made.length) store.set({ selection: made });
+  return made;
+}
+
+function endOf(ids: Id[]): number | null {
+  const wanted = new Set(ids);
+  const ends = store.getState().project.tracks.flatMap((t) => t.clips).filter((c) => wanted.has(c.id)).map((c) => c.start + c.duration);
+  return ends.length ? Math.max(...ends) : null;
+}
+
+/** Puts an asset at the playhead and moves the playhead behind it, ready for the next one. */
+export function placeAssetAtPlayhead(assetId: Id, mode: 'insert' | 'overwrite', marks?: { in: number | null; out: number | null }): void {
+  const { project, playhead } = store.getState();
+  const asset = project.assets[assetId];
+  if (!asset) return;
+  const streams = usableStreams(asset);
+  if (!streams) {
+    toast(`${asset.name} cannot be used: this browser cannot decode it.`, 'error');
+    return;
+  }
+  const ids = place(mode === 'insert' ? 'Insert clip' : 'Overwrite with clip', (p) => ops.placeAsset(p, {
+    assetId, trackId: null, start: playhead, mode, streams,
+    ...(marks && marks.in !== null ? { sourceIn: marks.in } : {}),
+    ...(marks && marks.out !== null ? { sourceOut: marks.out } : {}),
+  }));
+  const end = endOf(ids);
+  if (end !== null) seekFrame(end);
+}
+
+function placeFromMonitor(mode: 'insert' | 'overwrite'): void {
+  const asset = monitorAsset();
+  if (!asset) {
+    toast('Open a clip in the clip monitor first: double-click it in the bin.');
+    return;
+  }
+  const { in: from, out: to } = store.getState().clipMonitor;
+  placeAssetAtPlayhead(asset.id, mode, { in: from, out: to });
+}
+
+function removeSelection(ripple: boolean): void {
+  const { selection } = store.getState();
+  if (!selection.length) return;
+  store.edit(ripple ? 'Delete and close gap' : 'Delete', (p) => ops.deleteClips(p, { ids: selection, ripple }));
+  store.set({ selection: [] });
+}
+
+function copy(): boolean {
+  const { project, selection } = store.getState();
+  if (!selection.length) return false;
+  clipboard = ops.copyClips(project, selection);
+  return true;
+}
+
+const setTool = (tool: 'select' | 'razor' | 'spacer' | 'slip') => () => store.set({ tool });
+const zoomBy = (factor: number) => () =>
+  store.set({ zoom: Math.min(60, Math.max(0.002, store.getState().zoom * factor)) });
+
+export const SHORTCUT_ACTIONS: Record<ShortcutId, () => void> = {
+  play: () => activeTransport().toggle(),
+  reverse: () => shuttle(activeTransport(), -1),
+  stop: () => activeTransport().pause(),
+  forward: () => shuttle(activeTransport(), 1),
+  'frame-back': () => activeTransport().frames(-1),
+  'frame-forward': () => activeTransport().frames(1),
+  'second-back': () => activeTransport().seconds(-1),
+  'second-forward': () => activeTransport().seconds(1),
+  'previous-cut': () => activeTransport().cut(-1),
+  'next-cut': () => activeTransport().cut(1),
+  'go-start': () => activeTransport().start(),
+  'go-end': () => activeTransport().end(),
+
+  'mark-in': () => activeTransport().markIn(),
+  'mark-out': () => activeTransport().markOut(),
+  insert: () => placeFromMonitor('insert'),
+  overwrite: () => placeFromMonitor('overwrite'),
+  marker: () => store.edit('Add marker', (p) => ops.addMarker(p, store.getState().playhead)),
+
+  'tool-select': setTool('select'),
+  'tool-razor': setTool('razor'),
+  'tool-spacer': setTool('spacer'),
+  'tool-slip': setTool('slip'),
+  snapping: () => store.set({ snapping: !store.getState().snapping }),
+
+  undo: () => store.undo(),
+  redo: () => store.redo(),
+  cut: () => { if (copy()) removeSelection(false); },
+  copy: () => { copy(); },
+  paste() {
+    const data = clipboard;
+    if (!data) return;
+    const { playhead } = store.getState();
+    const end = endOf(place('Paste', (p) => ops.pasteClips(p, { data, frame: playhead })));
+    if (end !== null) seekFrame(end);
+  },
+  delete: () => removeSelection(false),
+  'ripple-delete': () => removeSelection(true),
+  'select-all': () => store.set({
+    selection: store.getState().project.tracks.filter((t) => !t.locked).flatMap((t) => t.clips.map((c) => c.id)),
+  }),
+  split() {
+    const { selection, playhead } = store.getState();
+    store.edit('Split', (p) => {
+      // Selected clips under the playhead, else everything under it.
+      const split = selection.length ? ops.splitAt(p, { frame: playhead, ids: selection }) : p;
+      return split === p ? ops.splitAt(p, { frame: playhead }) : split;
+    });
+  },
+
+  'zoom-in': zoomBy(1.25),
+  'zoom-out': zoomBy(1 / 1.25),
+  'zoom-fit': () => window.dispatchEvent(new CustomEvent('vidr:zoom-fit')),
+
+  save: () => saveToFile(),
+  shortcuts: () => openDialog('shortcuts'),
+};
+
+export const runShortcut = (id: ShortcutId): void => SHORTCUT_ACTIONS[id]();
+
+/* ---------- not on a key ---------- */
+
+export const addTitle = (): void => {
+  place('Add title', (p) => ops.placeTitle(p, { trackId: null, start: store.getState().playhead }));
+};
+
+export const addColour = (): void => {
+  place('Add colour', (p) => ops.placeColor(p, { trackId: null, start: store.getState().playhead }));
+};
+
+export const addTrack = (kind: TrackKind): void =>
+  store.edit(kind === 'video' ? 'Add video track' : 'Add audio track', (p) => ops.addTrack(p, kind));
+
+export const linkSelection = (): void => {
+  const { selection } = store.getState();
+  store.edit('Link clips', (p) => ops.linkClips(p, selection));
+};
+
+export const unlinkSelection = (): void => {
+  const { selection } = store.getState();
+  store.edit('Unlink clips', (p) => ops.unlinkClips(p, selection));
+};
+
+export const isEmptyTimeline = (p: Project): boolean => projectDuration(p) === 0;

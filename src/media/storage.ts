@@ -1,0 +1,157 @@
+import type { Id } from '../core/types';
+import { idbDelete, idbGet, idbGetAll, idbPut } from '../persist/db';
+import { describeError, formatBytes, isAbortError, isQuotaError, MediaError } from './errors';
+
+const STORE = 'handles';
+const FOLDER = 'media';
+const ASKED_KEY = 'vidr.persist-asked';
+
+interface RecordBase {
+  assetId: Id;
+  name: string;
+  size: number;
+  lastModified: number;
+}
+
+/**
+ * Where to find an asset's file after a reload. A 'copy' record is written only once the copy in the origin-private
+ * file system is complete, so a copy that was cut short is never taken for the file.
+ */
+export type StoredFile =
+  | (RecordBase & { kind: 'handle'; handle: FileSystemFileHandle })
+  | (RecordBase & { kind: 'copy'; type: string });
+
+const copies = new Map<Id, AbortController>();
+let copyQueue: Promise<void> = Promise.resolve();
+
+const describe = (assetId: Id, file: File): RecordBase =>
+  ({ assetId, name: file.name, size: file.size, lastModified: file.lastModified });
+
+export const readRecord = async (assetId: Id): Promise<StoredFile | null> =>
+  ((await idbGet(STORE, assetId)) as StoredFile | undefined) ?? null;
+
+/**
+ * Makes sure the file can be found after a reload. With a handle that is a small record; without one the file is
+ * copied. Resolves to a sentence for the user if that did not work, else null.
+ */
+export async function rememberFile(assetId: Id, file: File, handle: FileSystemFileHandle | null): Promise<string | null> {
+  void askForPersistence();
+  copies.get(assetId)?.abort();
+  if (handle) {
+    try {
+      const record: StoredFile = { ...describe(assetId, file), kind: 'handle', handle };
+      await idbPut(STORE, assetId, record);
+      void removeCopy(assetId);
+      return null;
+    } catch {
+      // Not every browser can store a handle: fall through and make a copy.
+    }
+  }
+  const controller = new AbortController();
+  copies.set(assetId, controller);
+  const job = copyQueue.then(() => copyFile(assetId, file, controller.signal));
+  copyQueue = job.then(() => undefined, () => undefined);
+  try {
+    await job;
+    return null;
+  } catch (error) {
+    if (controller.signal.aborted || isAbortError(error)) return null;
+    const why = isQuotaError(error)
+      ? `there is not enough browser storage free for ${formatBytes(file.size)}`
+      : describeError(error).replace(/\.$/, '');
+    return `No copy could be kept in this browser: ${why}. You will have to choose “${file.name}” again after a reload.`;
+  } finally {
+    if (copies.get(assetId) === controller) copies.delete(assetId);
+  }
+}
+
+export async function openStoredCopy(record: StoredFile & { kind: 'copy' }): Promise<File | null> {
+  const folder = await mediaFolder(false);
+  if (!folder) return null;
+  try {
+    const stored = await (await folder.getFileHandle(record.assetId)).getFile();
+    if (stored.size !== record.size) return null;
+    return new File([stored], record.name, { type: record.type, lastModified: record.lastModified });
+  } catch {
+    return null;
+  }
+}
+
+export async function forgetStored(assetId: Id): Promise<void> {
+  copies.get(assetId)?.abort();
+  // The record goes first: without it a leftover file is only wasted space.
+  await idbDelete(STORE, assetId);
+  await removeCopy(assetId);
+}
+
+/** Deletes records and copies of assets that no project uses any more. Files being copied right now are kept. */
+export async function pruneStored(keep: ReadonlySet<Id>): Promise<void> {
+  const wanted = (id: Id): boolean => keep.has(id) || copies.has(id);
+  for (const record of (await idbGetAll(STORE)) as StoredFile[]) {
+    if (!wanted(record.assetId)) await forgetStored(record.assetId);
+  }
+  const folder = await mediaFolder(false);
+  if (!folder) return;
+  const names: string[] = [];
+  for await (const name of folder.keys()) names.push(name);
+  for (const name of names) if (!wanted(name)) await removeCopy(name);
+}
+
+async function copyFile(assetId: Id, file: File, signal: AbortSignal): Promise<void> {
+  signal.throwIfAborted();
+  const estimate = await navigator.storage?.estimate?.().catch(() => undefined);
+  if (estimate?.quota !== undefined && file.size > estimate.quota - (estimate.usage ?? 0)) {
+    throw new DOMException('Not enough storage.', 'QuotaExceededError');
+  }
+  const folder = await mediaFolder(true);
+  if (!folder) throw new MediaError('this browser, or this private window, does not let the page store files');
+  const target = await folder.getFileHandle(assetId, { create: true });
+  if (typeof target.createWritable !== 'function') {
+    await removeCopy(assetId);
+    throw new MediaError('this browser does not let the page store files');
+  }
+  try {
+    const writable = await target.createWritable();
+    await file.stream().pipeTo(writable, { signal });
+    const written = (await target.getFile()).size;
+    if (written !== file.size) throw new MediaError('the copy is incomplete');
+    signal.throwIfAborted();
+    const record: StoredFile = { ...describe(assetId, file), kind: 'copy', type: file.type };
+    await idbPut(STORE, assetId, record);
+    // forgetStored() may have run while the record was being written.
+    if (signal.aborted) await idbDelete(STORE, assetId);
+    signal.throwIfAborted();
+  } catch (error) {
+    await removeCopy(assetId);
+    throw error;
+  }
+}
+
+async function removeCopy(assetId: Id): Promise<void> {
+  try {
+    await (await mediaFolder(false))?.removeEntry(assetId);
+  } catch {
+    // There was no copy.
+  }
+}
+
+async function mediaFolder(create: boolean): Promise<FileSystemDirectoryHandle | null> {
+  try {
+    const root = await navigator.storage.getDirectory();
+    return await root.getDirectoryHandle(FOLDER, { create });
+  } catch (error) {
+    if (create && isQuotaError(error)) throw error;
+    return null;
+  }
+}
+
+/** Asks once, ever: Firefox shows the user a question for it. */
+async function askForPersistence(): Promise<void> {
+  try {
+    if (localStorage.getItem(ASKED_KEY)) return;
+    localStorage.setItem(ASKED_KEY, '1');
+    if (!(await navigator.storage.persisted())) await navigator.storage.persist();
+  } catch {
+    // Storage is only less certain without it.
+  }
+}

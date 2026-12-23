@@ -1,0 +1,81 @@
+import { Fragment } from 'react';
+import { Dialog } from '../components/Dialog';
+import { closeDialog, useUi } from '../components/ui-state';
+import { Logo } from '../icons';
+import { ProjectSettings } from '../inspector/ProjectSettings';
+import { SHORTCUTS, type ShortcutGroup, showKeys } from '../keys';
+import './dialogs.css';
+import { ExportDialog } from './ExportDialog';
+import { ProjectsDialog } from './ProjectsDialog';
+
+export function Dialogs() {
+  const dialog = useUi((s) => s.dialog);
+  switch (dialog) {
+    case 'export': return <ExportDialog />;
+    case 'projects': return <ProjectsDialog />;
+    case 'settings': return <SettingsDialog />;
+    case 'shortcuts': return <ShortcutsDialog />;
+    case 'about': return <AboutDialog />;
+    default: return null;
+  }
+}
+
+function SettingsDialog() {
+  return (
+    <Dialog title="Project settings" onClose={closeDialog} footer={(
+      <>
+        <span className="hint">Changes are applied at once and can be undone.</span>
+        <span className="foot-gap" />
+        <button type="button" className="button button-primary" onClick={closeDialog}>Done</button>
+      </>
+    )}
+    >
+      <ProjectSettings />
+    </Dialog>
+  );
+}
+
+const GROUPS: ShortcutGroup[] = ['Playback', 'Marks and placing', 'Tools', 'Editing', 'View', 'Project'];
+
+function ShortcutsDialog() {
+  const all = Object.entries(SHORTCUTS);
+  return (
+    <Dialog title="Keyboard shortcuts" className="dialog-wide" onClose={closeDialog}>
+      <div className="shortcuts">
+        {GROUPS.map((group) => (
+          <section key={group}>
+            <h3>{group}</h3>
+            <dl>
+              {all.filter(([, s]) => s.group === group).map(([id, s]) => (
+                <div key={id}>
+                  <dt>{s.label}</dt>
+                  <dd>{s.keys.map((k, i) => <Fragment key={k}>{i > 0 && ' '}<kbd>{showKeys(k)}</kbd></Fragment>)}</dd>
+                </div>
+              ))}
+            </dl>
+          </section>
+        ))}
+      </div>
+      <p className="hint">Playback keys and marks work on the monitor that you used last. Hold Alt while you drag a picture to switch snapping off.</p>
+    </Dialog>
+  );
+}
+
+function AboutDialog() {
+  return (
+    <Dialog title="About" onClose={closeDialog}>
+      <div className="about">
+        <Logo size={44} />
+        <div>
+          <p><strong>vidr editor</strong></p>
+          <p>A video editor with many tracks that runs entirely in your browser.</p>
+          <p>Everything stays on this computer. Your files are not uploaded, there is no account, and nothing you do here is measured.</p>
+          <p>Projects are saved in this browser as you work. The files themselves stay where they are.</p>
+          <p>
+            <a href="https://github.com/annejan/web-video-editor" target="_blank" rel="noreferrer">Source code on GitHub</a>, MIT licence.
+          </p>
+        </div>
+      </div>
+    </Dialog>
+  );
+}

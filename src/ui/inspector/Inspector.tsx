@@ -1,0 +1,88 @@
+import { store } from '../../core/store';
+import type { Clip } from '../../core/types';
+import { useSelectedGroup } from '../components/clips';
+import { Icon } from '../icons';
+import { linkSelection, SHORTCUT_ACTIONS, unlinkSelection } from '../menu/actions';
+import { useEditor } from '../useEditor';
+import { CommonFields, PictureFields, SoundFields, TransitionFields } from './ClipFields';
+import { EffectStack } from './EffectStack';
+import './inspector.css';
+import { ProjectSettings } from './ProjectSettings';
+import { Section } from './Section';
+import { TitleEditor } from './TitleEditor';
+
+const KINDS: Record<Clip['kind'], string> = { media: 'Clip', title: 'Title', color: 'Colour' };
+
+export function Inspector() {
+  const group = useSelectedGroup();
+  const count = useEditor((s) => s.selection.length);
+  const clip = (group?.video ?? group?.audio)?.clip;
+  return (
+    <section className="pane inspector" aria-label="Properties">
+      <header className="pane-head">
+        <h2>Properties</h2>
+        <span className="pane-title">{clip ? KINDS[clip.kind] : count ? '' : 'Project'}</span>
+      </header>
+      <div className="inspector-body" key={clip?.id ?? 'none'}>
+        {clip ? <ClipInspector /> : count ? <Several count={count} /> : <Section id="project" title="Project"><ProjectSettings /></Section>}
+      </div>
+    </section>
+  );
+}
+
+function ClipInspector() {
+  const group = useSelectedGroup();
+  if (!group) return null;
+  const { video, audio } = group;
+  const clip = (video ?? audio)!.clip;
+  const locked = !!(video?.track.locked || audio?.track.locked);
+  return (
+    <>
+      {locked && <p className="locked-note"><Icon name="lock" size={14} /> The track is locked. Unlock it to make changes.</p>}
+      <fieldset disabled={locked}>
+        {video?.clip.kind === 'title' && <Section id="title" title="Title"><TitleEditor clip={video.clip} /></Section>}
+        <Section id="clip" title="Clip">
+          <CommonFields group={group} />
+          {clip.kind === 'media' && <SourceButton clip={clip} />}
+        </Section>
+        {video && <Section id="picture" title="Picture"><PictureFields clip={video.clip} /></Section>}
+        {audio && <Section id="sound" title="Sound"><SoundFields clip={audio.clip} /></Section>}
+        <Section id="transition" title="Transition"><TransitionFields group={group} /></Section>
+        {video && <EffectStack clip={video.clip} target="video" />}
+        {audio && <EffectStack clip={audio.clip} target="audio" />}
+      </fieldset>
+    </>
+  );
+}
+
+function SourceButton({ clip }: { clip: Extract<Clip, { kind: 'media' }> }) {
+  const fps = useEditor((s) => s.project.settings.fps);
+  const asset = useEditor((s) => s.project.assets[clip.assetId]);
+  if (!asset || asset.kind === 'image') return null;
+  const end = clip.sourceIn + ((clip.duration * fps.den) / fps.num) * clip.speed;
+  return (
+    <div className="row">
+      <span className="row-label" />
+      <div className="row-control">
+        <button type="button" className="button button-small" title="Opens the file in the clip monitor with this part marked"
+          onClick={() => store.set({ activeMonitor: 'clip', clipMonitor: { assetId: asset.id, in: clip.sourceIn, out: Math.min(asset.duration, end) } })}
+        >
+          Show source
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function Several({ count }: { count: number }) {
+  return (
+    <div className="several">
+      <p>{count} clips selected</p>
+      <div className="several-buttons">
+        <button type="button" className="button" onClick={linkSelection} title="Linked clips move and trim together">Link</button>
+        <button type="button" className="button" onClick={unlinkSelection}>Unlink</button>
+        <button type="button" className="button" onClick={SHORTCUT_ACTIONS.delete}>Delete</button>
+      </div>
+    </div>
+  );
+}

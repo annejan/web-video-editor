@@ -224,6 +224,11 @@ export interface MediaService {
   /** Forgets the file, its handle and its OPFS copy. */
   forget(assetId: Id): Promise<void>;
   status(assetId: Id): AssetStatus;
+  /**
+   * What is wrong with this asset, as a sentence for the user; null if nothing is. Also set while the status is 'ready',
+   * e.g. when there was no room to keep a copy, so the file must be chosen again after a reload.
+   */
+  problem(assetId: Id): string | null;
   /** Called on any status, thumbnail or waveform change. */
   subscribe(fn: () => void): () => void;
   /** Cached, low-priority. Do not close the bitmap. */
@@ -275,6 +280,11 @@ export interface Compositor {
   setSize(width: number, height: number): void;
   /** Draws synchronously. A media layer without a frame is skipped. */
   render(scene: Scene, frames: ReadonlyMap<string, DecodedFrame>): void;
+  /**
+   * True while the browser has taken the graphics context away: render() then draws nothing. The compositor recovers
+   * by itself and redraws its last scene; the exporter must not encode while this is true.
+   */
+  readonly contextLost: boolean;
   dispose(): void;
 }
 

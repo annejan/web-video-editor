@@ -1,0 +1,143 @@
+import { BufferTarget, StreamTarget, type StreamTargetChunk, type Target } from 'mediabunny';
+
+const FOLDER = 'export';
+/** Bytes gathered before they are written; the muxer itself writes many tiny pieces. */
+const CHUNK_SIZE = 4 * 1024 * 1024;
+
+export interface OutputFile {
+  target: Target;
+  /** True when the whole file is kept in memory. */
+  inMemory: boolean;
+  /** After the output was finalised. */
+  finish(name: string, type: string): Promise<{ file: File | null; bytes: number }>;
+  /** Drops what was written. Call `abandon` before cancelling the output, or that would save the partial file. */
+  abandon(): void;
+  discard(): Promise<void>;
+}
+
+const lockName = (file: string) => `vidr-export:${file}`;
+/** Finished exports of this page. They stay until its next export, because the user may still be saving them. */
+const finished = new Map<string, () => void>();
+
+/** Marks a temporary file as in use, so that other tabs leave it alone. Lasts until released or the page closes. */
+function hold(file: string): Promise<() => void> {
+  if (!navigator.locks) return Promise.resolve(() => {});
+  return new Promise((resolve) => {
+    navigator.locks.request(lockName(file), () => new Promise<void>((release) => resolve(release)))
+      .catch(() => resolve(() => {}));
+  });
+}
+
+async function exportFolder(): Promise<FileSystemDirectoryHandle | null> {
+  try {
+    const root = await navigator.storage.getDirectory();
+    return await root.getDirectoryHandle(FOLDER, { create: true });
+  } catch {
+    // No origin-private file system: an old browser or a private window.
+    return null;
+  }
+}
+
+/** Deletes the finished exports of this page. Runs at the start of every export. */
+export async function removeOwnExports(): Promise<void> {
+  if (finished.size === 0) return;
+  const folder = await exportFolder();
+  for (const [name, release] of finished) {
+    finished.delete(name);
+    await folder?.removeEntry(name).catch(() => {});
+    release();
+  }
+}
+
+/**
+ * Deletes what earlier pages left behind. Files that this page or another tab still holds stay: the user may be
+ * about to save them.
+ */
+export async function removeOldExports(): Promise<void> {
+  const folder = await exportFolder();
+  if (!folder) return;
+  const names: string[] = [];
+  try {
+    for await (const name of folder.keys()) names.push(name);
+  } catch {
+    return;
+  }
+  await Promise.all(names.map(async (name) => {
+    if (finished.has(name)) return;
+    const remove = () => folder.removeEntry(name).catch(() => {});
+    if (!navigator.locks) return remove();
+    await navigator.locks.request(lockName(name), { ifAvailable: true }, (lock) => (lock ? remove() : undefined));
+  }));
+}
+
+async function toHandle(
+  handle: FileSystemFileHandle, removeFile: () => Promise<void>, onFinished: (() => void) | null,
+): Promise<OutputFile> {
+  const writable = await handle.createWritable();
+  let bytes = 0;
+  let abandoned = false;
+  const stream = new WritableStream<StreamTargetChunk>({
+    async write(chunk) {
+      await writable.write(chunk);
+      bytes = Math.max(bytes, chunk.position + chunk.data.byteLength);
+    },
+    // The muxer closes its target also when it is cancelled, and closing is what makes the file appear.
+    close: () => (abandoned ? writable.abort() : writable.close()),
+    abort: (reason) => writable.abort(reason),
+  });
+  return {
+    target: new StreamTarget(stream, { chunked: true, chunkSize: CHUNK_SIZE }),
+    inMemory: false,
+    async finish(name, type) {
+      if (!onFinished) return { file: null, bytes };
+      onFinished();
+      const stored = await handle.getFile();
+      return { file: new File([stored], name, { type }), bytes: stored.size };
+    },
+    abandon() {
+      abandoned = true;
+    },
+    async discard() {
+      await writable.abort().catch(() => {});
+      await removeFile().catch(() => {});
+    },
+  };
+}
+
+/** Where the export goes: the file the user chose, else a temporary file, else memory. */
+export async function openOutputFile(chosen: FileSystemFileHandle | null): Promise<OutputFile> {
+  if (chosen) {
+    // The save dialog creates an empty file. After a failure that has to go, but never a file that held something.
+    const wasEmpty = await chosen.getFile().then((f) => f.size === 0, () => false);
+    return toHandle(chosen, async () => {
+      if (wasEmpty) await (chosen as FileSystemFileHandle & { remove?(): Promise<void> }).remove?.();
+    }, null);
+  }
+  const folder = await exportFolder();
+  if (folder) {
+    const name = crypto.randomUUID();
+    const release = await hold(name);
+    const remove = async () => {
+      await folder.removeEntry(name).catch(() => {});
+      release();
+    };
+    try {
+      const handle = await folder.getFileHandle(name, { create: true });
+      return await toHandle(handle, remove, () => finished.set(name, release));
+    } catch {
+      // Not every browser can write such a file from a page; memory always works.
+      await remove();
+    }
+  }
+  const target = new BufferTarget();
+  return {
+    target,
+    inMemory: true,
+    async finish(name, type) {
+      const buffer = target.buffer!;
+      return { file: new File([buffer], name, { type }), bytes: buffer.byteLength };
+    },
+    abandon() {},
+    async discard() {},
+  };
+}

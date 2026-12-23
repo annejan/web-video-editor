@@ -2,9 +2,11 @@ import { defineConfig } from '@playwright/test';
 
 export default defineConfig({
   testDir: 'tests/e2e',
+  globalSetup: './tests/e2e/media.ts',
   timeout: 120_000,
   fullyParallel: false,
-  workers: 1,
+  // Each worker takes one spec file at a time; the preview server is shared.
+  workers: 4,
   use: {
     baseURL: 'http://localhost:4173/editor/',
     // Real Chrome: Playwright's own Chromium build has no H.264 or AAC.

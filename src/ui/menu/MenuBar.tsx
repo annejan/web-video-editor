@@ -1,0 +1,125 @@
+import { useRef, useState } from 'react';
+import { projectDuration } from '../../core/evaluate';
+import { pickAndImport } from '../bin/import';
+import { IconButton } from '../components/Button';
+import { Menu, type MenuEntry } from '../components/Menu';
+import { openDialog } from '../components/ui-state';
+import { Logo } from '../icons';
+import { keyLabel, type ShortcutId, tip } from '../keys';
+import { useEditor } from '../useEditor';
+import { addColour, addTitle, addTrack, hasClipboard, linkSelection, runShortcut, unlinkSelection } from './actions';
+import './menu.css';
+import { newProject, openFromFile, saveToFile } from './project-files';
+
+const MENUS = ['Project', 'Edit', 'Add', 'View', 'Help'] as const;
+type MenuName = (typeof MENUS)[number];
+
+const item = (id: ShortcutId, label: string, disabled = false): MenuEntry => ({ label, keys: keyLabel(id), disabled, run: () => runShortcut(id) });
+
+export function MenuBar() {
+  const [open, setOpen] = useState<{ name: MenuName; at: { x: number; y: number } } | null>(null);
+  const buttons = useRef(new Map<MenuName, HTMLButtonElement>());
+  const name = useEditor((s) => s.project.name);
+  const undo = useEditor((s) => s.undoLabel);
+  const redo = useEditor((s) => s.redoLabel);
+  const some = useEditor((s) => s.selection.length > 0);
+  const several = useEditor((s) => s.selection.length > 1);
+  const empty = useEditor((s) => projectDuration(s.project) === 0);
+  const snapping = useEditor((s) => s.snapping);
+
+  const show = (menu: MenuName) => {
+    const box = buttons.current.get(menu)?.getBoundingClientRect();
+    if (box) setOpen({ name: menu, at: { x: box.left, y: box.bottom + 2 } });
+  };
+  const close = () => {
+    if (open) buttons.current.get(open.name)?.focus({ preventScroll: true });
+    setOpen(null);
+  };
+  const step = (from: MenuName, direction: -1 | 1): MenuName => MENUS[(MENUS.indexOf(from) + direction + MENUS.length) % MENUS.length]!;
+
+  const entries: Record<MenuName, MenuEntry[]> = {
+    Project: [
+      { label: 'New project', run: newProject },
+      { label: 'Open project…', run: () => openDialog('projects') },
+      { label: 'Open from file…', run: openFromFile },
+      'separator',
+      item('save', 'Save to file'),
+      { label: 'Save to file as…', run: () => saveToFile(true) },
+      'separator',
+      { label: 'Import media…', run: pickAndImport },
+      { label: 'Project settings…', run: () => openDialog('settings') },
+      { label: 'Export…', disabled: empty, run: () => openDialog('export') },
+    ],
+    Edit: [
+      item('undo', undo ? `Undo: ${undo}` : 'Undo', !undo),
+      item('redo', redo ? `Redo: ${redo}` : 'Redo', !redo),
+      'separator',
+      item('cut', 'Cut', !some),
+      item('copy', 'Copy', !some),
+      item('paste', 'Paste at the playhead', !hasClipboard()),
+      'separator',
+      item('delete', 'Delete', !some),
+      item('ripple-delete', 'Delete and close the gap', !some),
+      item('split', 'Split at the playhead', empty),
+      'separator',
+      { label: 'Link clips', disabled: !several, run: linkSelection },
+      { label: 'Unlink clips', disabled: !some, run: unlinkSelection },
+      item('select-all', 'Select all', empty),
+    ],
+    Add: [
+      { label: 'Title', run: addTitle },
+      { label: 'Colour', run: addColour },
+      'separator',
+      { label: 'Video track', run: () => addTrack('video') },
+      { label: 'Audio track', run: () => addTrack('audio') },
+      'separator',
+      item('marker', 'Marker at the playhead'),
+    ],
+    View: [
+      item('zoom-in', 'Zoom in'),
+      item('zoom-out', 'Zoom out'),
+      item('zoom-fit', 'Fit the whole timeline'),
+      'separator',
+      { label: 'Snapping', keys: keyLabel('snapping'), checked: snapping, run: () => runShortcut('snapping') },
+    ],
+    Help: [
+      item('shortcuts', 'Keyboard shortcuts'),
+      { label: 'About', run: () => openDialog('about') },
+    ],
+  };
+
+  return (
+    <header className="menu-bar">
+      <span className="brand"><Logo /> <span>vidr <b>editor</b></span></span>
+      <nav role="menubar" aria-label="Main menu">
+        {MENUS.map((menu) => (
+          <button
+            key={menu} ref={(el) => { if (el) buttons.current.set(menu, el); else buttons.current.delete(menu); }}
+            type="button" role="menuitem" aria-haspopup="menu" aria-expanded={open?.name === menu}
+            onClick={() => { if (open?.name === menu) close(); else show(menu); }}
+            onPointerEnter={() => { if (open && open.name !== menu) show(menu); }}
+            onKeyDown={(e) => {
+              if (e.key === 'ArrowRight') buttons.current.get(step(menu, 1))?.focus();
+              else if (e.key === 'ArrowLeft') buttons.current.get(step(menu, -1))?.focus();
+              else if (e.key === 'ArrowDown') show(menu);
+              else return;
+              e.preventDefault();
+            }}
+          >
+            {menu}
+          </button>
+        ))}
+      </nav>
+      <button type="button" className="project-name" title="Project settings" onClick={() => openDialog('settings')}>{name}</button>
+      <div className="menu-actions">
+        <IconButton icon="undo" label="Undo" tip={tip('undo', undo ? `Undo: ${undo}` : 'Undo')} disabled={!undo} onClick={() => runShortcut('undo')} />
+        <IconButton icon="redo" label="Redo" tip={tip('redo', redo ? `Redo: ${redo}` : 'Redo')} disabled={!redo} onClick={() => runShortcut('redo')} />
+        <button type="button" className="button button-primary" disabled={empty} title={empty ? 'Put something on the timeline first' : 'Make a video file'} onClick={() => openDialog('export')}>Export</button>
+      </div>
+      {open && (
+        <Menu key={open.name} label={open.name} at={open.at} entries={entries[open.name]} onClose={close}
+          onSideways={(d) => show(step(open.name, d))} />
+      )}
+    </header>
+  );
+}

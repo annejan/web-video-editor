@@ -1,0 +1,74 @@
+import { useSyncExternalStore } from 'react';
+import type { Id } from '../../core/types';
+
+/** State of the interface itself. Not part of the project, not undoable, gone after a reload. */
+
+export type DialogName = 'export' | 'projects' | 'settings' | 'shortcuts' | 'about';
+
+export interface Toast {
+  id: number;
+  kind: 'info' | 'error';
+  text: string;
+  detail?: string;
+  action?: { label: string; run: () => void };
+}
+
+export interface UiState {
+  dialog: DialogName | null;
+  toasts: Toast[];
+  /** Marked part of the timeline: the first and the last frame. */
+  range: { in: number | null; out: number | null };
+  /** Assets selected in the bin. */
+  binSelection: Id[];
+  /** Files being read, for the progress line in the bin. */
+  importing: { done: number; total: number } | null;
+}
+
+let state: UiState = { dialog: null, toasts: [], range: { in: null, out: null }, binSelection: [], importing: null };
+const listeners = new Set<() => void>();
+
+export const ui = {
+  getState: (): UiState => state,
+  set(patch: Partial<UiState>): void {
+    state = { ...state, ...patch };
+    for (const fn of listeners) fn();
+  },
+  subscribe(fn: () => void): () => void {
+    listeners.add(fn);
+    return () => listeners.delete(fn);
+  },
+};
+
+export const useUi = <T,>(selector: (s: UiState) => T): T =>
+  useSyncExternalStore(ui.subscribe, () => selector(state));
+
+export const openDialog = (dialog: DialogName): void => ui.set({ dialog });
+export const closeDialog = (): void => ui.set({ dialog: null });
+
+let nextToast = 1;
+
+export function toast(text: string, kind: Toast['kind'] = 'info', detail?: string, action?: Toast['action']): void {
+  const id = nextToast++;
+  // The same message twice in a row is one toast with a fresh timer.
+  const others = state.toasts.filter((t) => t.text !== text || t.detail !== detail);
+  ui.set({ toasts: [...others.slice(-4), { id, kind, text, ...(detail ? { detail } : {}), ...(action ? { action } : {}) }] });
+  setTimeout(() => dismissToast(id), kind === 'error' || action ? 15_000 : 5_000);
+}
+
+export function dismissToast(id: number): void {
+  if (state.toasts.some((t) => t.id === id)) ui.set({ toasts: state.toasts.filter((t) => t.id !== id) });
+}
+
+export const isAbort = (error: unknown): boolean => error instanceof DOMException && error.name === 'AbortError';
+
+/** Shows a failure in words. A cancelled picker is not a failure. */
+export function toastError(what: string, error: unknown): void {
+  if (isAbort(error)) return;
+  console.error(what, error);
+  toast(what, 'error', error instanceof Error ? error.message : String(error));
+}
+
+/** Runs something asynchronous from an event handler and reports its failure. */
+export function attempt(what: string, fn: () => Promise<unknown>): void {
+  fn().catch((error: unknown) => toastError(what, error));
+}

@@ -1,0 +1,163 @@
+import { ops } from '../../core/ops';
+import { store } from '../../core/store';
+import { fpsValue } from '../../core/time';
+import type { Clip, Id, Project, Track, TrackKind } from '../../core/types';
+import { findClip } from '../components/clips';
+import { ui } from '../components/ui-state';
+import { keyLabel } from '../keys';
+import { hasClipboard, linkSelection, place, runShortcut, unlinkSelection } from '../menu/actions';
+import type { MenuEntry } from './ContextMenu';
+import { setTrackHeights, saveTrackHeights } from './layout';
+import { withLinks } from './selection';
+
+
+const SPEEDS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 4, 8];
+
+const seconds = (project: Project, s: number) => Math.max(1, Math.round(s * fpsValue(project.settings.fps)));
+
+/** Pastes at a place on the timeline instead of the playhead. */
+function pasteAt(frame: number): void {
+  store.set({ playhead: frame });
+  runShortcut('paste');
+}
+
+export function openInClipMonitor(clip: Clip): void {
+  if (clip.kind !== 'media') return;
+  const { project } = store.getState();
+  const length = (clip.duration / fpsValue(project.settings.fps)) * clip.speed;
+  const still = project.assets[clip.assetId]?.kind === 'image';
+  store.set({
+    activeMonitor: 'clip',
+    clipMonitor: still ? { assetId: clip.assetId, in: null, out: null }
+      : { assetId: clip.assetId, in: clip.sourceIn, out: clip.sourceIn + length },
+  });
+}
+
+/** A second long, or as long as the shortest clip concerned. */
+export function toggleCrossfade(id: Id): void {
+  store.edit('Change transition', (p) => {
+    const clip = findClip(p, id)?.clip;
+    if (!clip) return p;
+    if (clip.transitionIn) return ops.setTransition(p, id, null);
+    const before = previousClip(p, id);
+    const duration = Math.max(1, Math.min(seconds(p, 1), clip.duration, before?.duration ?? Infinity));
+    return ops.setTransition(p, id, { type: 'crossfade', duration });
+  });
+}
+
+function previousClip(project: Project, id: Id): Clip | null {
+  const placed = findClip(project, id);
+  if (!placed) return null;
+  const { clip, track } = placed;
+  return track.clips.find((c) => c.start + c.duration === clip.start) ?? null;
+}
+
+function linkEntry(project: Project, selection: readonly Id[], clip: Clip): MenuEntry {
+  const shared = clip.linkId !== null && withLinks(project, [clip.id]).length > 1;
+  if (shared) return { label: 'Unlink clips', run: unlinkSelection };
+  return { label: 'Link clips', disabled: selection.length < 2, run: linkSelection };
+}
+
+export function clipMenu(clip: Clip, track: Track, frame: number): MenuEntry[] {
+  const { project, selection } = store.getState();
+  const { locked } = track;
+  const media = clip.kind === 'media' ? clip : null;
+  const still = media !== null && project.assets[media.assetId]?.kind === 'image';
+  const inside = frame > clip.start && frame < clip.start + clip.duration;
+  return [
+    {
+      label: 'Split here', disabled: locked || !inside,
+      run: () => store.edit('Split clip', (p) => ops.splitAt(p, { frame, ids: [clip.id] })),
+    },
+    { label: 'Split at the playhead', keys: keyLabel('split'), disabled: locked, run: () => runShortcut('split') },
+    'separator',
+    { label: 'Cut', keys: keyLabel('cut'), disabled: locked, run: () => runShortcut('cut') },
+    { label: 'Copy', keys: keyLabel('copy'), run: () => runShortcut('copy') },
+    { label: 'Paste here', disabled: !hasClipboard(), run: () => pasteAt(frame) },
+    { label: 'Delete', keys: keyLabel('delete'), disabled: locked, run: () => runShortcut('delete') },
+    { label: 'Delete and close the gap', keys: keyLabel('ripple-delete'), disabled: locked, run: () => runShortcut('ripple-delete') },
+    'separator',
+    linkEntry(project, selection, clip),
+    {
+      label: clip.transitionIn ? 'Remove transition' : previousClip(project, clip.id) ? 'Add crossfade with the clip before' : 'Add crossfade at the start',
+      disabled: locked, run: () => toggleCrossfade(clip.id),
+    },
+    {
+      label: 'Speed', disabled: locked || media === null || still,
+      items: SPEEDS.map((speed) => ({
+        label: `${speed * 100}%`, checked: Math.abs((media?.speed ?? 1) - speed) < 0.001,
+        run: () => store.edit('Change speed', (p) => ops.setSpeed(p, { id: clip.id, speed })),
+      })),
+    },
+    'separator',
+    { label: 'Open in the clip monitor', disabled: media === null, run: () => openInClipMonitor(clip) },
+    { label: 'Show in bin', disabled: media === null, run: () => media && ui.set({ binSelection: [media.assetId] }) },
+  ];
+}
+
+export function gapMenu(track: Track | null, frame: number): MenuEntry[] {
+  const locked = track?.locked ?? false;
+  const picture = track?.kind === 'video' && !locked;
+  const inGap = track !== null && track.clips.some((c) => c.start > frame);
+  return [
+    {
+      label: 'Close gap', disabled: locked || !inGap,
+      run: () => track && store.edit('Close gap', (p) => ops.closeGap(p, { trackId: track.id, frame })),
+    },
+    { label: 'Paste here', disabled: !hasClipboard(), run: () => pasteAt(frame) },
+    'separator',
+    { label: 'Add title here', run: () => { place('Add title', (p) => ops.placeTitle(p, { trackId: picture ? track.id : null, start: frame })); } },
+    { label: 'Add colour here', run: () => { place('Add colour', (p) => ops.placeColor(p, { trackId: picture ? track.id : null, start: frame })); } },
+    { label: 'Add marker here', run: () => store.edit('Add marker', (p) => ops.addMarker(p, frame)) },
+    'separator',
+    { label: 'Select all on this track', disabled: locked || !track?.clips.length, run: () => track && selectTrack(track.id) },
+    ...addTrackEntries(),
+  ];
+}
+
+const selectTrack = (id: Id) => {
+  const { project } = store.getState();
+  const clips = project.tracks.find((t) => t.id === id)?.clips ?? [];
+  store.set({ selection: withLinks(project, clips.map((c) => c.id)) });
+};
+
+export const addTrackEntries = (): MenuEntry[] => [
+  { label: 'Add video track', run: () => store.edit('Add video track', (p) => ops.addTrack(p, 'video')) },
+  { label: 'Add audio track', run: () => store.edit('Add audio track', (p) => ops.addTrack(p, 'audio')) },
+];
+
+const insertTrack = (kind: TrackKind, index: number) => () =>
+  store.edit(kind === 'video' ? 'Add video track' : 'Add audio track', (p) => ops.addTrack(p, kind, index));
+
+export function trackMenu(track: Track, index: number, rename: () => void): MenuEntry[] {
+  const { project } = store.getState();
+  const same = (i: number) => project.tracks[i]?.kind === track.kind;
+  const all = project.tracks.map((t) => t.id);
+  return [
+    { label: 'Rename track', run: rename },
+    { label: 'Select all on this track', disabled: track.locked || track.clips.length === 0, run: () => selectTrack(track.id) },
+    'separator',
+    { label: 'Move up', disabled: !same(index - 1), run: () => moveTrack(track.id, index - 1) },
+    { label: 'Move down', disabled: !same(index + 1), run: () => moveTrack(track.id, index + 1) },
+    { label: 'Add track above', run: insertTrack(track.kind, index) },
+    { label: 'Add track below', run: insertTrack(track.kind, index + 1) },
+    {
+      label: 'Track height', items: [['Small', 30], ['Normal', null], ['Large', 110]].map(([label, height]) => ({
+        label: label as string,
+        run: () => { setTrackHeights([track.id], height as number | null); saveTrackHeights(); },
+      })),
+    },
+    { label: 'Reset the height of all tracks', run: () => { setTrackHeights(all, null); saveTrackHeights(); } },
+    'separator',
+    { label: 'Delete track', disabled: track.locked, run: () => removeTrack(track.id) },
+  ];
+}
+
+export const moveTrack = (id: Id, to: number): void => store.edit('Move track', (p) => ops.moveTrack(p, id, to));
+
+export function removeTrack(id: Id): void {
+  store.edit('Delete track', (p) => ops.removeTrack(p, id));
+  const { project, selection } = store.getState();
+  const left = selection.filter((s) => findClip(project, s));
+  if (left.length !== selection.length) store.set({ selection: left });
+}

@@ -1,0 +1,66 @@
+import { useEffect, useState } from 'react';
+import type { Id } from '../../core/types';
+import { deleteProject, listProjects } from '../../persist';
+import { pruneMedia } from '../bin/forget';
+import { IconButton } from '../components/Button';
+import { Dialog } from '../components/Dialog';
+import { attempt, closeDialog, toastError } from '../components/ui-state';
+import { newProject, openFromFile, openStored } from '../menu/project-files';
+import { useEditor } from '../useEditor';
+
+type Stored = Awaited<ReturnType<typeof listProjects>>[number];
+
+const when = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+
+export function ProjectsDialog() {
+  const current = useEditor((s) => s.project.id);
+  const [projects, setProjects] = useState<Stored[] | null>(null);
+  /** Deleting cannot be undone, so it takes a second click. */
+  const [doomed, setDoomed] = useState<Id | null>(null);
+
+  useEffect(() => {
+    let live = true;
+    listProjects().then((list) => { if (live) setProjects(list); }).catch((error: unknown) => {
+      if (live) setProjects([]);
+      toastError('The list of projects could not be read.', error);
+    });
+    return () => { live = false; };
+  }, []);
+
+  const remove = (id: Id) => attempt('The project could not be deleted.', async () => {
+    await deleteProject(id);
+    setDoomed(null);
+    setProjects((list) => list?.filter((p) => p.id !== id) ?? null);
+    await pruneMedia();
+  });
+
+  return (
+    <Dialog title="Projects on this computer" onClose={closeDialog} footer={(
+      <>
+        <button type="button" className="button" onClick={() => { closeDialog(); openFromFile(); }}>Open from file…</button>
+        <span className="foot-gap" />
+        <button type="button" className="button" onClick={() => { closeDialog(); newProject(); }}>New project</button>
+      </>
+    )}
+    >
+      {projects === null && <p className="hint">Reading…</p>}
+      {projects?.length === 0 && <p className="hint">There are no stored projects yet.</p>}
+      <ul className="project-list">
+        {projects?.map((p) => (
+          <li key={p.id}>
+            <button type="button" className="project-open" disabled={p.id === current} onClick={() => { closeDialog(); openStored(p.id); }}>
+              <span>{p.name}</span>
+              <small>{p.id === current ? 'Open now' : when.format(p.modified)}</small>
+            </button>
+            {doomed === p.id ? (
+              <button type="button" className="button button-danger" autoFocus onBlur={() => setDoomed(null)} onClick={() => remove(p.id)}>Delete for good</button>
+            ) : (
+              <IconButton icon="bin" label={`Delete ${p.name}`} disabled={p.id === current} onClick={() => setDoomed(p.id)} />
+            )}
+          </li>
+        ))}
+      </ul>
+      <p className="hint">Projects are kept in this browser. Clearing the browser’s data removes them: save to a file for safekeeping.</p>
+    </Dialog>
+  );
+}

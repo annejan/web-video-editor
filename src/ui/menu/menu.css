@@ -1,0 +1,21 @@
+.menu-bar { display: flex; align-items: center; gap: 12px; flex: none; height: 36px; padding: 0 8px 0 10px; background: var(--panel); border-bottom: 1px solid var(--bg); }
+.brand { display: flex; align-items: center; gap: 7px; }
+.brand b { font-weight: 600; }
+.menu-bar nav { display: flex; }
+.menu-bar nav button { height: 26px; padding: 0 9px; border: 0; border-radius: var(--radius); background: none; }
+.menu-bar nav button:hover, .menu-bar nav button[aria-expanded=true] { background: #2b2f3b; }
+.project-name { flex: 1; min-width: 0; height: 26px; border: 0; background: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--soft); }
+.project-name:hover { color: var(--text); }
+.menu-actions { display: flex; align-items: center; gap: 2px; }
+.menu-actions .button { margin-left: 6px; }
+
+.menu { position: fixed; z-index: 50; min-width: 200px; max-height: calc(100vh - 8px); padding: 4px; overflow: auto; border: 1px solid #434857; border-radius: 6px; background: #22252f; box-shadow: 0 8px 28px rgb(0 0 0 / 0.55); user-select: none; }
+.menu button { display: flex; align-items: center; width: 100%; min-height: 25px; padding: 2px 10px 2px 2px; border: 0; border-radius: 3px; background: none; text-align: left; }
+.menu button:focus { background: #39435a; outline: 0; }
+.menu button:disabled { color: #7f8596; }
+.menu button.danger { color: var(--bad); }
+.menu-check { flex: none; width: 22px; display: flex; justify-content: center; }
+.menu-label { flex: 1; padding-right: 26px; white-space: nowrap; }
+.menu kbd { padding: 0; border: 0; background: none; }
+.menu-heading { padding: 6px 10px 2px 24px; color: var(--soft); font-size: 11.5px; }
+.menu-separator { height: 1px; margin: 4px 6px; background: #3a3f4f; }

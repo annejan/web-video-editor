@@ -1,0 +1,37 @@
+import './worker-url';
+import type { MediaService } from '../core/contracts';
+import type { Id } from '../core/types';
+import { openAudio } from './audio-reader';
+import { createFrameSource } from './frame-source';
+import { forget, relink, requestPermissions, restore } from './locate';
+import { itemsFromDrop, pickFiles } from './picker';
+import { importFiles } from './probe';
+import { getEntry, subscribe } from './registry';
+import { pruneStored } from './storage';
+import { thumbnail } from './thumbnails';
+import { forgetWaveform, waveform } from './waveforms';
+
+export const media: MediaService = {
+  importFiles,
+  pickFiles,
+  itemsFromDrop,
+  restore,
+  requestPermissions,
+  relink,
+  async forget(assetId) {
+    await Promise.all([forget(assetId), forgetWaveform(assetId)]);
+  },
+  status: (assetId) => getEntry(assetId)?.status ?? 'missing',
+  problem: (assetId) => getEntry(assetId)?.problem ?? null,
+  subscribe,
+  thumbnail,
+  waveform,
+  createFrameSource,
+  openAudio,
+};
+
+/**
+ * Frees the browser storage of files that no project uses any more. `keep` must hold the asset ids of ALL stored
+ * projects, not only of the open one.
+ */
+export const pruneStoredMedia = (keep: ReadonlySet<Id>): Promise<void> => pruneStored(keep);
