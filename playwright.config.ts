@@ -1,5 +1,7 @@
 import { defineConfig } from '@playwright/test';
 
+const url = `http://localhost:${process.env['VIDR_PORT'] ?? 4173}/editor/`;
+
 export default defineConfig({
   testDir: 'tests/e2e',
   globalSetup: './tests/e2e/media.ts',
@@ -8,7 +10,7 @@ export default defineConfig({
   // Each worker takes one spec file at a time; the preview server is shared.
   workers: 4,
   use: {
-    baseURL: 'http://localhost:4173/editor/',
+    baseURL: url,
     // Real Chrome: Playwright's own Chromium build has no H.264 or AAC.
     channel: 'chrome',
     headless: true,
@@ -17,7 +19,7 @@ export default defineConfig({
   },
   webServer: {
     command: 'npm run build && npm run preview',
-    url: 'http://localhost:4173/editor/',
+    url,
     reuseExistingServer: false,
     timeout: 120_000,
   },

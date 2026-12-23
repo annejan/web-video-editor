@@ -20,6 +20,7 @@ export default defineConfig({
     assetsInlineLimit: 0,
     modulePreload: { polyfill: false },
   },
-  preview: { port: 4173, strictPort: true, headers: PRODUCTION_HEADERS },
+  // VIDR_PORT lets several checkouts run their end-to-end tests at the same time.
+  preview: { port: Number(process.env['VIDR_PORT'] ?? 4173), strictPort: true, headers: PRODUCTION_HEADERS },
   test: { include: ['tests/unit/**/*.test.ts'], environment: 'node' },
 });
