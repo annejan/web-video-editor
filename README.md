@@ -82,7 +82,7 @@ The keyboard shortcuts follow Kdenlive. You find them under Help.
 - Firefox makes such a ZIP file in its own storage first and then offers it as a download, so it needs that room too. Chrome
   and Edge write it straight to the disk. In a window without storage, such as a private one, it can have 1 GB at most.
 - Chrome does not tell how much room the disk has. When it runs out while a project is opened, the editor stops and removes
-  what it had copied.
+  what it had copied; nothing else is lost.
 - If you replace an older ZIP file and then cancel, the older one is gone: Chrome empties a file as soon as you agree to
   replace it.
 - A voice-over is placed by what the browser says about the delay of the sound. In Chrome and Firefox on Linux it came
