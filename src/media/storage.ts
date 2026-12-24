@@ -113,9 +113,13 @@ export async function forgetStored(assetId: Id): Promise<void> {
   await removeCopy(assetId);
 }
 
-/** Deletes records and copies of assets that no project uses any more. Files being copied right now are kept. */
+/**
+ * Deletes records and copies of assets that no project uses any more, and copies that were cut short. Files being copied
+ * right now are kept.
+ */
 export async function pruneStored(keep: ReadonlySet<Id>): Promise<void> {
-  const wanted = (id: Id): boolean => keep.has(id) || copies.has(id) || delivered.has(id);
+  const busy = (id: Id): boolean => copies.has(id) || delivered.has(id);
+  const wanted = (id: Id): boolean => keep.has(id) || busy(id);
   for (const record of (await idbGetAll(STORE)) as StoredFile[]) {
     if (!wanted(record.assetId)) await forgetStored(record.assetId);
   }
@@ -124,7 +128,11 @@ export async function pruneStored(keep: ReadonlySet<Id>): Promise<void> {
   if (!folder) return;
   const names: string[] = [];
   for await (const name of folder.keys()) names.push(name);
-  for (const name of names) if (!wanted(name)) await removeCopy(name);
+  for (const name of names) {
+    // The record is written last. Its copy may have begun or ended while it was looked for.
+    const complete = busy(name) || (wanted(name) && (await readRecord(name)) !== null);
+    if (!complete && !busy(name)) await removeCopy(name);
+  }
 }
 
 /** Chrome gives every site this answer, whatever it really allows, so that none can learn about the disk. */

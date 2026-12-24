@@ -56,6 +56,29 @@ test('copies of files leave some room', async ({ editor, page }, info) => {
   await expect(editor.asset('small.wav')).not.toContainText(NO_COPY);
 });
 
+test('a copy that was cut short is deleted at the next start, also when its file is still missing in the project', async ({ editor, page }) => {
+  await editor.import('tone.wav', 'rgb.mp4');
+  await expect.poll(async () => Object.values(await stored(page)).sort()).toEqual([288_078, 65_145]);
+  await autosaved(page);
+  // The record is what a copy gets last.
+  await page.evaluate(() => new Promise<void>((resolve, reject) => {
+    const { assets } = window.__vidr.store.getState().project;
+    const { id } = Object.values(assets).find((a) => a.name === 'tone.wav')!;
+    const request = indexedDB.open('vidr-editor');
+    request.onsuccess = () => {
+      const tx = request.result.transaction('handles', 'readwrite');
+      tx.objectStore('handles').delete(id);
+      tx.oncomplete = () => { request.result.close(); resolve(); };
+      tx.onerror = () => reject(tx.error);
+    };
+  }));
+  await page.reload();
+  await expect(editor.timeline).toBeVisible();
+  // It cleans up ten seconds after the start.
+  await expect.poll(async () => Object.values(await stored(page)), { timeout: 20_000 }).toEqual([65_145]);
+  expect(await page.evaluate(() => Object.keys(window.__vidr.store.getState().project.assets).map((id) => window.__vidr.media.status(id)).sort())).toEqual(['missing', 'ready']);
+});
+
 test('a recording keeps room for the project, and gives it back when it does not fit any more', async ({ page }) => {
   await installMicrophone(page);
   const editor = new Editor(page);
