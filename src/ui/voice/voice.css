@@ -4,6 +4,7 @@
 .voice-body .check { align-items: flex-start; }
 .voice-body .check input { margin-top: 2px; }
 .voice-button { min-height: 34px; font-size: 14px; }
+.voice .button[aria-disabled='true'] { opacity: 0.4; cursor: default; }
 .voice-status { min-height: 1.4em; }
 .voice-elapsed { font-size: 26px; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1; }
 .voice-problem { display: flex; gap: 6px; padding: 7px 8px; border: 1px solid var(--bad); border-radius: var(--radius); color: var(--bad); user-select: text; -webkit-user-select: text; }

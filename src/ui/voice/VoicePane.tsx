@@ -47,7 +47,9 @@ export function VoicePane() {
       </header>
       <div className="voice-body">
         <button
-          ref={button} type="button" className="button button-primary voice-button" disabled={phase === 'opening' || phase === 'saving'}
+          ref={button} type="button" className="button button-primary voice-button"
+          // Not `disabled`, which would take the keyboard away from it just before it becomes the button to stop with.
+          aria-disabled={phase === 'opening' || phase === 'saving'}
           title={tip('voice-over', busy ? 'Stop recording' : 'Record at the playhead')}
           onClick={() => { if (busy) void recorder.stop(); else startRecording(); }}
         >
@@ -57,8 +59,8 @@ export function VoicePane() {
         {problem && <p className="voice-problem" role="alert"><Icon name="warning" size={14} /> {problem}</p>}
         <LevelMeter on={on} />
         {!busy && (
-          <button type="button" className="button button-small" disabled={phase === 'opening'}
-            onClick={() => { if (on) recorder.close(); else void recorder.listen(options); }}
+          <button type="button" className="button button-small" aria-disabled={phase === 'opening'}
+            onClick={() => { if (on) recorder.close(); else if (phase !== 'opening') void recorder.listen(options); }}
           >
             {on ? 'Turn the microphone off' : 'Check the microphone'}
           </button>
