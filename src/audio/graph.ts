@@ -76,7 +76,7 @@ export class Mix {
 export function chainShape(segment: AudioSegment): string {
   return JSON.stringify([
     segment.trackId, segment.assetId, segment.start, segment.end, segment.sourceIn, segment.speed,
-    segment.keepPitch, segment.clipStartFrame, segment.effects.map((e) => [e.id, e.type]), hasPan(segment),
+    segment.reversed, segment.keepPitch, segment.clipStartFrame, segment.effects.map((e) => [e.id, e.type]), hasPan(segment),
   ]);
 }
 
