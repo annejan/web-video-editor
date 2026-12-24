@@ -5,6 +5,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-24
+
 ### Added
 
 - AAC sound in MP4, MOV and MKV in every browser. The editor brings its own encoder for browsers without one, such as
@@ -45,6 +47,7 @@ The first public version.
 - Export to MP4, WebM, MOV, MKV or sound only.
 - Projects are saved in the browser, and to a file on request.
 
-[Unreleased]: https://github.com/annejan/web-video-editor/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/annejan/web-video-editor/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/annejan/web-video-editor/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/annejan/web-video-editor/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/annejan/web-video-editor/releases/tag/v0.1.0
