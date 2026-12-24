@@ -46,3 +46,25 @@ jobs:
         with:
           name: results-${{ matrix.part }}
           path: test-results
+
+  # Firefox is part of the image.
+  firefox:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg pulseaudio
+      # Sound needs a device to be played to. Without a real one PulseAudio makes one that throws it away.
+      - run: pulseaudio --start --exit-idle-time=-1
+      - run: firefox --version
+      - run: npm run test:firefox -- --workers=1
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: results-firefox
+          path: test-results
