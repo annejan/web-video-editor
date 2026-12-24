@@ -1,4 +1,4 @@
-import { writeFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import { type Editor, expect, test } from './fixture';
 import { mediaPath } from './media';
 import { compare, ffmpeg, importFile, makeProxy, mark, storedProxies } from './proxy';
@@ -88,6 +88,17 @@ test('a video with transparency gets no proxy, and is told why', async ({ editor
   ffmpeg(...card('640x360', '25', 1), '-vf', 'format=yuva420p,colorchannelmixer=aa=0.5', '-c:v', 'libvpx-vp9', '-pix_fmt', 'yuva420p', file);
   await importFile(editor, file);
   await refuse(editor, 'clear.webm', /would lose the transparency/);
+});
+
+test('a video with damaged pictures gets no proxy', async ({ editor }, info) => {
+  const file = info.outputPath('damaged.mp4');
+  ffmpeg('-i', mediaPath('card.mp4'), '-c', 'copy', '-movflags', '+faststart', file);
+  const bytes = await readFile(file);
+  // In the middle of the pictures; the index is at the start.
+  bytes.fill(0xff, Math.floor(bytes.length * 0.5), Math.floor(bytes.length * 0.6));
+  await writeFile(file, bytes);
+  await importFile(editor, file);
+  await refuse(editor, 'damaged.mp4', /Part of its picture is damaged/);
 });
 
 test('a video whose picture changes size gets no proxy', async ({ editor }, info) => {

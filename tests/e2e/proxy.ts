@@ -50,8 +50,18 @@ interface PictureFacts {
   small: boolean;
 }
 
+interface Asked {
+  name: string;
+  times: number[];
+}
+
+/** A page of Playwright, or a tab of Firefox. */
+interface Browser {
+  evaluate(fn: (asked: Asked) => Promise<Comparison[]>, asked: Asked): Promise<Comparison[]>;
+}
+
 /** Pictures at source times from the original and from the proxy. */
-export const compare = (page: Page, name: string, times: number[]): Promise<Comparison[]> => page.evaluate(async ({ name, times }) => {
+export const compare = (page: Browser, name: string, times: number[]): Promise<Comparison[]> => page.evaluate(async ({ name, times }) => {
   const { media, store } = window.__vidr;
   const asset = Object.values(store.getState().project.assets).find((a) => a.name === name)!;
   const [originals, previews] = [media.createFrameSource(), media.createFrameSource()];

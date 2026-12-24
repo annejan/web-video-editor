@@ -1,6 +1,7 @@
 import { mkdir } from 'node:fs/promises';
 import { Editor as Driver, type Editor, expect, test, withoutPickers } from './fixture';
 import { fullPicture, mediaPath } from './media';
+import { installMicrophone } from './microphone';
 import { exportFile, numbersIn, run } from './numbered';
 import {
   ffmpeg, forgetSeen, importFile, makeProxy, makeStriped, mark, seen, storedProxies, STRIPED, watchStriped,
@@ -161,8 +162,11 @@ test('several at once, by keyboard, one after the other; stopped and removed aga
   await expect.poll(() => storedProxies(page)).toEqual([]);
 });
 
-test('it waits while the project plays', async ({ editor, page }, info) => {
-  card(info.outputPath('long.mp4'), 12);
+test('it waits while the project plays, records or is exported', async ({ page }, info) => {
+  await installMicrophone(page);
+  const editor = new Driver(page);
+  await editor.open();
+  card(info.outputPath('long.mp4'), 30);
   await editor.importRgb();
   await editor.place('rgb.mp4', 1, 0);
   await importFile(editor, info.outputPath('long.mp4'));
@@ -177,7 +181,21 @@ test('it waits while the project plays', async ({ editor, page }, info) => {
   await page.waitForTimeout(1500);
   expect((await jobs(editor))[0]).toMatchObject({ state: 'paused', share });
   await page.evaluate(() => window.__vidr.player.pause());
-  await expect(mark(editor, 'long.mp4')).toBeVisible({ timeout: 60_000 });
+  await expect.poll(async () => (await jobs(editor))[0]?.state, { intervals: [50] }).toBe('making');
+
+  await exportFile(page, info.outputPath('out.mp4'));
+  // The export has just ended, and there is a second of rest.
+  expect((await jobs(editor))[0]?.state).toBe('paused');
+  await expect.poll(async () => (await jobs(editor))[0]?.state, { intervals: [50] }).toBe('making');
+
+  await editor.menu('Add', 'Voice-over…');
+  const recorder = page.getByRole('region', { name: 'Voice-over' });
+  await recorder.getByRole('button', { name: 'Record', exact: true }).click();
+  await expect.poll(async () => (await jobs(editor))[0]?.state, { intervals: [50] }).toBe('paused');
+  await expect(recorder.getByRole('timer', { name: 'Recorded' })).toBeVisible();
+  expect((await jobs(editor))[0]?.state).toBe('paused');
+  await page.keyboard.press('Escape');
+  await expect(mark(editor, 'long.mp4')).toBeVisible({ timeout: 90_000 });
 });
 
 test('heavy files get one offer, and nothing is made without an answer', async ({ editor, page }, info) => {
