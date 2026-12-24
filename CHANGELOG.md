@@ -5,6 +5,17 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Voice-over: record a microphone on to an audio track while the project plays (Add > Voice-over, or R). With a choice of
+  microphone, a count-in, a level meter, the project's sound off to prevent feedback, and a timing correction. The
+  recording is lossless, is kept if the tab crashes, and can be saved to a file.
+- Save recordings in the Project menu. Saving a project file reminds you that voice-overs are not in it, and a recording
+  that is missing says how to get it back.
+- Normalise for audio clips: to −14, −16 or −23 LUFS, or by the peaks, never above −1 dB true peak.
+- The export window measures the loudness of the mix, and can normalise it.
+- Auto duck: lowers music where somebody speaks on another track, by writing volume keyframes.
+
 ## [0.3.0] - 2026-12-24
 
 ### Added
