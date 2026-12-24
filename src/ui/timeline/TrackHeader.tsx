@@ -114,7 +114,7 @@ interface ToggleProps {
   children: React.ReactNode;
 }
 
-function Toggle({ on, label, tone, onClick, children }: ToggleProps) {
+export function Toggle({ on, label, tone, onClick, children }: ToggleProps) {
   return (
     <button type="button" className={`tl-button tl-button--small${on ? ` is-on is-${tone}` : ''}`} aria-pressed={on} aria-label={label} title={label} onClick={onClick}>
       {children}

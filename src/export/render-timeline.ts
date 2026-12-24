@@ -1,7 +1,8 @@
 import '../media/worker-url';
-import { AudioSample, AudioSampleSource, Output, Quality, VideoSample, VideoSampleSource } from 'mediabunny';
+import { AudioSample, AudioSampleSource, Output, Quality, TextSubtitleSource, VideoSample, VideoSampleSource } from 'mediabunny';
 import { MixRenderer } from '../audio';
 import type { Compositor, ExportOptions, ExportProgress, MediaService } from '../core/contracts';
+import { cuesOf, formatSubtitles } from '../core/subtitle-files';
 import { fpsValue, framesToSeconds } from '../core/time';
 import type { Project } from '../core/types';
 import { yieldToPage } from '../core/yield-to-page';
@@ -65,10 +66,15 @@ export async function renderTimeline(
   // A failure of one part stops the other one too.
   const stop = new AbortController();
   const combined = AbortSignal.any([signal, stop.signal]);
-  const video = options.video ? new VideoPart(project, plan, options.video, deps) : null;
+  const drawn = (options.subtitles ?? 'picture') === 'picture' ? project : { ...project, subtitles: undefined };
+  const video = options.video ? new VideoPart(drawn, plan, options.video, deps) : null;
   const audio = options.audio ? new AudioPart(project, plan, options.audio, deps) : null;
   if (video) output.addVideoTrack(video.source, { frameRate: fpsValue(fps) });
   if (audio) output.addAudioTrack(audio.source);
+  const cues = options.subtitles === 'track' ? cuesOf(project.subtitles?.items ?? [], fps, { from, to }) : [];
+  // The muxer learns what the track holds from its first text, so without any there is no track.
+  const subtitles = cues.length > 0 ? new TextSubtitleSource('webvtt') : null;
+  if (subtitles) output.addSubtitleTrack(subtitles);
 
   const speed = new SpeedMeter();
   let reported = 0;
@@ -88,6 +94,11 @@ export async function renderTimeline(
 
   const work = async (): Promise<void> => {
     await output.start();
+    if (subtitles) {
+      // All at once and closed: the muxer puts them in their place, and never waits for this track.
+      await subtitles.add(formatSubtitles(cues, 'vtt'));
+      subtitles.close();
+    }
     if (video) {
       for (let i = 0; i < totalFrames; i++) {
         while (audio && !audio.done && audio.position < framesToSeconds(i, fps) + AUDIO_LEAD) await audio.next(combined);

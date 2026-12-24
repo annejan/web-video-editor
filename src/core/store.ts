@@ -62,6 +62,7 @@ export function createStore(initial: Project = ops.createProject()): EditorStore
   const show = (project: Project): void => {
     const clips = new Set<Id>();
     for (const track of project.tracks) for (const clip of track.clips) clips.add(clip.id);
+    for (const subtitle of project.subtitles?.items ?? []) clips.add(subtitle.id);
     const selection = state.selection.every((id) => clips.has(id)) ? state.selection : state.selection.filter((id) => clips.has(id));
     const { assetId } = state.clipMonitor;
     // The playhead stays at the same time when the frame rate changes.

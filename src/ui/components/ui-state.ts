@@ -32,10 +32,19 @@ export interface UiState {
   importing: { done: number; total: number } | null;
   /** The title whose text gets the keyboard as soon as it is on the screen. */
   titleToEdit: Id | null;
+  /** The subtitle track is on the timeline, also while it is empty. */
+  subtitleRow: boolean;
+  /** The list of subtitles is open, in the place of the bin. */
+  subtitleList: boolean;
+  /** The subtitle whose text is open on the timeline. */
+  subtitleToEdit: Id | null;
+  /** The look of the subtitles was asked for: the properties unfold it. */
+  subtitleStyle: boolean;
 }
 
 let state: UiState = {
   dialog: null, question: null, toasts: [], range: { in: null, out: null }, binSelection: [], importing: null, titleToEdit: null,
+  subtitleRow: false, subtitleList: false, subtitleToEdit: null, subtitleStyle: false,
 };
 const listeners = new Set<() => void>();
 

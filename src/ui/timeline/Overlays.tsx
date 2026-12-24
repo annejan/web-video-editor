@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef } from 'react';
 import { store } from '../../core/store';
 import { player } from '../services';
 import type { TrackLayout } from './layout';
-import { live } from './live';
+import { live, type Live } from './live';
 import { isDragging } from './pointer';
 import { useFramePosition } from './Ruler';
 import { useValue } from './value';
@@ -59,14 +59,14 @@ export function LaneOverlays({ layout, trackIds }: { layout: TrackLayout; trackI
   const dropMark = useValue(live, (l) => l.dropMark);
   return (
     <>
-      {band && <Band {...band} />}
+      {band && band.bottom > band.top && <Band from={band.from} to={band.to} top={band.top} bottom={band.bottom} />}
       {razor && <TrackLine {...razor} className="tl-razor" layout={layout} trackIds={trackIds} />}
       {dropMark && <TrackLine {...dropMark} className="tl-drop-mark" layout={layout} trackIds={trackIds} />}
     </>
   );
 }
 
-function Band({ from, to, top, bottom }: { from: number; to: number; top: number; bottom: number }) {
+function Band({ from, to, top, bottom }: Omit<NonNullable<Live['band']>, 'subtitles'>) {
   const ref = useFramePosition<HTMLDivElement>((el) => {
     const left = Math.max(-4, view.xOf(from));
     const right = Math.min(view.width + 4, view.xOf(to));

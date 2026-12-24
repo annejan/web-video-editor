@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import type { Tool } from '../../core/contracts';
 import { store } from '../../core/store';
 import { formatTimecode, parseTimecode } from '../../core/time';
-import { projectDuration } from '../../core/evaluate';
+import { contentEnd } from '../../core/evaluate';
 import { Icon } from '../icons';
 import { tip } from '../keys';
 import type { ShortcutId } from '../keys';
@@ -123,7 +123,7 @@ function Zoom() {
   const zoom = useEditor((s) => s.zoom);
   // The slider starts where the whole project fits, so that its length is of use for short projects too.
   const lowest = useEditor((s) => {
-    const frames = projectDuration(s.project);
+    const frames = contentEnd(s.project);
     return frames > 0 ? Math.max(MIN_ZOOM, Math.min(1, 2 ** Math.floor(Math.log2(400 / frames)))) : 0.05;
   });
   const lo = Math.min(lowest, zoom);

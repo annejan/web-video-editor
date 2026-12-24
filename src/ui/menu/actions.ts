@@ -9,6 +9,7 @@ import { openDialog, toast, ui } from '../components/ui-state';
 import type { ShortcutId } from '../keys';
 import { activeTransport, monitorAsset, seekFrame, shuttle } from '../monitor/transport';
 import { clampZoom } from '../timeline/view';
+import { addSubtitle } from '../subtitles/actions';
 import { place } from './place';
 import { saveToFile } from './project-files';
 import { freezeAtPlayhead, reverseSelection } from './time-actions';
@@ -20,7 +21,8 @@ export const hasClipboard = (): boolean => clipboard !== null;
 
 function endOf(ids: Id[]): number | null {
   const wanted = new Set(ids);
-  const ends = store.getState().project.tracks.flatMap((t) => t.clips).filter((c) => wanted.has(c.id)).map((c) => c.start + c.duration);
+  const { tracks, subtitles } = store.getState().project;
+  const ends = [...tracks.flatMap((t) => t.clips), ...(subtitles?.items ?? [])].filter((c) => wanted.has(c.id)).map((c) => c.start + c.duration);
   return ends.length ? Math.max(...ends) : null;
 }
 
@@ -110,9 +112,12 @@ export const SHORTCUT_ACTIONS: Record<ShortcutId, () => void> = {
   },
   delete: () => removeSelection(false),
   'ripple-delete': () => removeSelection(true),
-  'select-all': () => store.set({
-    selection: store.getState().project.tracks.filter((t) => !t.locked).flatMap((t) => t.clips.map((c) => c.id)),
-  }),
+  'select-all'() {
+    const { tracks, subtitles } = store.getState().project;
+    const free = [...tracks.filter((t) => !t.locked).flatMap((t) => t.clips), ...(subtitles && !subtitles.locked ? subtitles.items : [])];
+    store.set({ selection: free.map((c) => c.id) });
+  },
+  subtitle: () => addSubtitle(),
   split() {
     const { selection, playhead } = store.getState();
     store.edit('Split', (p) => {

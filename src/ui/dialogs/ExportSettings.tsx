@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import type { ExportCapabilities } from '../../core/contracts';
 import { formatTimecode, fpsValue } from '../../core/time';
 import type { ProjectSettings } from '../../core/types';
@@ -15,11 +16,13 @@ interface ExportSettingsProps {
   marked: { from: number; to: number } | null;
   onlyMarked: boolean;
   onOnlyMarked: (on: boolean) => void;
+  /** More settings, above the choice of the part. */
+  children?: ReactNode;
 }
 
 const SIDES = [2160, 1440, 1080, 720, 480, 360];
 
-export function ExportSettings({ form, caps, settings, onChange, marked, onlyMarked, onOnlyMarked }: ExportSettingsProps) {
+export function ExportSettings({ form, caps, settings, onChange, marked, onlyMarked, onOnlyMarked, children }: ExportSettingsProps) {
   const container = caps.containers.find((c) => c.container === form.container);
   const sizes = [
     { key: 'project', label: `Project size, ${settings.width} × ${settings.height}`, width: settings.width, height: settings.height },
@@ -103,6 +106,7 @@ export function ExportSettings({ form, caps, settings, onChange, marked, onlyMar
       ) : form.video && (
         <Row label="Bitrate"><span className="row-value">{kbps >= 1000 ? `${(kbps / 1000).toFixed(1)} Mbit/s` : `${kbps} kbit/s`}, {Number(fps.toFixed(3))} frames per second</span></Row>
       )}
+      {children}
       <fieldset className="range-choice">
         <legend>Part</legend>
         <label className="check"><input type="radio" name="range" checked={!onlyMarked || !marked} onChange={() => onOnlyMarked(false)} /><span>Whole timeline</span></label>

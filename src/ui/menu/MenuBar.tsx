@@ -4,16 +4,17 @@ import { unsavedProjects } from '../../persist';
 import { pickAndImport } from '../bin/import';
 import { IconButton } from '../components/Button';
 import { Menu, type MenuEntry } from '../components/Menu';
-import { openDialog } from '../components/ui-state';
+import { openDialog, ui, useUi } from '../components/ui-state';
 import { Icon, Logo } from '../icons';
 import { keyLabel, type ShortcutId, tip } from '../keys';
+import { editStyle, joinWithNext, pickSubtitles, saveSubtitles, selectedSubtitle, subtitlesOf } from '../subtitles/actions';
 import { useEditor } from '../useEditor';
 import { addColour, addTitle, addTrack, hasClipboard, linkSelection, runShortcut, unlinkSelection } from './actions';
 import './menu.css';
 import { newProject, openFromFile, saveProject, saveToFileAs } from './project-files';
 import { directionOf } from './time-actions';
 
-const MENUS = ['Project', 'Edit', 'Add', 'View', 'Help'] as const;
+const MENUS = ['Project', 'Edit', 'Add', 'Subtitles', 'View', 'Help'] as const;
 type MenuName = (typeof MENUS)[number];
 
 const item = (id: ShortcutId, label: string, disabled = false): MenuEntry => ({ label, keys: keyLabel(id), disabled, run: () => runShortcut(id) });
@@ -29,6 +30,10 @@ export function MenuBar() {
   const direction = useEditor((s) => directionOf(s.project, s.selection));
   const empty = useEditor((s) => projectDuration(s.project) === 0);
   const snapping = useEditor((s) => s.snapping);
+  const subtitle = useEditor(selectedSubtitle);
+  const subtitled = useEditor((s) => subtitlesOf(s).length);
+  const listed = useUi((s) => s.subtitleList);
+  const shown = useUi((s) => s.subtitleRow);
 
   const show = (menu: MenuName) => {
     const box = buttons.current.get(menu)?.getBoundingClientRect();
@@ -83,6 +88,18 @@ export function MenuBar() {
       { label: 'Audio track', run: () => addTrack('audio') },
       'separator',
       item('marker', 'Marker at the playhead'),
+    ],
+    Subtitles: [
+      item('subtitle', 'Add at the playhead'),
+      { label: 'Join with the next', disabled: !subtitle, run: () => subtitle && joinWithNext(subtitle.id) },
+      { label: 'Look of the subtitles', run: editStyle },
+      'separator',
+      { label: 'Import…', run: pickSubtitles },
+      { label: 'Save as .srt', disabled: subtitled === 0, run: () => saveSubtitles('srt') },
+      { label: 'Save as .vtt', disabled: subtitled === 0, run: () => saveSubtitles('vtt') },
+      'separator',
+      { label: 'List of subtitles', checked: listed, run: () => ui.set({ subtitleList: !listed }) },
+      { label: 'Subtitle track', checked: shown || subtitled > 0, disabled: subtitled > 0, run: () => ui.set({ subtitleRow: !shown }) },
     ],
     View: [
       item('zoom-in', 'Zoom in'),

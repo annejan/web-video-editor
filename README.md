@@ -18,6 +18,9 @@ There is no server behind it: your files never leave your computer.
 - **Time:** clips at 5% to 2000% of their speed, forwards or backwards with their sound, and freeze frames.
 - **Picture:** position, scale, rotation and opacity with keyframes, blend modes, titles, colour clips, 13 effects such as
   colour correction, blur and chroma key, and 10 transitions.
+- **Subtitles:** a track of their own with one look, a list to work through them quickly with a warning for text that is
+  too fast to read, and import and export of SRT and WebVTT. They go into the picture, a file beside the video, or a
+  track in a WebM file. Any script works, from right to left too.
 - **Sound:** volume and pan with keyframes, fades, equaliser, filters and compressor, waveforms and level meters. A clip
   at another speed keeps its pitch, unless you switch that off.
 - **Import:** MP4, MOV, WebM, MKV, MP3, WAV, Ogg, FLAC and the usual picture formats, as far as your browser can decode them.
@@ -56,6 +59,10 @@ The keyboard shortcuts follow Kdenlive. You find them under Help.
   slower or busy computer. After a jump it can take a second or two before the first picture is there. The export has
   every picture, but takes longer than that of the same clip forwards.
 - A freeze frame has no sound. It moves everything after it on all tracks that are not locked, and splits the clips there.
+- Subtitles have one look for all of them: bold, italic, colours and places in an .srt or .vtt file are left out, and no
+  two can be on the screen at the same time. Where they overlap in a file, the earlier one is shortened.
+- Subtitles as a track are only possible in WebM. mpv shows them; browsers do not show a track inside a video file. For
+  other formats, put them in the picture or save an .srt file beside the video.
 - A project can be open in one tab at a time. A second tab starts with a new project.
 - Playback can drop pictures, and the timeline can stall for a moment in very large projects. The export is not affected.
 

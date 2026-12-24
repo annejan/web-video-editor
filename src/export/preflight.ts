@@ -109,6 +109,7 @@ export async function planExport(project: Project, requested: ExportOptions): Pr
         + 'Choose another codec or a smaller size.');
     }
   }
+  if (requested.subtitles === 'track' && !container.subtitles) throw new ExportError(`${label} files cannot hold subtitles that players show.`);
   let { sampleRate } = project.settings;
   if (audio) {
     if (!container.audio.includes(audio.codec)) {

@@ -2,10 +2,12 @@
 import type { Ops } from '../contracts';
 import { createTrack, DEFAULT_MARKER_COLOR, DEFAULT_SETTINGS, newId } from '../factory';
 import { retimeKeyframes } from '../animated';
+import { resizeSubtitleStyle } from '../subtitles';
 import { MAX_FRAME } from '../time';
 import type { Marker, Project, ProjectSettings, Rational, Track, TrackKind } from '../types';
 import { clamp, fitExtras, mapAnimated, whole } from './clip';
 import { clipEnd, countTracks, isTooLong, locateClips } from './query';
+import { rescaleSubtitles } from './subtitle-time';
 import { finish, mapClips, removeClips } from './tracks';
 
 const MAX_SIZE = 16384;
@@ -66,15 +68,23 @@ function mapCuts(p: Project, ratio: number): Map<number, number> {
   return mapped;
 }
 
-export const setSettings: Ops['setSettings'] = (p, patch) => {
-  const settings = mergeSettings(p.settings, patch);
-  if (settings === p.settings) return p;
+/** Subtitles keep their look in a frame of another size. */
+function resizeSubtitles(p: Project, settings: ProjectSettings): Project {
+  const { settings: old, subtitles } = p;
+  if (!subtitles || (settings.width === old.width && settings.height === old.height)) return p;
+  return { ...p, subtitles: { ...subtitles, style: resizeSubtitleStyle(subtitles.style, old, settings) } };
+}
+
+export const setSettings: Ops['setSettings'] = (before, patch) => {
+  const settings = mergeSettings(before.settings, patch);
+  if (settings === before.settings) return before;
+  const p = resizeSubtitles(before, settings);
   const { fps: old } = p.settings;
   const ratio = (settings.fps.num * old.den) / (settings.fps.den * old.num);
   if (settings.fps === old || ratio === 1) return { ...p, settings };
 
   const cuts = mapCuts(p, ratio);
-  const rescaled = mapClips(p, (clip) => {
+  const rescaledClips = mapClips(p, (clip) => {
     const start = cuts.get(clip.start)!;
     const next = mapAnimated(clip, (a) => retimeKeyframes(a, (frame) => frame * ratio));
     return fitExtras({
@@ -86,7 +96,10 @@ export const setSettings: Ops['setSettings'] = (p, patch) => {
       transitionIn: clip.transitionIn && { ...clip.transitionIn, duration: clip.transitionIn.duration * ratio },
     });
   });
-  if (isTooLong(rescaled)) return p;
+  const { subtitles } = p;
+  const rescaled = subtitles
+    ? { ...rescaledClips, subtitles: { ...subtitles, items: rescaleSubtitles(subtitles.items, ratio) } } : rescaledClips;
+  if (isTooLong(rescaled)) return before;
   const markers = p.markers.map((m) => ({ ...m, frame: markerFrame(m.frame * ratio) }));
   return { ...rescaled, settings, markers };
 };

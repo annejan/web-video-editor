@@ -1,4 +1,4 @@
-import { projectDuration } from '../../core/evaluate';
+import { contentEnd } from '../../core/evaluate';
 import { store } from '../../core/store';
 import { Value } from './value';
 
@@ -44,6 +44,8 @@ class TimelineView {
   /** The element whose left edge is timeline pixel `scroll`; set by the Timeline component. */
   lanes: HTMLElement | null = null;
   body: HTMLElement | null = null;
+  /** The lane of the subtitles, which is above the area that scrolls down. */
+  row: HTMLElement | null = null;
 
   get scroll(): number {
     return Math.round(this.position);
@@ -127,7 +129,7 @@ class TimelineView {
   }
 
   fit(): void {
-    const frames = projectDuration(store.getState().project);
+    const frames = contentEnd(store.getState().project);
     if (this.width <= 0) return;
     this.zoomTo(frames > 0 ? Math.min((this.width * 0.96) / frames, MAX_ZOOM / 4) : 4, 0);
     this.scrollTo(0);

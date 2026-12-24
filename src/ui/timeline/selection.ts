@@ -1,6 +1,6 @@
 import { store } from '../../core/store';
 import type { Id, Project } from '../../core/types';
-import { clipIndex, withPartners } from '../components/clips';
+import { withPartners } from '../components/clips';
 import { layoutTracks, trackHeights } from './layout';
 import { live, setLive } from './live';
 import { beginDrag } from './pointer';
@@ -17,7 +17,13 @@ export function select(ids: readonly Id[]): void {
   if (!sameSet(selection, ids)) store.set({ selection: [...ids] });
 }
 
-export const withLinks = (project: Project, ids: readonly Id[]): Id[] => withPartners(project, ids).map((m) => m.clip.id);
+/** With their partners. Subtitles have none. */
+export function withLinks(project: Project, ids: readonly Id[]): Id[] {
+  const clips = withPartners(project, ids).map((m) => m.clip.id);
+  if (!project.subtitles) return clips;
+  const wanted = new Set(ids);
+  return [...clips, ...project.subtitles.items.filter((s) => wanted.has(s.id)).map((s) => s.id)];
+}
 
 export interface Modifiers {
   shiftKey: boolean;
@@ -60,28 +66,37 @@ export function bandGesture(ev: PointerEvent, onClick: () => void): void {
   const { project, selection } = store.getState();
   const add = ev.shiftKey || ev.ctrlKey || ev.metaKey;
   const base = add ? selection : [];
-  const origin = { frame: view.frameAt(ev.clientX), y: view.yAt(ev.clientY) };
+  const rowEnd = view.row?.getBoundingClientRect().bottom ?? -Infinity;
+  /** Tracks that have scrolled away behind the subtitles do not take part. */
+  const visible = (y: number) => Math.max(y, view.body?.scrollTop ?? 0);
+  const origin = { frame: view.frameAt(ev.clientX), y: visible(view.yAt(ev.clientY)), inRow: ev.clientY < rowEnd };
 
   beginDrag(ev, {
     autoScroll: 'both',
     move(p) {
       const from = Math.max(0, Math.min(origin.frame, p.frame));
       const to = Math.max(origin.frame, p.frame);
-      const top = Math.min(origin.y, p.y);
-      const bottom = Math.max(origin.y, p.y);
-      setLive({ gesture: 'band', band: { from, to, top, bottom } });
+      const y = visible(p.y);
+      const top = Math.min(origin.y, y);
+      const bottom = Math.max(origin.y, y);
+      const inRow = p.clientY < rowEnd;
+      const subtitles = origin.inRow || inRow;
+      setLive({ gesture: 'band', band: { from, to, top, bottom, subtitles } });
       const layout = layoutTracks(project.tracks, trackHeights.get());
       const hit: Id[] = [];
       project.tracks.forEach((track, i) => {
-        if (track.locked || layout.tops[i]! > bottom || layout.tops[i]! + layout.heights[i]! < top) return;
+        if (track.locked || (origin.inRow && inRow) || layout.tops[i]! > bottom || layout.tops[i]! + layout.heights[i]! < top) return;
         for (const clip of track.clips) if (clip.start < to && clip.start + clip.duration > from) hit.push(clip.id);
       });
+      if (subtitles && !project.subtitles?.locked) {
+        for (const s of project.subtitles?.items ?? []) if (s.start < to && s.start + s.duration > from) hit.push(s.id);
+      }
       select([...new Set([...base, ...withLinks(project, hit)])]);
     },
     end: () => {},
     click: onClick,
     cancel: () => {
-      if (live.get().gesture === 'band') select(selection.filter((id) => clipIndex(store.getState().project).has(id)));
+      if (live.get().gesture === 'band') select(withLinks(store.getState().project, selection));
     },
   });
 }

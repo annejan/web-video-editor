@@ -14,6 +14,7 @@ import { useEditor } from '../useEditor';
 import { allowed, audioBitrate, type ExportForm, fromPreset, inShape, mimeOf, type Preset, PRESETS, toOptions, videoBitrate } from './export-presets';
 import { ExportProgressView, type Finished } from './ExportProgress';
 import { ExportSettings } from './ExportSettings';
+import { ExportSubtitles, useSubtitleChoice } from './ExportSubtitles';
 
 interface PickerWindow {
   showSaveFilePicker?: (o: { suggestedName: string; id: string; startIn: 'videos'; types: { description: string; accept: Record<string, `.${string}`[]> }[] }) => Promise<FileSystemFileHandle>;
@@ -36,6 +37,7 @@ export function ExportDialog() {
   const [onlyMarked, setOnlyMarked] = useState(marks.in !== null || marks.out !== null);
   const [stage, setStage] = useState<Stage>({ at: 'form' });
   const job = useRef<ExportJob | null>(null);
+  const subtitles = useSubtitleChoice(form, caps);
 
   const marked = useMemo(() => {
     if (marks.in === null && marks.out === null) return null;
@@ -92,7 +94,7 @@ export function ExportDialog() {
   const start = async () => {
     if (!form) return;
     const suggestedName = exportName(project, form.container);
-    const options = toOptions(form, project, range);
+    const options = { ...toOptions(form, project, range), ...(form.video ? subtitles.options : {}) };
     let sink: FileSystemFileHandle | null = null;
     const picker = (window as PickerWindow).showSaveFilePicker;
     if (picker) {
@@ -121,7 +123,8 @@ export function ExportDialog() {
     job.current = current;
     try {
       const { file, bytes } = await current.done;
-      setStage({ at: 'done', result: { file, bytes, name: file?.name ?? sink?.name ?? suggestedName, seconds: (performance.now() - started) / 1000 } });
+      const name = file?.name ?? sink?.name ?? suggestedName;
+      setStage({ at: 'done', result: { file, bytes, name, seconds: (performance.now() - started) / 1000, subtitles: subtitles.makeFile(name, range ?? { from: 0, to: duration }) } });
     } catch (error) {
       if (isAbort(error)) setStage({ at: 'form' });
       else {
@@ -147,6 +150,7 @@ export function ExportDialog() {
           <Icon name="import" /> Download
         </button>
       )}
+      <SaveSubtitles file={stage.result.subtitles} />
       <button type="button" className={`button${stage.result.file ? '' : ' button-primary'}`} onClick={closeDialog}>Close</button>
     </>
   ) : stage.at === 'failed' ? (
@@ -179,7 +183,9 @@ export function ExportDialog() {
           <div className="export-settings">
             {form && caps && (
               <ExportSettings form={form} caps={caps} settings={project.settings} onChange={edit}
-                marked={marked} onlyMarked={onlyMarked} onOnlyMarked={setOnlyMarked} />
+                marked={marked} onlyMarked={onlyMarked} onOnlyMarked={setOnlyMarked}>
+                <ExportSubtitles state={subtitles} withPicture={form.video !== null} />
+              </ExportSettings>
             )}
             {!form && !failed && !caps && <p className="hint">Asking the browser what it can make…</p>}
             {(failed || (caps && !form)) && <p className="export-problem">This browser cannot encode video or sound. Use a current Chrome, Edge or Firefox.</p>}
@@ -197,4 +203,9 @@ export function ExportDialog() {
       {stage.at === 'failed' && <div className="export-done" role="alert"><p><strong>The export did not succeed.</strong></p><p className="selectable">{stage.message}</p></div>}
     </Dialog>
   );
+}
+
+function SaveSubtitles({ file }: { file: File | null }) {
+  if (!file) return null;
+  return <button type="button" className="button" title={file.name} onClick={() => download(file)}><Icon name="title" /> Download subtitles</button>;
 }

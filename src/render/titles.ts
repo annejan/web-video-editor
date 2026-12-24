@@ -62,6 +62,25 @@ function setFont(ctx: Canvas2D, title: TitleStyle, size = title.fontSize): void 
 
 const shadowReach = (title: TitleStyle): number => (title.shadow ? (SHADOW_OFFSET + 1.5 * SHADOW_BLUR) * title.fontSize : 0);
 
+/** Room between the text and the edge of the title. */
+export function boxPadding({ outlineWidth, boxColor, fontSize }: TitleStyle): { x: number; y: number } {
+  return {
+    x: outlineWidth + (boxColor ? BOX_PADDING_X * fontSize : 0),
+    y: outlineWidth + (boxColor ? BOX_PADDING_Y * fontSize : 0),
+  };
+}
+
+/** Measures the width of single lines in the font of a title, until something else is measured or drawn. */
+export function textMeter(title: TitleStyle): (line: string) => number {
+  const ctx = scratchContext();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  setFont(ctx, title);
+  return (line) => {
+    ctx.direction = lineDirection(line);
+    return ctx.measureText(line).width;
+  };
+}
+
 export function layoutTitle(title: TitleStyle): TitleLayout {
   const ctx = scratchContext();
   ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -78,8 +97,7 @@ export function layoutTitle(title: TitleStyle): TitleLayout {
   });
   const blockWidth = Math.max(0, ...metrics.map((m) => m.width));
   const advance = title.fontSize * title.lineHeight;
-  const padX = title.outlineWidth + (title.boxColor ? BOX_PADDING_X * title.fontSize : 0);
-  const padY = title.outlineWidth + (title.boxColor ? BOX_PADDING_Y * title.fontSize : 0);
+  const { x: padX, y: padY } = boxPadding(title);
   const width = blockWidth + 2 * padX;
   const height = advance * texts.length + 2 * padY;
 

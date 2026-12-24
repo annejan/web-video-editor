@@ -8,6 +8,9 @@ import {
 import type { ClipLocation } from './query';
 import { pullLeft, pullLeftTogether, pushRight } from './shift';
 import type { Pinned } from './shift';
+import { SUBTITLES } from '../subtitles';
+import { followRemoval, followTrim, shiftSubtitles, subtitleRoom } from './subtitle-time';
+import { freeShift, freeSubtitles, moveSubtitles, removeSubtitles, splitSubtitles } from './subtitles';
 import { cutClips, finish, mapClips, overwriteWith, removeClips } from './tracks';
 
 /** The clips and their partners, without the groups that a locked track holds in place. */
@@ -19,21 +22,23 @@ function movable(p: Project, ids: readonly Id[]): ClipLocation[] {
 
 export const moveClips: Ops['moveClips'] = (p, { ids, anchorId, deltaFrames, trackDelta }) => {
   const moving = movable(p, ids);
-  if (moving.length === 0) return p;
-  const kind = (findClip(p, anchorId)?.track ?? moving[0]!.track).kind;
-  const delta = Math.max(whole(deltaFrames), -Math.min(...moving.map((m) => m.clip.start)));
+  const subtitles = freeSubtitles(p, ids);
+  if (moving.length + subtitles.length === 0) return p;
+  const kind = (findClip(p, anchorId)?.track ?? moving[0]?.track)?.kind;
+  const low = -Math.min(...[...moving.map((m) => m.clip), ...subtitles].map((c) => c.start));
+  const delta = freeShift(p, subtitles, Math.max(whole(deltaFrames), low), low);
 
   const vertical = moving.filter((m) => m.track.kind === kind);
   const fits = (by: number) => vertical.every((m) => {
     const target = p.tracks[m.trackIndex + by];
-    return target?.kind === kind && !target.locked;
+    return target !== undefined && target.kind === kind && !target.locked;
   });
   let tracks = clamp(whole(trackDelta), -p.tracks.length, p.tracks.length);
   while (tracks !== 0 && !fits(tracks)) tracks -= Math.sign(tracks);
   if (vertical.length === 0) tracks = 0;
   if (delta === 0 && tracks === 0) return p;
 
-  const lifted = removeClips(p, new Set(moving.map((m) => m.clip.id)));
+  const lifted = moveSubtitles(removeClips(p, new Set(moving.map((m) => m.clip.id))), subtitles, delta);
   return finish(p, overwriteWith(lifted, moving.map((m) => ({
     trackIndex: m.trackIndex + (m.track.kind === kind ? tracks : 0),
     clip: { ...m.clip, start: m.clip.start + delta },
@@ -83,7 +88,8 @@ export const trimClip: Ops['trimClip'] = (p, { id, edge, delta, ripple: wanted =
   const wishes = new Map(followers.map((f) => [f.clip.id, Math.abs(growth)]));
   const link = target.clip.linkId;
   const pinned: Pinned = (c, t) => !wishes.has(c.id) && (ends.has(t.id) || (link !== null && c.linkId === link));
-  return finish(p, growth > 0 ? trim(pushRight(p, wishes, pinned)) : pullLeft(trim(p), wishes, pinned));
+  const rippled = growth > 0 ? trim(pushRight(p, wishes, pinned)) : pullLeft(trim(p), wishes, pinned);
+  return finish(p, followTrim(p, rippled, members, edge, growth));
 };
 
 export const slipClip: Ops['slipClip'] = (p, { id, delta }) => {
@@ -102,13 +108,13 @@ export const slipClip: Ops['slipClip'] = (p, { id, delta }) => {
 
 export const splitAt: Ops['splitAt'] = (p, { frame, ids }) => {
   const chosen = ids && new Set(locateLinked(p, ids).map((l) => l.clip.id));
-  return finish(p, cutClips(p, whole(frame), (c, t) => !t.locked && (!chosen || chosen.has(c.id))));
+  const cut = cutClips(p, whole(frame), (c, t) => !t.locked && (!chosen || chosen.has(c.id)));
+  return finish(p, ids ? splitSubtitles(cut, whole(frame), ids) : cut);
 };
 
 export const deleteClips: Ops['deleteClips'] = (p, { ids, ripple = false }) => {
   const doomed = new Set(locateLinked(p, ids).filter((l) => !l.track.locked).map((l) => l.clip.id));
-  if (doomed.size === 0) return p;
-  const removed = removeClips(p, doomed);
+  const removed = removeSubtitles(removeClips(p, doomed), ids);
   if (!ripple) return finish(p, removed);
 
   const wishes = new Map<Id, number>();
@@ -126,7 +132,8 @@ export const deleteClips: Ops['deleteClips'] = (p, { ids, ripple = false }) => {
     divided.set(track.id, later);
   }
   // Of a group with clips before and after the gap on one track, only the later ones close up.
-  return finish(p, pullLeft(removed, wishes, (c, t) => !wishes.has(c.id) && divided.get(t.id)!.has(c.linkId)));
+  const closed = pullLeft(removed, wishes, (c, t) => !wishes.has(c.id) && divided.get(t.id)!.has(c.linkId));
+  return finish(p, followRemoval(p, closed, (t) => t.clips.filter((c) => doomed.has(c.id)).map((c) => ({ from: c.start, to: clipEnd(c) }))));
 };
 
 export const closeGap: Ops['closeGap'] = (p, { trackId, frame }) => {
@@ -139,16 +146,25 @@ export const closeGap: Ops['closeGap'] = (p, { trackId, frame }) => {
   const before = track.clips[next - 1];
   const gap = first.start - (before ? clipEnd(before) : 0);
   const wishes = new Map(track.clips.slice(next).map((c) => [c.id, gap]));
-  return finish(p, pullLeft(p, wishes, (c, t) => t.id === trackId && !wishes.has(c.id)));
+  const closed = pullLeft(p, wishes, (c, t) => t.id === trackId && !wishes.has(c.id));
+  return finish(p, followRemoval(p, closed, (t) => (t.id === trackId ? [{ from: first.start - gap, to: first.start }] : [])));
 };
 
 export const insertSpace: Ops['insertSpace'] = (p, { frame, delta, trackId }) => {
   const by = whole(delta);
   const from = whole(frame);
   const later = locateClips(p, (c, t) => !t.locked && c.start >= from && (trackId === undefined || t.id === trackId));
-  if (by === 0 || later.length === 0) return p;
-  if (by < 0) return finish(p, pullLeftTogether(p, new Set(later.map((l) => l.clip.id)), -by));
-  return finish(p, pushRight(p, new Map(later.map((l) => [l.clip.id, by]))));
+  if (by === 0) return p;
+  const along = trackId === undefined || trackId === SUBTITLES;
+  if (by > 0) {
+    const pushed = pushRight(p, new Map(later.map((l) => [l.clip.id, by])));
+    return finish(p, along ? shiftSubtitles(pushed, from, by) : pushed);
+  }
+  const room = Math.min(-by, along ? subtitleRoom(p, from) : Infinity);
+  const first = later[0]?.clip;
+  const pulled = first ? pullLeftTogether(p, new Set(later.map((l) => l.clip.id)), room) : p;
+  const moved = first ? first.start - findClip(pulled, first.id)!.clip.start : room;
+  return finish(p, along && moved > 0 ? shiftSubtitles(pulled, from, -moved) : pulled);
 };
 
 export const MIN_SPEED = 0.01;

@@ -15,7 +15,7 @@ test('a reversed clip is exported picture by picture and sample by sample', asyn
   await importNumbered(editor, info.outputPath('numbered.mkv'));
   const forwards = await wave(page, info.outputPath('forwards.wav'));
 
-  await page.keyboard.press('r');
+  await page.keyboard.press('Shift+B');
   await expect(reverse(editor)).toBeChecked();
   await expect(editor.clips(1)).toHaveAccessibleName(/, reversed/);
   await expect(editor.clips(2)).toHaveAccessibleName(/, reversed/);

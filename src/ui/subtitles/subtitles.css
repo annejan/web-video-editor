@@ -1,0 +1,40 @@
+/* On the timeline */
+.tl.has-subtitles { grid-template-rows: auto var(--tl-ruler) 30px minmax(0, 1fr) 14px; }
+.tl-subtitles {
+  --track-subtitle: #87692a;
+  grid-column: 1 / -1; position: relative; display: grid; grid-template-columns: var(--tl-header) minmax(0, 1fr); min-width: 0;
+}
+.tl-subtitles .tl-header { position: relative; padding-left: 6px; background: var(--panel); border-left-color: var(--track-subtitle); border-right: 1px solid var(--line); }
+.tl-subtitles .tl-lane { position: relative; background-color: color-mix(in srgb, var(--track-subtitle) 12%, var(--bg)); touch-action: pan-y; }
+.tl-subtitle-name { flex: 1; min-width: 0; overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.tl-subtitle-hint { position: absolute; inset: 0; padding: 0 10px; overflow: hidden; color: var(--soft); line-height: 29px; white-space: nowrap; text-overflow: ellipsis; pointer-events: none; }
+.tl-subtitles .tl-clip--subtitle { background: var(--track-subtitle); }
+.tl-subtitles .tl-clip--subtitle .tl-clip-label { height: 100%; background: none; font-size: 11.5px; }
+.tl-subtitles .tl-clip--subtitle.is-fast { box-shadow: inset 0 -3px var(--warn); }
+.tl-lane.is-off .tl-subtitle-narrow { opacity: 0.4; }
+.tl-subtitle-narrow { position: absolute; top: 1px; left: 0; width: 1px; height: 27px; overflow: visible; pointer-events: none; fill: var(--track-subtitle); }
+.tl-subtitle-narrow .is-selected { fill: var(--accent); }
+.tl-subtitle-band { height: 100%; }
+.tl.is-tool-razor .tl-lane--subtitle, .tl.is-tool-razor .tl-lane--subtitle * { cursor: crosshair; }
+.tl.is-tool-spacer .tl-lane--subtitle, .tl.is-tool-spacer .tl-lane--subtitle * { cursor: ew-resize; }
+.tl-subtitle-editor { display: flex; align-items: flex-start; gap: 4px; padding: 6px; }
+.tl-subtitle-editor .title-text { flex: 1; margin: 0; }
+
+/* In the list */
+.subtitle-rows { flex: 1; min-height: 0; overflow: hidden auto; }
+.subtitle-rows > [role=list] { position: relative; }
+.subtitle-item {
+  position: absolute; left: 0; right: 0; display: grid; grid-template: 24px 1fr / minmax(0, 1fr) 24px; gap: 3px 4px;
+  padding: 4px 4px 5px 6px; border-bottom: 1px solid var(--line); border-left: 3px solid transparent;
+}
+.subtitle-item.is-current { border-left-color: var(--accent); background: var(--raised); }
+.subtitle-times { grid-column: 1 / -1; display: flex; align-items: center; gap: 4px; min-width: 0; }
+.subtitle-times .timecode { flex: 0 1 84px; width: 84px; padding: 0 4px; }
+.subtitle-number { flex: 0 0 auto; min-width: 30px; height: 22px; padding: 0 2px; border: 0; border-radius: var(--radius); background: none; color: var(--soft); font-variant-numeric: tabular-nums; }
+.subtitle-number:hover { background: #2b2f3b; color: var(--text); }
+.subtitle-speed { display: inline-flex; align-items: center; gap: 3px; color: var(--soft); font-variant-numeric: tabular-nums; }
+.subtitle-times .subtitle-speed { flex: 1; justify-content: flex-end; }
+.subtitle-speed.is-fast, .subtitle-fast { color: var(--warn); }
+.subtitle-item .title-text { height: 44px; margin: 0; resize: none; line-height: 1.35; }
+.subtitle-buttons { display: flex; flex-direction: column; }
+.subtitle-buttons .icon-button { width: 24px; height: 22px; }

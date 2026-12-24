@@ -7,6 +7,8 @@ export interface Finished {
   bytes: number;
   name: string;
   seconds: number;
+  /** The .srt file that was asked for with it. */
+  subtitles: File | null;
 }
 
 const PHASES: Record<ExportProgress['phase'], string> = {

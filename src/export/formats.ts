@@ -13,6 +13,11 @@ interface ContainerInfo {
   /** In order of preference, and only what players commonly accept: the container could hold more. */
   video: VideoCodec[];
   audio: AudioCodec[];
+  /**
+   * Whether players read the WebVTT track that mediabunny writes. In Matroska it has an old codec name that FFmpeg does
+   * not know, and of an MP4 file neither FFmpeg nor mpv shows it.
+   */
+  subtitles?: boolean;
   create(o: { inMemory: boolean; expectedBytes: number }): OutputFormat;
 }
 
@@ -26,7 +31,7 @@ export const CONTAINERS: Record<ExportContainer, ContainerInfo> = {
     audio: ['aac', 'opus', 'mp3'],
     create: ({ inMemory }) => new Mp4OutputFormat({ fastStart: inMemory ? 'in-memory' : false }),
   },
-  webm: { video: ['vp9', 'av1', 'vp8'], audio: ['opus'], create: () => new WebMOutputFormat() },
+  webm: { video: ['vp9', 'av1', 'vp8'], audio: ['opus'], subtitles: true, create: () => new WebMOutputFormat() },
   mov: {
     video: ['avc', 'hevc'],
     audio: ['aac', 'pcm-s16', 'mp3'],
@@ -64,6 +69,7 @@ export async function exportCapabilities(width: number, height: number): Promise
         container,
         video: info.video.filter((c) => video.has(c)),
         audio: info.audio.filter((c) => audio.has(c)),
+        subtitles: info.subtitles ?? false,
       }))
       .filter((c) => c.video.length > 0 || c.audio.length > 0)
       // A video format without a single usable video codec would be offered as a strange audio file.

@@ -4,12 +4,14 @@ import {
   createColorClip, createMediaClip, createTitleClip, DEFAULT_STILL_SECONDS, DEFAULT_TITLE_STYLE, hasPicture, hasSound, newId,
 } from '../factory';
 import { framesToSeconds, secondsToFrames } from '../time';
-import type { Clip, Id, Project, TrackKind } from '../types';
+import type { Clip, Id, Project, Subtitle, TrackKind } from '../types';
 import { clamp, fitExtras, whole, withNewIds } from './clip';
 import { addTrack } from './project';
 import {
   clipEnd, countTracks, locateClips, locateLinked, maxClipDuration, overlaps, rankOfTrack, trackAtRank,
 } from './query';
+import { insertTime, mapSubtitles } from './subtitle-time';
+import { freeShiftRight, placeSubtitles } from './subtitles';
 import { cutClips, finish, insertClips, mapClips, overwriteWith } from './tracks';
 
 interface Range {
@@ -95,7 +97,7 @@ export const placeAsset: Ops['placeAsset'] = (p, a) => {
   if (a.mode === 'insert') {
     const cut = cutClips(project, start, (_, t) => !t.locked);
     const opened = mapClips(cut, (c, t) => (!t.locked && c.start >= start ? { ...c, start: c.start + duration } : c));
-    project = insertClips(opened, placed);
+    project = mapSubtitles(insertClips(opened, placed), (items) => insertTime(items, start, duration, false));
   } else {
     project = overwriteWith(project, placed);
   }
@@ -151,8 +153,14 @@ export const copyClips: Ops['copyClips'] = (p, ids) => {
       trackOffset: rankOfTrack(p, trackIndex),
     };
   });
-  return { items: renewIds(items) };
+  const subtitles = subtitlesOf(p, ids);
+  return { items: renewIds(items), ...(subtitles.length ? { subtitles } : {}) };
 };
+
+function subtitlesOf(p: Project, ids: Iterable<Id>): Omit<Subtitle, 'id'>[] {
+  const wanted = new Set(ids);
+  return (p.subtitles?.items ?? []).filter((s) => wanted.has(s.id)).map(({ start, duration, text }) => ({ start, duration, text }));
+}
 
 function renewIds(items: ClipboardData['items']): ClipboardData['items'] {
   const links = new Map<Id, Id>();
@@ -169,8 +177,11 @@ function renewIds(items: ClipboardData['items']): ClipboardData['items'] {
  */
 export const pasteClips: Ops['pasteClips'] = (p, { data, frame }) => {
   const usable = renewIds(data.items.filter(({ clip }) => clip.kind !== 'media' || p.assets[clip.assetId]));
-  if (usable.length === 0) return nothing(p);
-  const delta = Math.max(0, whole(frame)) - Math.min(...usable.map((i) => i.clip.start));
+  const at = Math.max(0, whole(frame));
+  const subtitles = data.subtitles ?? [];
+  const first = Math.min(...[...usable.map((i) => i.clip), ...subtitles].map((c) => c.start));
+  if (usable.length === 0) return pasteSubtitles(p, subtitles, at - first);
+  const delta = at - first;
   let project = p;
   const shifts: Record<TrackKind, number> = { video: 0, audio: 0 };
   for (const kind of ['video', 'audio'] as const) {
@@ -185,5 +196,17 @@ export const pasteClips: Ops['pasteClips'] = (p, { data, frame }) => {
     // The frame rate may have changed since the copy, and with it the length that the source allows.
     clip: fitExtras({ ...i.clip, start: i.clip.start + delta, duration: Math.min(i.clip.duration, maxClipDuration(p, i.clip)) }),
   }));
-  return placedOr(p, overwriteWith(project, placed), placed.map((x) => x.clip));
+  const result = placedOr(p, overwriteWith(project, placed), placed.map((x) => x.clip));
+  if (subtitles.length === 0 || result.project === p) return result;
+  const { project: complete, ids } = placeSubtitles(result.project, shifted(subtitles, delta), false);
+  return { project: complete, clipIds: [...result.clipIds, ...ids] };
 };
+
+const shifted = <S extends { start: number }>(spans: readonly S[], by: number): S[] => spans.map((s) => ({ ...s, start: s.start + by }));
+
+/** Without clips there is no time that they belong to, so they go together to the first place that is free. */
+function pasteSubtitles(p: Project, subtitles: readonly Omit<Subtitle, 'id'>[], delta: number): { project: Project; clipIds: Id[] } {
+  const by = freeShiftRight(p.subtitles?.items ?? [], subtitles, delta);
+  const { project, ids } = placeSubtitles(p, shifted(subtitles, by), false);
+  return { project, clipIds: ids };
+}

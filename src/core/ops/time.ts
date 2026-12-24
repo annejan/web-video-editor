@@ -7,6 +7,7 @@ import type { Clip, Id, MediaClip, Project, Track } from '../types';
 import { fitExtras, mapAnimated, whole, withNewIds } from './clip';
 import { clipEnd, findClip, isStill, locateLinked, pictureTime, sourceStep } from './query';
 import type { ClipLocation } from './query';
+import { insertTime, mapSubtitles } from './subtitle-time';
 import { byStart, cutClips, finish, insertClips, mapClips, mapTracks } from './tracks';
 
 /** Seconds that a freeze frame lasts when nothing else is asked, as in Kdenlive. */
@@ -84,6 +85,8 @@ export const freezeFrame: Ops['freezeFrame'] = (p, { id, frame, duration }) => {
   });
   const cut = cutClips(plain, at, (_clip, track) => !track.locked);
   const opened = mapClips(cut, (c, track) => (!track.locked && c.start >= at ? { ...c, start: c.start + length } : c));
-  const project = finish(p, insertClips(opened, [{ trackIndex, clip: still }]));
+  // The still is the picture that a subtitle there was shown with, so the text stays up.
+  const shifted = mapSubtitles(insertClips(opened, [{ trackIndex, clip: still }]), (items) => insertTime(items, at, length, true));
+  const project = finish(p, shifted);
   return project === p ? nothing : { project, clipIds: [still.id] };
 };

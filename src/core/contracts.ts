@@ -1,7 +1,7 @@
 /** Interfaces between modules. Each module implements its part; nobody reaches past these. */
 import type {
   Animated, Asset, BlendMode, Clip, Easing, EffectInstance, FitMode, Id, Marker, Project, ProjectSettings,
-  TitleStyle, Track, TrackKind, Transition, TransitionType,
+  Subtitle, SubtitleStyle, TitleStyle, Track, TrackKind, Transition, TransitionType,
 } from './types';
 
 /* ---------- core/ops.ts: `export const ops: Ops` ----------
@@ -11,7 +11,10 @@ import type {
  */
 export interface Ops {
   createProject(settings?: Partial<ProjectSettings>, name?: string): Project;
-  /** Changing fps rescales every frame-based value so that clips stay at the same time. */
+  /**
+   * Changing fps rescales every frame-based value so that clips stay at the same time. Another size of the frame
+   * gives the subtitles letters and margins to match.
+   */
   setSettings(p: Project, patch: Partial<ProjectSettings>): Project;
   rename(p: Project, name: string): Project;
 
@@ -27,7 +30,7 @@ export interface Ops {
   /**
    * Places an asset. Video with sound makes a linked pair on `trackId` and a matching track of the other
    * kind (created if none is free). 'overwrite' trims, splits or removes what is underneath;
-   * 'insert' splits at `start` and pushes later clips on all unlocked tracks to the right.
+   * 'insert' splits at `start` and pushes later clips on all unlocked tracks, and the subtitles, to the right.
    */
   placeAsset(p: Project, a: {
     assetId: Id; trackId: Id | null; start: number; mode: 'overwrite' | 'insert';
@@ -41,21 +44,28 @@ export interface Ops {
   /**
    * Moves clips (and linked partners) by deltaFrames; `trackDelta` applies to clips of the same track kind as
    * `anchorId`, counted in tracks of that kind. Overwrites what is underneath. Clamps so nothing starts before 0.
+   * `ids` may include subtitles. Those never overwrite each other: everything then moves to the nearest free place.
    */
   moveClips(p: Project, a: { ids: Id[]; anchorId: Id; deltaFrames: number; trackDelta: number }): Project;
   /** Moves one edge by `delta` frames, clamped to source limits and neighbours. ripple shifts later clips on the same tracks. */
   trimClip(p: Project, a: { id: Id; edge: 'start' | 'end'; delta: number; ripple?: boolean }): Project;
   /** Slips the source under a clip without moving it. A positive delta brings in what comes later in the clip. */
   slipClip(p: Project, a: { id: Id; delta: number }): Project;
-  /** Splits every given clip (default: every clip on unlocked tracks) crossing `frame`, linked partners too. */
+  /** Splits every given clip or subtitle (default: every clip on unlocked tracks) crossing `frame`, linked partners too. */
   splitAt(p: Project, a: { frame: number; ids?: Id[] }): Project;
-  /** ripple closes the gaps left behind on the tracks concerned. */
+  /** Clips and subtitles. ripple closes the gaps that clips leave behind on the tracks concerned. */
   deleteClips(p: Project, a: { ids: Id[]; ripple?: boolean }): Project;
   /** Removes the empty space at `frame` on one track. */
   closeGap(p: Project, a: { trackId: Id; frame: number }): Project;
-  /** Spacer tool: shifts all clips starting at or after `frame` on unlocked tracks; negative clamps at the tightest gap. */
+  /**
+   * Spacer tool: shifts all clips and subtitles starting at or after `frame` on unlocked tracks; negative clamps at the
+   * tightest gap. `trackId` limits it to one track; SUBTITLES stands for the subtitle track.
+   */
   insertSpace(p: Project, a: { frame: number; delta: number; trackId?: Id }): Project;
-  /** Copies with new ids; paste keeps relative tracks and times with the earliest at `frame`. */
+  /**
+   * Copies of clips and subtitles with new ids; paste keeps relative tracks and times with the earliest at `frame`.
+   * `clipIds` then has the subtitles too. Subtitles without clips go to the first free place from there on.
+   */
   copyClips(p: Project, ids: Id[]): ClipboardData;
   pasteClips(p: Project, a: { data: ClipboardData; frame: number }): { project: Project; clipIds: Id[] };
   /** Removes the link between clips; `link` gives them one common linkId. */
@@ -86,10 +96,26 @@ export interface Ops {
   addMarker(p: Project, frame: number, name?: string): Project;
   removeMarker(p: Project, id: Id): Project;
   updateMarker(p: Project, id: Id, patch: Partial<Omit<Marker, 'id'>>): Project;
+
+  /** Up to the next subtitle at most; 3 s by default. `id` is null where there is one already, or on a locked track. */
+  addSubtitle(p: Project, a: { start: number; duration?: number; text?: string }): { project: Project; id: Id | null };
+  /**
+   * Many at once, e.g. from a file; what overlaps is shortened. With `replace` they take the place of all that are there,
+   * else they get the room that is free. `count` tells how many found a place.
+   */
+  addSubtitles(p: Project, a: { items: Omit<Subtitle, 'id'>[]; replace: boolean }): { project: Project; count: number };
+  setSubtitleText(p: Project, id: Id, text: string): Project;
+  /** Moves one edge by `delta` frames, up to the neighbour. */
+  trimSubtitle(p: Project, a: { id: Id; edge: 'start' | 'end'; delta: number }): Project;
+  /** Makes one of a subtitle and the next. */
+  joinSubtitles(p: Project, id: Id): Project;
+  setSubtitleStyle(p: Project, patch: Partial<SubtitleStyle>): Project;
+  setSubtitleTrack(p: Project, patch: { hidden?: boolean; locked?: boolean }): Project;
 }
 
 export interface ClipboardData {
   items: { clip: Clip; trackKind: TrackKind; trackOffset: number }[];
+  subtitles?: Omit<Subtitle, 'id'>[];
 }
 
 /* ---------- core/evaluate.ts ---------- */
@@ -110,6 +136,8 @@ export interface SceneLayer {
       step?: number;
     }
     | { kind: 'title'; title: TitleStyle }
+    /** The compositor divides the lines and works out the place, because that takes the font. */
+    | { kind: 'subtitle'; text: string; style: SubtitleStyle }
     | { kind: 'color'; color: string };
   x: number;
   y: number;
@@ -138,7 +166,8 @@ export interface Scene {
 // export function evaluateScene(project: Project, frame: number): Scene
 //   sourceTime is sampled a quarter of a project frame after the frame's start in the source: container time stamps are
 //   rounded. So a reversed clip shows exactly the pictures that it shows forwards.
-// export function projectDuration(project: Project): number   // frames, end of the last clip
+// export function projectDuration(project: Project): number   // frames, end of the last clip; subtitles do not count
+// export function contentEnd(project: Project): number        // frames, end of the last clip or subtitle
 
 export interface GainPoint {
   /** Timeline seconds. */
@@ -176,7 +205,7 @@ export type Tool = 'select' | 'razor' | 'spacer' | 'slip';
 
 export interface EditorState {
   project: Project;
-  /** Clip ids. */
+  /** Ids of clips and subtitles. */
   selection: Id[];
   /** Frame. */
   playhead: number;
@@ -397,6 +426,8 @@ export interface ExportOptions {
   audio: { codec: 'aac' | 'opus' | 'mp3' | 'pcm-s16'; bitrate: number } | null;
   /** Frames; default the whole timeline. */
   range?: { from: number; to: number };
+  /** In the picture (default), as a track that players can switch on, or left out. */
+  subtitles?: 'picture' | 'track' | 'none';
 }
 
 export interface ExportProgress {
@@ -414,8 +445,13 @@ export interface ExportJob {
 }
 
 export interface ExportCapabilities {
-  /** Codecs this browser can encode, per container, at the given size. */
-  containers: { container: ExportContainer; video: NonNullable<ExportOptions['video']>['codec'][]; audio: NonNullable<ExportOptions['audio']>['codec'][] }[];
+  /** Codecs this browser can encode, per container, at the given size; `subtitles`: it can hold a track of them. */
+  containers: {
+    container: ExportContainer;
+    video: NonNullable<ExportOptions['video']>['codec'][];
+    audio: NonNullable<ExportOptions['audio']>['codec'][];
+    subtitles: boolean;
+  }[];
 }
 // export function exportCapabilities(width: number, height: number): Promise<ExportCapabilities>
 // export function startExport(project: Project, options: ExportOptions, sink: FileSystemFileHandle | null, onProgress: (p: ExportProgress) => void): ExportJob

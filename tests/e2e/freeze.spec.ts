@@ -54,14 +54,14 @@ test('reversing is one step for all selected clips, and says why it is not possi
   await editor.seek(50);
   await page.getByTestId('tl-split').click();
   await page.keyboard.press('Control+a');
-  await page.keyboard.press('r');
+  await page.keyboard.press('Shift+B');
   const directions = async () => (await editor.project()).tracks.flatMap((t) => t.clips.map((c) => c.kind === 'media' && c.reversed === true));
   expect(await directions()).toEqual([true, true, true, true]);
   await page.keyboard.press('Control+z');
   expect(await directions()).toEqual([false, false, false, false]);
   await page.keyboard.press('Escape');
   await page.evaluate(() => window.__vidr.store.set({ selection: [] }));
-  await page.keyboard.press('r');
+  await page.keyboard.press('Shift+B');
   await expect(editor.messages.getByText('Select a clip to reverse first.')).toBeVisible();
   await editor.seek(1000);
   await page.keyboard.press('Shift+F');

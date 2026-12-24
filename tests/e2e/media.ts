@@ -143,3 +143,17 @@ export async function decodePng(png: Buffer, width: number, height: number): Pro
     return [data[o]!, data[o + 1]!, data[o + 2]!];
   };
 }
+
+/** One picture of a file in its full size, as RGB. */
+export const fullPicture = (file: string, frame: number): Promise<Buffer> =>
+  raw(['-i', file, '-vf', `select=eq(n\\,${frame})`, '-frames:v', '1', '-f', 'rawvideo', '-pix_fmt', 'rgb24']);
+
+/**
+ * The subtitles inside a video as FFmpeg reads them, or null when it finds none. Times are those of the file: FFmpeg
+ * would move everything by the few milliseconds that Opus sound starts before zero.
+ */
+export async function subtitlesIn(file: string): Promise<{ codec: string; text: string } | null> {
+  const { stdout } = await run('ffprobe', ['-v', 'error', '-select_streams', 's', '-show_entries', 'stream=codec_name', '-of', 'csv=p=0', file]);
+  if (!stdout.trim()) return null;
+  return { codec: stdout.trim(), text: (await raw(['-copyts', '-i', file, '-map', '0:s:0', '-f', 'srt'])).toString().replaceAll('\r', '') };
+}

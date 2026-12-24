@@ -5,6 +5,8 @@ import { useSelectedGroup } from '../components/clips';
 import { useUi } from '../components/ui-state';
 import { Icon } from '../icons';
 import { linkSelection, SHORTCUT_ACTIONS, unlinkSelection } from '../menu/actions';
+import { selectedSubtitle, subtitlesOf } from '../subtitles/actions';
+import { SubtitleInspector, SubtitleLook, useOnlySubtitles } from '../subtitles/SubtitleInspector';
 import { useEditor } from '../useEditor';
 import { CommonFields, PictureFields, SoundFields, TransitionFields } from './ClipFields';
 import { EffectStack } from './EffectStack';
@@ -14,19 +16,26 @@ import { Section } from './Section';
 import { TitleEditor } from './TitleEditor';
 
 const KINDS: Record<Clip['kind'], string> = { media: 'Clip', title: 'Title', color: 'Colour' };
+const titleOf = (clip: Clip) => (clip.kind === 'media' && clip.frozen ? 'Freeze frame' : KINDS[clip.kind]);
 
 export function Inspector() {
   const group = useSelectedGroup();
   const count = useEditor((s) => s.selection.length);
   const clip = (group?.video ?? group?.audio)?.clip;
+  const subtitle = useEditor(selectedSubtitle);
   return (
     <section className="pane inspector" aria-label="Properties">
       <header className="pane-head">
         <h2>Properties</h2>
-        <span className="pane-title">{clip ? (clip.kind === 'media' && clip.frozen ? 'Freeze frame' : KINDS[clip.kind]) : count ? '' : 'Project'}</span>
+        <span className="pane-title">{clip ? titleOf(clip) : subtitle ? 'Subtitle' : count ? '' : 'Project'}</span>
       </header>
-      <div className="inspector-body" key={clip?.id ?? 'none'}>
-        {clip ? <ClipInspector /> : count ? <Several count={count} /> : <Section id="project" title="Project"><ProjectSettings /></Section>}
+      <div className="inspector-body" key={clip?.id ?? subtitle?.id ?? 'none'}>
+        {clip ? <ClipInspector /> : subtitle ? <SubtitleInspector subtitle={subtitle} /> : count ? <Several count={count} /> : (
+          <>
+            <Section id="project" title="Project"><ProjectSettings /></Section>
+            <SubtitleLook />
+          </>
+        )}
       </div>
     </section>
   );
@@ -79,10 +88,32 @@ function SourceButton({ clip }: { clip: Extract<Clip, { kind: 'media' }> }) {
   );
 }
 
+/** "2 clips selected", "2 clips and 1 subtitle selected" */
+function useCounted(count: number): string {
+  const subtitles = useEditor((s) => {
+    const chosen = new Set(s.selection);
+    return subtitlesOf(s).reduce((n, item) => n + (chosen.has(item.id) ? 1 : 0), 0);
+  });
+  const parts = [[count - subtitles, 'clip'], [subtitles, 'subtitle']] as const;
+  return `${parts.filter(([n]) => n > 0).map(([n, what]) => `${n} ${what}${n === 1 ? '' : 's'}`).join(' and ')} selected`;
+}
+
 function Several({ count }: { count: number }) {
+  const counted = useCounted(count);
+  if (useOnlySubtitles()) {
+    return (
+      <>
+        <div className="several">
+          <p>{counted}</p>
+          <div className="several-buttons"><button type="button" className="button" onClick={SHORTCUT_ACTIONS.delete}>Delete</button></div>
+        </div>
+        <SubtitleLook />
+      </>
+    );
+  }
   return (
     <div className="several">
-      <p>{count} clips selected</p>
+      <p>{counted}</p>
       <div className="several-buttons">
         <button type="button" className="button" onClick={linkSelection} title="Linked clips move and trim together">Link</button>
         <button type="button" className="button" onClick={unlinkSelection}>Unlink</button>
