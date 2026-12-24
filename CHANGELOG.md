@@ -5,6 +5,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-24
+
 ### Fixed
 
 - A voice-over made on a full disk could come back twice after a reload, once as a missing file.
@@ -87,7 +89,8 @@ The first public version.
 - Export to MP4, WebM, MOV, MKV or sound only.
 - Projects are saved in the browser, and to a file on request.
 
-[Unreleased]: https://github.com/annejan/web-video-editor/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/annejan/web-video-editor/compare/v0.4.1...HEAD
+[0.4.1]: https://github.com/annejan/web-video-editor/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/annejan/web-video-editor/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/annejan/web-video-editor/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/annejan/web-video-editor/compare/v0.1.0...v0.2.0
