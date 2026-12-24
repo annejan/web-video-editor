@@ -15,6 +15,7 @@ There is no server behind it: your files never leave your computer.
 
 - **Timeline:** any number of video and audio tracks, snapping, linked picture and sound, trim, ripple, slip, razor and
   spacer tools, markers, and undo.
+- **Time:** clips at 5% to 2000% of their speed, forwards or backwards with their sound, and freeze frames.
 - **Picture:** position, scale, rotation and opacity with keyframes, blend modes, titles, colour clips, 13 effects such as
   colour correction, blur and chroma key, and 10 transitions.
 - **Sound:** volume and pan with keyframes, fades, equaliser, filters and compressor, waveforms and level meters. A clip
@@ -50,6 +51,11 @@ The keyboard shortcuts follow Kdenlive. You find them under Help.
   voice by up to 40 ms at 25%; the drum or click itself is in its place. A soft drum under louder cymbals can be heard
   twice at low speeds and get lost at high ones.
 - After a jump in the timeline it can take up to a second before a clip that keeps its pitch is heard.
+- A clip that plays backwards needs more decoding, because video can only be decoded forwards from a key frame. If there
+  are hundreds of pictures between key frames, 4K shows fewer pictures per second while you play, and so can 1080p on a
+  slower or busy computer. After a jump it can take a second or two before the first picture is there. The export has
+  every picture, but takes longer than that of the same clip forwards.
+- A freeze frame has no sound. It moves everything after it on all tracks that are not locked, and splits the clips there.
 - A project can be open in one tab at a time. A second tab starts with a new project.
 - Playback can drop pictures, and the timeline can stall for a moment in very large projects. The export is not affected.
 
