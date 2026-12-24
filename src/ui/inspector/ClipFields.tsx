@@ -1,4 +1,4 @@
-import { canKeepPitch, ops } from '../../core/ops';
+import { canKeepPitch, isStill, ops } from '../../core/ops';
 import { store } from '../../core/store';
 import type { BlendMode, Clip, FitMode, Track, Transition, TransitionType } from '../../core/types';
 import { findClip, type SelectedGroup } from '../components/clips';
@@ -7,6 +7,7 @@ import { NumberField } from '../components/NumberField';
 import { TimecodeField } from '../components/TimecodeField';
 import { toast } from '../components/ui-state';
 import { changeSpeed } from '../menu/actions';
+import { resizeFreezeFrame, setReversed } from '../menu/time-actions';
 import { useEditor } from '../useEditor';
 import { AnimatedField } from './AnimatedField';
 import { soundTarget, transformTarget } from './targets';
@@ -32,10 +33,11 @@ const update = (label: string, id: string, fn: (clip: Clip) => Clip): void => st
 export function CommonFields({ group }: { group: SelectedGroup }) {
   const fps = useEditor((s) => s.project.settings.fps);
   const clip = (group.video ?? group.audio)!.clip;
-  const timed = useEditor((s) => clip.kind === 'media' && s.project.assets[clip.assetId]?.kind !== 'image');
+  const timed = useEditor((s) => !isStill(s.project, clip));
   const ids = [group.video?.clip.id, group.audio?.clip.id].filter((id) => id !== undefined);
   const trim = (delta: number) => {
-    store.edit('Change duration', (p) => ops.trimClip(p, { id: clip.id, edge: 'end', delta }));
+    if (clip.kind === 'media' && clip.frozen) resizeFreezeFrame(clip, delta);
+    else store.edit('Change duration', (p) => ops.trimClip(p, { id: clip.id, edge: 'end', delta }));
     const now = findClip(store.getState().project, clip.id)?.clip.duration ?? 0;
     if (delta > 0 && now < clip.duration + delta) toast('The clip is as long as it can be: the file or the space on the track ends.');
   };
@@ -72,6 +74,7 @@ export function CommonFields({ group }: { group: SelectedGroup }) {
           {clip.speed !== 1 && (
             <button type="button" className="button button-small" onClick={() => changeSpeed(clip.id, 1)}>Normal</button>
           )}
+          <Check label="Reverse" checked={clip.reversed ?? false} onChange={(on) => setReversed([clip.id], on)} />
         </Row>
       )}
       {clip.kind === 'media' && timed && clip.speed !== 1 && group.audio && <PitchField clip={group.audio.clip} />}

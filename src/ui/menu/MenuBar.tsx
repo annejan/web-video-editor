@@ -11,6 +11,7 @@ import { useEditor } from '../useEditor';
 import { addColour, addTitle, addTrack, hasClipboard, linkSelection, runShortcut, unlinkSelection } from './actions';
 import './menu.css';
 import { newProject, openFromFile, saveProject, saveToFileAs } from './project-files';
+import { directionOf } from './time-actions';
 
 const MENUS = ['Project', 'Edit', 'Add', 'View', 'Help'] as const;
 type MenuName = (typeof MENUS)[number];
@@ -25,6 +26,7 @@ export function MenuBar() {
   const redo = useEditor((s) => s.redoLabel);
   const some = useEditor((s) => s.selection.length > 0);
   const several = useEditor((s) => s.selection.length > 1);
+  const direction = useEditor((s) => directionOf(s.project, s.selection));
   const empty = useEditor((s) => projectDuration(s.project) === 0);
   const snapping = useEditor((s) => s.snapping);
 
@@ -62,6 +64,12 @@ export function MenuBar() {
       item('delete', 'Delete', !some),
       item('ripple-delete', 'Delete and close the gap', !some),
       item('split', 'Split at the playhead', empty),
+      'separator',
+      {
+        label: 'Reverse', keys: keyLabel('reverse-clip'), disabled: direction === null, checked: direction === 'backwards',
+        run: () => runShortcut('reverse-clip'),
+      },
+      item('freeze-frame', 'Freeze frame at the playhead', empty),
       'separator',
       { label: 'Link clips', disabled: !several, run: linkSelection },
       { label: 'Unlink clips', disabled: !some, run: unlinkSelection },

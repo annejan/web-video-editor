@@ -192,6 +192,8 @@
 }
 .tl-clip-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .tl-badge { flex: none; padding: 0 3px; border-radius: 2px; background: rgb(255 255 255 / 0.24); font-size: 9.5px; font-weight: 700; line-height: 11px; }
+.tl-badge--icon { padding: 0 2px; }
+.tl-badge--icon .icon { display: block; }
 .tl-badge--warn { background: #f3c74f; color: #221a00; }
 .tl-fades { position: absolute; top: 0; left: 0; overflow: hidden; pointer-events: none; }
 .tl-fades path { fill: rgb(0 0 0 / 0.55); }

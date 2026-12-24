@@ -40,6 +40,8 @@ export const SHORTCUTS = {
   'ripple-delete': T('Editing', 'Delete and close the gap', 'Shift+Delete', 'Shift+Backspace'),
   'select-all': T('Editing', 'Select all clips', 'Ctrl+A'),
   split: T('Editing', 'Split at the playhead', 'Shift+R'),
+  'reverse-clip': T('Editing', 'Play the selected clips backwards or forwards', 'R'),
+  'freeze-frame': T('Editing', 'Freeze frame at the playhead', 'Shift+F'),
 
   'zoom-in': T('View', 'Zoom in on the timeline', '+'),
   'zoom-out': T('View', 'Zoom out of the timeline', '-'),

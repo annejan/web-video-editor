@@ -1,3 +1,4 @@
+import { sourceRange } from '../../core/ops';
 import { store } from '../../core/store';
 import type { Clip } from '../../core/types';
 import { useSelectedGroup } from '../components/clips';
@@ -22,7 +23,7 @@ export function Inspector() {
     <section className="pane inspector" aria-label="Properties">
       <header className="pane-head">
         <h2>Properties</h2>
-        <span className="pane-title">{clip ? KINDS[clip.kind] : count ? '' : 'Project'}</span>
+        <span className="pane-title">{clip ? (clip.kind === 'media' && clip.frozen ? 'Freeze frame' : KINDS[clip.kind]) : count ? '' : 'Project'}</span>
       </header>
       <div className="inspector-body" key={clip?.id ?? 'none'}>
         {clip ? <ClipInspector /> : count ? <Several count={count} /> : <Section id="project" title="Project"><ProjectSettings /></Section>}
@@ -61,13 +62,15 @@ function SourceButton({ clip }: { clip: Extract<Clip, { kind: 'media' }> }) {
   const fps = useEditor((s) => s.project.settings.fps);
   const asset = useEditor((s) => s.project.assets[clip.assetId]);
   if (!asset || asset.kind === 'image') return null;
-  const end = clip.sourceIn + ((clip.duration * fps.den) / fps.num) * clip.speed;
+  const { from, to } = sourceRange(clip, fps);
+  // Of a freeze frame only the place is marked.
+  const marks = { in: from, out: clip.frozen ? null : Math.min(asset.duration, to) };
   return (
     <div className="row">
       <span className="row-label" />
       <div className="row-control">
         <button type="button" className="button button-small" title="Opens the file in the clip monitor with this part marked"
-          onClick={() => store.set({ activeMonitor: 'clip', clipMonitor: { assetId: asset.id, in: clip.sourceIn, out: Math.min(asset.duration, end) } })}
+          onClick={() => store.set({ activeMonitor: 'clip', clipMonitor: { assetId: asset.id, ...marks } })}
         >
           Show source
         </button>

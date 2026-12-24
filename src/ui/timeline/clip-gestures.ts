@@ -1,4 +1,4 @@
-import { ops } from '../../core/ops';
+import { isStill, ops } from '../../core/ops';
 import { store } from '../../core/store';
 import { formatTimecode } from '../../core/time';
 import type { Clip, Id, Project, Track } from '../../core/types';
@@ -173,8 +173,8 @@ export function slipGesture(ev: PointerEvent, { clip }: PlacedClip, onClick: () 
   const { project } = store.getState();
   const group = withPartners(project, [clip.id]);
   const ghosts = new Set(ids(group));
-  // A picture file has nothing to slip, so it holds nothing either.
-  const held = whyHeld(group.filter((m) => m.clip.kind === 'media' && project.assets[m.clip.assetId]?.kind !== 'image'));
+  // A still has nothing to slip, so it holds nothing either.
+  const held = whyHeld(group.filter((m) => !isStill(project, m.clip)));
   let result = project;
 
   beginDrag(ev, {

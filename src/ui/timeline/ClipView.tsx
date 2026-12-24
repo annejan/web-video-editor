@@ -2,6 +2,7 @@ import { memo } from 'react';
 import type { CSSProperties } from 'react';
 import { formatTimecode } from '../../core/time';
 import type { Clip, Rational, TransitionType, TrackKind } from '../../core/types';
+import { Icon } from '../icons';
 
 /** Below these widths a clip leaves out what could not be read or grabbed anyway. */
 const WITH_HANDLES = 14;
@@ -40,6 +41,7 @@ export interface ClipViewProps {
 function describe({ clip, trackName, fps, offline, selected }: ClipViewProps): string {
   const what = clip.kind === 'title' ? 'Title ' : clip.kind === 'color' ? 'Colour ' : '';
   return `${what}${clip.name}, track ${trackName}, starts at ${formatTimecode(clip.start, fps)}, length ${formatTimecode(clip.duration, fps)}`
+    + `${clip.kind === 'media' && clip.reversed ? ', reversed' : ''}${clip.kind === 'media' && clip.frozen ? ', freeze frame' : ''}`
     + `${offline ? ', file missing' : ''}${selected ? ', selected' : ''}`;
 }
 
@@ -69,6 +71,8 @@ export const ClipView = memo(function ClipView(props: ClipViewProps) {
         <div className="tl-clip-label" data-clip-left={left} data-clip-width={width}>
           <span className="tl-clip-name">{clip.kind === 'title' ? clip.title.text.replace(/\s+/g, ' ').trim() || clip.name : clip.name}</span>
           {offline && <span className="tl-badge tl-badge--warn">offline</span>}
+          {clip.kind === 'media' && clip.reversed && <span className="tl-badge tl-badge--icon" title="Plays backwards"><Icon name="backwards" size={11} /></span>}
+          {clip.kind === 'media' && clip.frozen && <span className="tl-badge tl-badge--icon" title="Freeze frame"><Icon name="freeze" size={11} /></span>}
           {clip.kind === 'media' && clip.speed !== 1 && <span className="tl-badge">{Math.round(clip.speed * 100)}%</span>}
           {clip.effects.length > 0 && <span className="tl-badge" title={`${clip.effects.length} effects`}>fx{clip.effects.length > 1 ? ` ${clip.effects.length}` : ''}</span>}
         </div>

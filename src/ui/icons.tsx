@@ -40,6 +40,8 @@ const ICONS = {
   reset: line(<path d="M3 3v3.5h3.5M3.3 6.3A5.3 5.3 0 1 1 2.8 9.5" />),
   undo: line(<path d="M5.5 3 2.5 6l3 3M2.5 6h6.5a4 4 0 0 1 0 8H6" />),
   redo: line(<path d="M10.5 3l3 3-3 3M13.5 6H7a4 4 0 0 0 0 8h3" />),
+  backwards: <path fill="currentColor" d="M8 3v10L1.5 8zM14.5 3v10L8 8z" />,
+  freeze: line(<path d="M8 1.8v12.4M2.6 4.9l10.8 6.2M13.4 4.9 2.6 11.1M6.3 3 8 4.5 9.7 3M6.3 13 8 11.5 9.7 13" />),
   keyframe: <path fill="none" stroke="currentColor" strokeWidth="1.4" d="M8 3.2 12.8 8 8 12.8 3.2 8z" />,
   'keyframe-on': <path fill="currentColor" d="M8 2.4 13.6 8 8 13.6 2.4 8z" />,
   warning: line(<path d="M8 2.2 14.5 13.5h-13zM8 6.5v3.3M8 11.7v.1" />),
