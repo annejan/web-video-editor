@@ -60,7 +60,10 @@ export function ProjectsDialog() {
           </li>
         ))}
       </ul>
-      <p className="hint">Projects are kept in this browser. Clearing the browser’s data removes them: save to a file for safekeeping.</p>
+      <p className="hint" role="status">
+        {doomed ? 'Voice-overs that were recorded in this project are deleted with it. Open it and choose Save recordings in the Project menu to keep them.'
+          : 'Projects are kept in this browser. Clearing the browser’s data removes them: save to a file for safekeeping.'}
+      </p>
     </Dialog>
   );
 }

@@ -6,6 +6,7 @@ import type { Asset, Id, Track } from '../../core/types';
 import { media } from '../../media';
 import { nearestRate } from '../components/rates';
 import { attempt, toast, ui } from '../components/ui-state';
+import { unsavedRecordings } from '../voice/save';
 
 const plural = (n: number, one: string, many = `${one}s`): string => `${n} ${n === 1 ? one : many}`;
 
@@ -116,8 +117,11 @@ export function removeAssets(ids: Id[]): void {
     toast(`${kept.length === 1 ? `${kept[0]!.name} is` : `${kept.length} files are`} used on a locked track. Unlock ${tracks} first.`, 'error');
   }
   const uses = project.tracks.reduce((n, t) => n + usesOn(t, removed), 0);
-  if (!uses) return;
-  toast(`Removed ${removed.length === 1 ? removed[0]!.name : plural(removed.length, 'file')} and ${plural(uses, 'clip')} from the timeline.`, 'info', undefined, {
+  const lost = unsavedRecordings(project).filter((a) => removed.includes(a)).length;
+  if (!uses && !lost) return;
+  const what = removed.length === 1 ? removed[0]!.name : plural(removed.length, 'file');
+  const detail = lost ? `${lost === 1 ? 'A recording is' : `${lost} recordings are`} nowhere else than in this browser, and will be deleted when you leave the editor.` : undefined;
+  toast(`Removed ${what}${uses ? ` and ${plural(uses, 'clip')} from the timeline` : ''}.`, 'info', detail, {
     label: 'Undo',
     run() {
       if (store.getState().project === after) store.undo();
