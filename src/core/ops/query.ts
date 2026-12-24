@@ -1,10 +1,10 @@
 /** Read-only questions about a project. */
 import { framesToSeconds, MAX_FRAME } from '../time';
-import type { Clip, Id, MediaClip, Project, Rational, Track, TrackKind } from '../types';
+import type { Asset, Clip, Id, MediaClip, Project, Rational, Track, TrackKind } from '../types';
 
-/** Fractions of a frame by which a clip may pass the edges of its source: container times are rounded. */
+/** Fractions of a frame by which a clip may pass the start and the end of its source: container times are rounded. */
 const HEAD_TOLERANCE = 1e-3;
-const TAIL_TOLERANCE = 0.1;
+export const TAIL_TOLERANCE = 0.1;
 
 export interface ClipLocation {
   track: Track;
@@ -42,32 +42,57 @@ export function locateLinked(project: Project, ids: Iterable<Id>): ClipLocation[
 
 export const linkedClips = (project: Project, ids: Iterable<Id>): Id[] => locateLinked(project, ids).map((l) => l.clip.id);
 
-/** Seconds of source that one frame of the clip covers. */
-export const sourceStep = (clip: MediaClip, fps: Rational): number => framesToSeconds(1, fps) * clip.speed;
+/** Pictures are taken this far into a frame: container time stamps are rounded, so the exact start can miss. */
+const SAMPLE_POINT = 0.25;
+
+/** Seconds from one frame of the clip to the next in the source: negative in a reversed clip, 0 in a freeze frame. */
+export const sourceStep = (clip: MediaClip, fps: Rational): number =>
+  (clip.frozen ? 0 : framesToSeconds(1, fps) * (clip.reversed ? -clip.speed : clip.speed));
+
+/** Source time of the picture that the clip shows `offset` frames from its start. It may lie outside the source. */
+export function pictureTime(clip: MediaClip, offset: number, fps: Rational): number {
+  // Backwards, a frame begins at its end. The point where the picture is taken stays the same.
+  return clip.sourceIn + (offset + (clip.reversed ? 1 - SAMPLE_POINT : SAMPLE_POINT)) * sourceStep(clip, fps);
+}
+
+/** The part of the source that the clip uses, in seconds. */
+export function sourceRange(clip: MediaClip, fps: Rational): { from: number; to: number } {
+  const end = Math.max(0, clip.sourceIn + clip.duration * sourceStep(clip, fps));
+  return { from: Math.min(clip.sourceIn, end), to: Math.max(clip.sourceIn, end) };
+}
 
 /** Below a quarter of the speed and above four times nothing sensible is left of a sound that keeps its pitch. */
 export const canKeepPitch = (speed: number): boolean => speed >= 0.25 && speed <= 4;
 
-/** A clip whose length its source does not limit: images, titles, colours. */
+/** A clip whose length its source does not limit: images, titles, colours, freeze frames. */
 export const isStill = (project: Project, clip: Clip): boolean =>
-  clip.kind !== 'media' || project.assets[clip.assetId]?.kind === 'image';
+  clip.kind !== 'media' || clip.frozen === true || project.assets[clip.assetId]?.kind === 'image';
+
+/** Frames of source from the clip's in point to the end or the start of the file; may be a fraction less than whole. */
+function framesTo(edge: 'start' | 'end', clip: MediaClip, asset: Asset, fps: Rational): number {
+  const step = Math.abs(sourceStep(clip, fps));
+  const end = asset.duration / step + TAIL_TOLERANCE;
+  const at = clip.sourceIn / step;
+  return edge === 'end' ? end - at : Math.min(at, end) + HEAD_TOLERANCE;
+}
 
 /** Frames the source allows from the clip's current in point, at its current speed. At least 1; Infinity for stills. */
 export function maxClipDuration(project: Project, clip: Clip): number {
   if (clip.kind !== 'media' || isStill(project, clip)) return Infinity;
   const asset = project.assets[clip.assetId];
   if (!asset) return clip.duration;
-  const frames = (asset.duration - clip.sourceIn) / sourceStep(clip, project.settings.fps);
-  return Math.max(1, Math.floor(frames + TAIL_TOLERANCE));
+  return Math.max(1, Math.floor(framesTo(clip.reversed ? 'start' : 'end', clip, asset, project.settings.fps)));
 }
 
-/** Frames of source before the clip's in point. */
+/** Frames of source that would play before the clip's first one. */
 export function headRoom(project: Project, clip: Clip): number {
   if (clip.kind !== 'media' || isStill(project, clip)) return Infinity;
-  return Math.max(0, Math.floor(clip.sourceIn / sourceStep(clip, project.settings.fps) + HEAD_TOLERANCE));
+  const asset = project.assets[clip.assetId];
+  if (!asset) return 0;
+  return Math.max(0, Math.floor(framesTo(clip.reversed ? 'end' : 'start', clip, asset, project.settings.fps)));
 }
 
-/** Frames of source after the clip's out point. */
+/** Frames of source that would play after the clip's last one. */
 export const tailRoom = (project: Project, clip: Clip): number =>
   Math.max(0, maxClipDuration(project, clip) - clip.duration);
 

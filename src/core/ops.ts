@@ -3,14 +3,16 @@ import * as arrange from './ops/arrange';
 import * as place from './ops/place';
 import * as project from './ops/project';
 import * as properties from './ops/properties';
+import * as time from './ops/time';
 
 export { MAX_SPEED, MIN_SPEED } from './ops/arrange';
-export { canKeepPitch, clipEnd, findClip, linkedClips, maxClipDuration } from './ops/query';
+export { canKeepPitch, clipEnd, findClip, isStill, linkedClips, maxClipDuration, sourceRange } from './ops/query';
+export { freezableAt } from './ops/time';
 export type { ClipLocation } from './ops/query';
 
 /**
  * How clips behave together:
- * - Linked clips move, slip and change speed by one common amount, the most that all of them allow. If one is on a
+ * - Linked clips move, slip, reverse and change speed by one common amount, the most that all of them allow. If one is on a
  *   locked track, none of them does. Trimming takes along the partners whose edge is at the same frame.
  * - Shifting whole tracks (ripple, insert, spacer) leaves locked tracks where they are.
  * - Only a new frame rate changes clips on locked tracks: all positions are counted in frames.
@@ -43,6 +45,9 @@ export const ops: Ops = {
   closeGap: arrange.closeGap,
   insertSpace: arrange.insertSpace,
   setSpeed: arrange.setSpeed,
+
+  setReversed: time.setReversed,
+  freezeFrame: time.freezeFrame,
 
   setKeepPitch: properties.setKeepPitch,
   updateClip: properties.updateClip,

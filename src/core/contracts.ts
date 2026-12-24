@@ -45,7 +45,7 @@ export interface Ops {
   moveClips(p: Project, a: { ids: Id[]; anchorId: Id; deltaFrames: number; trackDelta: number }): Project;
   /** Moves one edge by `delta` frames, clamped to source limits and neighbours. ripple shifts later clips on the same tracks. */
   trimClip(p: Project, a: { id: Id; edge: 'start' | 'end'; delta: number; ripple?: boolean }): Project;
-  /** Slips the source under a clip without moving it. */
+  /** Slips the source under a clip without moving it. A positive delta brings in what comes later in the clip. */
   slipClip(p: Project, a: { id: Id; delta: number }): Project;
   /** Splits every given clip (default: every clip on unlocked tracks) crossing `frame`, linked partners too. */
   splitAt(p: Project, a: { frame: number; ids?: Id[] }): Project;
@@ -65,6 +65,16 @@ export interface Ops {
   setSpeed(p: Project, a: { id: Id; speed: number; /** Default: as it was. */ keepPitch?: boolean }): Project;
   /** Whether the sound keeps its pitch at another speed; linked partners follow. */
   setKeepPitch(p: Project, a: { id: Id; keepPitch: boolean }): Project;
+  /**
+   * Plays the same part of the source in the other direction; linked partners follow. The parts of a group swap places,
+   * so that picture and sound stay together. Does nothing when another clip is in the way of that.
+   */
+  setReversed(p: Project, a: { id: Id; reversed: boolean }): Project;
+  /**
+   * Puts in a still of a clip's picture at `frame`, with the look that the clip has there, and pushes everything later
+   * on all unlocked tracks to the right, as 'insert' does. `frame` can also be the clip's end, to hold its last picture.
+   */
+  freezeFrame(p: Project, a: { id: Id; frame: number; /** Frames; default 2 s. */ duration?: number }): { project: Project; clipIds: Id[] };
   updateClip(p: Project, id: Id, fn: (clip: Clip) => Clip): Project;
 
   setTransition(p: Project, id: Id, t: Transition | null): Project;
@@ -94,7 +104,11 @@ export interface SceneLayer {
   /** Unique per layer in a scene; the key of the frames map given to the compositor, and the decoder's stream key. */
   key: string;
   content:
-    | { kind: 'media'; assetId: Id; sourceTime: number; still: boolean }
+    | {
+      kind: 'media'; assetId: Id; sourceTime: number; still: boolean;
+      /** Seconds from this picture to that of the next frame; negative when it plays backwards, 0 for a freeze frame. */
+      step?: number;
+    }
     | { kind: 'title'; title: TitleStyle }
     | { kind: 'color'; color: string };
   x: number;
@@ -122,7 +136,8 @@ export interface Scene {
   nodes: SceneNode[];
 }
 // export function evaluateScene(project: Project, frame: number): Scene
-//   sourceTime is sampled a quarter of a project frame after the frame's start: container time stamps are rounded.
+//   sourceTime is sampled a quarter of a project frame after the frame's start in the source: container time stamps are
+//   rounded. So a reversed clip shows exactly the pictures that it shows forwards.
 // export function projectDuration(project: Project): number   // frames, end of the last clip
 
 export interface GainPoint {
@@ -140,8 +155,10 @@ export interface AudioSegment {
   /** Timeline seconds. */
   start: number;
   end: number;
+  /** Source seconds at `start`. A reversed segment goes back from there. */
   sourceIn: number;
   speed: number;
+  reversed?: boolean;
   /** The pitch stays the same although the speed is not 1. */
   keepPitch: boolean;
   /** Volume keyframes × fades × crossfade, sampled densely enough for linear ramps. Track volume not included. */
@@ -263,6 +280,19 @@ export interface DecodedFrame {
   rotation: 0 | 90 | 180 | 270;
   /** Source seconds. Same value and same stream = same picture: no new texture upload needed. */
   timestamp: number;
+  /** Not the picture that was asked for, but one close by: decoding cannot keep up with `Pace.live`. */
+  standIn?: boolean;
+}
+
+/** What the requests on a stream will be like, so that the right pictures are decoded ahead. */
+export interface Pace {
+  /** Source seconds from one request to the next; negative when going backwards. */
+  step: number;
+  /**
+   * Source seconds per second of real time, for playback: a picture from close by is then better than a late one.
+   * Without it every picture is the right one.
+   */
+  live?: number;
 }
 
 /** Decodes pictures for one consumer (project monitor, clip monitor, exporter). */
@@ -275,10 +305,10 @@ export interface FrameSource {
    * Aborting `hurry` ends a long wait: the source then gives the nearest picture it has come across so far.
    */
   get(req: {
-    assetId: Id; streamKey: string; time: number; latestOnly?: boolean; hurry?: AbortSignal;
+    assetId: Id; streamKey: string; time: number; latestOnly?: boolean; hurry?: AbortSignal; pace?: Pace;
   }): Promise<DecodedFrame | null>;
   /** Opens a stream ahead of a cut so that its first get() is immediate. */
-  prepare(req: { assetId: Id; streamKey: string; time: number }): void;
+  prepare(req: { assetId: Id; streamKey: string; time: number; pace?: Pace }): void;
   /** Closes every stream whose key is not listed. */
   retain(streamKeys: ReadonlySet<string>): void;
   dispose(): void;

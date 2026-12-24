@@ -2,14 +2,11 @@ import { evalAnimated } from './animated';
 import type { Scene, SceneLayer, SceneNode } from './contracts';
 import { effectDef } from './effect-defs';
 import { hasPicture } from './factory';
-import { clipEnd, sourceStep } from './ops/query';
+import { clipEnd, pictureTime, sourceStep } from './ops/query';
 import type { Clip, EffectInstance, Project, Track } from './types';
 
 export { addKeyframe, ease, evalAnimated, moveKeyframe, removeKeyframe, setAnimated } from './animated';
 export { evaluateAudio } from './evaluate-audio';
-
-/** Pictures are taken this far into the frame: container time stamps are rounded, so the exact start can miss. */
-const SAMPLE_POINT = 0.25;
 
 /** Frames; the end of the last clip on any track. */
 export const projectDuration = (project: Project): number =>
@@ -57,8 +54,9 @@ function contentAt(project: Project, clip: Clip, offset: number): SceneLayer['co
   const asset = project.assets[clip.assetId];
   if (!asset || !hasPicture(asset)) return null;
   if (asset.kind === 'image') return { kind: 'media', assetId: asset.id, sourceTime: 0, still: true };
-  const time = clip.sourceIn + (offset + SAMPLE_POINT) * sourceStep(clip, project.settings.fps);
-  return { kind: 'media', assetId: asset.id, sourceTime: Math.min(time, asset.duration), still: false };
+  const { fps } = project.settings;
+  const sourceTime = Math.min(Math.max(0, pictureTime(clip, offset, fps)), asset.duration);
+  return { kind: 'media', assetId: asset.id, sourceTime, still: false, step: sourceStep(clip, fps) };
 }
 
 /** The clip's picture; `frame` may be past its end while it makes way in a transition. */

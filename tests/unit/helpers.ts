@@ -58,11 +58,12 @@ export function put(p: Project, assetId: Id, trackName: string, start: number, l
 export const lock = (p: Project, name: string, locked = true): Project =>
   deepFreeze(ops.updateTrack(p, track(p, name).id, { locked }));
 
-/** Seconds of source beyond the end of the asset that a clip uses; negative when there is some left. */
+/** Seconds beyond the end of the asset, or before its start, that a clip would play; negative when there is some left. */
 export function overshoot(p: Project, clip: Clip): number {
   if (clip.kind !== 'media') return -Infinity;
   const asset = p.assets[clip.assetId]!;
-  if (asset.kind === 'image') return -Infinity;
+  if (asset.kind === 'image' || clip.frozen) return -Infinity;
+  if (clip.reversed) return Math.max(framesToSeconds(clip.duration, p.settings.fps) * clip.speed - clip.sourceIn, clip.sourceIn - asset.duration);
   return clip.sourceIn + framesToSeconds(clip.duration, p.settings.fps) * clip.speed - asset.duration;
 }
 

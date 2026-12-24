@@ -23,7 +23,7 @@ function generator(seed: number): () => number {
 /** Where the source's zero lies on the timeline; equal for clips that are in sync. */
 const origin = (p: Project, c: Clip): number | null =>
   (c.kind === 'media' && p.assets[c.assetId]!.kind !== 'image'
-    ? c.start - c.sourceIn / (framesToSeconds(1, p.settings.fps) * c.speed) : null);
+    ? c.start - c.sourceIn / (framesToSeconds(1, p.settings.fps) * c.speed * (c.reversed ? -1 : 1)) : null);
 
 /** Links whose clips all show the same source at the same time, and touch no locked track. */
 function syncedLinks(p: Project): Map<Id, Id[]> {
@@ -33,7 +33,7 @@ function syncedLinks(p: Project): Map<Id, Id[]> {
       if (c.linkId === null) continue;
       const group = groups.get(c.linkId) ?? { ids: [], keys: new Set(), origins: [] };
       group.ids.push(c.id);
-      group.keys.add(t.locked || c.kind !== 'media' ? 'never' : `${c.assetId}@${c.speed}`);
+      group.keys.add(t.locked || c.kind !== 'media' ? 'never' : `${c.assetId}@${c.speed}${c.reversed ? ' reversed' : ''}${c.frozen ? ' frozen' : ''}`);
       group.origins.push(origin(p, c) ?? NaN);
       groups.set(c.linkId, group);
     }
@@ -49,7 +49,7 @@ function syncedLinks(p: Project): Map<Id, Id[]> {
  * or clips that are not on screen together, one can lie before the ripple and the other after it.
  */
 function mayTear(p: Project, name: string): boolean {
-  if (!['place', 'ripple trim', 'ripple delete', 'close gap'].includes(name)) return false;
+  if (!['place', 'freeze', 'ripple trim', 'ripple delete', 'close gap'].includes(name)) return false;
   const groups = new Map<Id, { tracks: Set<Id>; clips: Clip[] }>();
   for (const t of p.tracks) {
     for (const c of t.clips) {
@@ -80,7 +80,7 @@ function randomStep(p: Project, random: () => number, clipboard: { data: Clipboa
   const near = () => (clips.length && random() < 0.4 ? (random() < 0.5 ? pick(clips).start : pick(clips).start + pick(clips).duration) : int(0, 500));
 
   // Placing is given more weight while there is little on the timeline.
-  switch (clips.length < 6 ? int(0, 5) : int(0, 33)) {
+  switch (clips.length < 6 ? int(0, 5) : int(0, 36)) {
     case 0: case 1: case 2: case 3: {
       const sourceIn = random() < 0.5 ? undefined : random() * 9;
       return step('place', ops.placeAsset(p, {
@@ -129,6 +129,13 @@ function randomStep(p: Project, random: () => number, clipboard: { data: Clipboa
     case 32: {
       if (random() < 0.5 && p.tracks.length < 9) return step('track', ops.addTrack(p, pick(['video', 'audio']), random() < 0.5 ? undefined : int(-1, 9)));
       return step('track', p.tracks.length > 3 ? ops.removeTrack(p, pick(p.tracks).id) : p);
+    }
+    case 33: case 34: return step('reverse', ops.setReversed(p, { id: id(), reversed: random() < 0.7 }));
+    case 35: {
+      const chosen = pick(clips);
+      return step('freeze', chosen ? ops.freezeFrame(p, {
+        id: chosen.id, frame: chosen.start + int(-1, chosen.duration + 1), duration: random() < 0.5 ? undefined : int(0, 90),
+      }).project : p);
     }
     default:
       if (random() < 0.7) return step('marker', ops.addMarker(p, int(0, 500)));
@@ -199,7 +206,7 @@ describe('random editing', () => {
     const first = Number(process.env.RANDOM_SEED ?? 1);
     for (let seed = first; seed < first + runs; seed++) run(seed, 60, seen);
     // Every operation really changed something now and then.
-    if (runs >= 200) for (const name of ['place', 'move', 'trim', 'ripple trim', 'slip', 'split', 'ripple delete', 'close gap', 'space', 'paste', 'speed', 'rate']) {
+    if (runs >= 200) for (const name of ['place', 'move', 'trim', 'ripple trim', 'slip', 'split', 'ripple delete', 'close gap', 'space', 'paste', 'speed', 'reverse', 'freeze', 'rate']) {
       expect(seen.get(name), name).toBeGreaterThan(20);
     }
   });

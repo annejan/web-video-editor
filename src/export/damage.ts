@@ -1,8 +1,8 @@
 import type { Damage, ExportOptions, MediaService } from '../core/contracts';
 import { evaluateAudio } from '../core/evaluate';
-import { clipEnd, sourceStep } from '../core/ops/query';
+import { clipEnd, pictureTime, sourceStep } from '../core/ops/query';
 import { formatTimecode, fpsValue } from '../core/time';
-import type { Id, Project } from '../core/types';
+import type { Id, MediaClip, Project, Rational } from '../core/types';
 
 /** Room for the rounding of times on the way from frames to the decoder and back. */
 const TOLERANCE = 1e-3;
@@ -15,16 +15,31 @@ export interface DamagedPart {
   to: number;
 }
 
+/** The frames [from, to) of a clip, counted from its start, whose pictures lie in a stretch of the source. */
+function framesShowing(clip: MediaClip, damage: Pick<Damage, 'from' | 'to'>, fps: Rational): { from: number; to: number } {
+  const step = sourceStep(clip, fps);
+  const first = pictureTime(clip, 0, fps) + TOLERANCE;
+  if (step === 0) return first >= damage.from && first < damage.to ? { from: 0, to: Infinity } : { from: 0, to: 0 };
+  // Frame n shows the picture at first + n × step.
+  const at = (time: number): number => (time - first) / step;
+  return step > 0
+    ? { from: Math.ceil(at(damage.from)), to: Math.ceil(at(damage.to)) }
+    : { from: Math.floor(at(damage.to)) + 1, to: Math.floor(at(damage.from)) + 1 };
+}
+
 /** What is known to be damaged in frames [from, to) of the timeline. Damage that no clip uses does not matter. */
 export function damagedParts(
   project: Project, from: number, to: number, options: Pick<ExportOptions, 'video' | 'audio'>, media: Pick<MediaService, 'damage'>,
 ): DamagedPart[] {
   const { fps } = project.settings;
   const parts: DamagedPart[] = [];
-  const add = (stream: Damage['stream'], assetId: Id, start: number, end: number, frameOf: (time: number) => number): void => {
+  const add = (
+    stream: Damage['stream'], assetId: Id, start: number, end: number, framesOf: (damage: Damage) => { from: number; to: number },
+  ): void => {
     for (const damage of media.damage(assetId)) {
       if (damage.stream !== stream) continue;
-      const part = { from: Math.max(from, start, frameOf(damage.from)), to: Math.min(to, end, frameOf(damage.to)) };
+      const frames = framesOf(damage);
+      const part = { from: Math.max(from, start, frames.from), to: Math.min(to, end, frames.to) };
       if (part.from < part.to) parts.push({ stream, assetId, ...part });
     }
   };
@@ -34,19 +49,22 @@ export function damagedParts(
       track.clips.forEach((clip, i) => {
         if (clip.kind !== 'media') return;
         const next = track.clips[i + 1];
-        const step = sourceStep(clip, fps);
         // Under a transition the clip plays on.
         const end = clipEnd(clip) + (next?.start === clipEnd(clip) ? next.transitionIn?.duration ?? 0 : 0);
-        add('picture', clip.assetId, clip.start, end, (time) =>
-          clip.start + Math.ceil((time - clip.sourceIn - TOLERANCE) / step - 0.25));
+        add('picture', clip.assetId, clip.start, end, (damage) => {
+          const frames = framesShowing(clip, damage, fps);
+          return { from: clip.start + frames.from, to: clip.start + frames.to };
+        });
       });
     }
   }
   if (options.audio) {
     for (const s of evaluateAudio(project)) {
       const rate = fpsValue(fps);
-      add('sound', s.assetId, Math.floor(s.start * rate), Math.ceil(s.end * rate), (time) =>
-        Math.floor((s.start + (time - s.sourceIn) / s.speed) * rate));
+      const frameOf = (time: number): number => (s.start + (s.reversed ? s.sourceIn - time : time - s.sourceIn) / s.speed) * rate;
+      add('sound', s.assetId, Math.floor(s.start * rate), Math.ceil(s.end * rate), (damage) => (s.reversed
+        ? { from: Math.floor(frameOf(damage.to)), to: Math.ceil(frameOf(damage.from)) }
+        : { from: Math.floor(frameOf(damage.from)), to: Math.floor(frameOf(damage.to)) }));
     }
   }
   return parts.sort((a, b) => a.from - b.from);

@@ -156,12 +156,16 @@ interface VisualProps {
 export interface MediaClip extends ClipBase, VisualProps {
   kind: 'media';
   assetId: Id;
-  /** Seconds into the source at the clip's first frame. */
+  /** Seconds into the source where the clip's first frame begins. A reversed clip goes back from there. */
   sourceIn: number;
   /** > 0. 2 = twice as fast. */
   speed: number;
   /** Sound at another speed keeps its pitch, as far as canKeepPitch() allows. Absent in older projects: false. */
   keepPitch?: boolean;
+  /** Plays backwards, picture and sound. Effects, fades and keyframes stay as they are on the timeline. Absent: false. */
+  reversed?: boolean;
+  /** A freeze frame: the picture at `sourceIn`, all the time and without sound. Only on video tracks. Absent: false. */
+  frozen?: boolean;
   /** Linear gain, 1 = unchanged. Used on audio tracks. */
   volume: Animated;
   /** -1..1. Used on audio tracks. */

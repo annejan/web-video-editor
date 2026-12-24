@@ -3,7 +3,7 @@ import type { Ops } from '../contracts';
 import type { Clip, Id, MediaClip, Project } from '../types';
 import { clamp, cutHead, fitExtras, retime, whole } from './clip';
 import {
-  clipEnd, findClip, headRoom, isStill, locateClips, locateLinked, maxClipDuration, sourceStep, tailRoom,
+  clipEnd, findClip, headRoom, isStill, locateClips, locateLinked, maxClipDuration, sourceStep, TAIL_TOLERANCE, tailRoom,
 } from './query';
 import type { ClipLocation } from './query';
 import { pullLeft, pullLeftTogether, pushRight } from './shift';
@@ -86,7 +86,6 @@ export const trimClip: Ops['trimClip'] = (p, { id, edge, delta, ripple: wanted =
   return finish(p, growth > 0 ? trim(pushRight(p, wishes, pinned)) : pullLeft(trim(p), wishes, pinned));
 };
 
-/** A positive delta shows later source material, a negative one earlier. */
 export const slipClip: Ops['slipClip'] = (p, { id, delta }) => {
   const group = locateLinked(p, [id]).filter((l) => !isStill(p, l.clip));
   if (group.length === 0 || group.some((l) => l.track.locked)) return p;
@@ -182,8 +181,11 @@ export const setSpeed: Ops['setSpeed'] = (p, { id, speed, keepPitch }) => {
     const start = place(clip, clip.start);
     const end = Math.min(place(clip, clipEnd(clip)), limits.get(clipEnd(clip))!);
     // At least one frame of source has to follow, however fast the clip is.
-    const lastFrame = p.assets[clip.assetId]!.duration - sourceStep({ ...clip, speed: next }, p.settings.fps);
-    const sourceIn = Math.min(clip.sourceIn, Math.max(0, lastFrame));
+    const { duration } = p.assets[clip.assetId]!;
+    const step = Math.abs(sourceStep({ ...clip, speed: next }, p.settings.fps));
+    const sourceIn = clip.reversed
+      ? clamp(clip.sourceIn, Math.min(duration, step), duration + TAIL_TOLERANCE * step)
+      : Math.min(clip.sourceIn, Math.max(0, duration - step));
     const pitch = keepPitch === undefined ? {} : { keepPitch };
     const faster = retime({ ...clip, ...pitch, speed: next, start, sourceIn }, clip.speed / next);
     return fitExtras({ ...faster, duration: clamp(end - start, 1, maxClipDuration(p, faster)) });

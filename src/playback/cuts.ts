@@ -1,13 +1,17 @@
 import type { SceneLayer, SceneNode } from '../core/contracts';
 import { evaluateScene } from '../core/evaluate';
-import { clipEnd, sourceStep } from '../core/ops/query';
+import { clipEnd, pictureTime, sourceStep } from '../core/ops/query';
 import type { Clip, Id, Project } from '../core/types';
 
 const cache = new WeakMap<Project, number[]>();
 const runs = new WeakMap<Project, ReadonlyMap<Id, Id>>();
 
-/** Fractions of a source frame that a clip may be off and still count as the continuation of the one before. */
+/**
+ * Frames that a clip may be off in the source and still count as the continuation of the one before. A freeze frame may
+ * also repeat the last picture.
+ */
 const SEAM_TOLERANCE = 0.05;
+const FREEZE_TOLERANCE = 1.05;
 
 /** Frames at which a clip on a visible track starts or stops, transitions included. Sorted. */
 function cutFrames(project: Project): number[] {
@@ -27,12 +31,17 @@ function cutFrames(project: Project): number[] {
   return sorted;
 }
 
-/** Whether `clip` goes on where `before` stops, as after a split: the same decoder can simply run on. */
-function continues(before: Clip | undefined, clip: Clip, project: Project): boolean {
-  if (before?.kind !== 'media' || clip.kind !== 'media' || clip.transitionIn) return false;
-  if (before.assetId !== clip.assetId || before.speed !== clip.speed || clipEnd(before) !== clip.start) return false;
-  const step = sourceStep(clip, project.settings.fps);
-  return Math.abs(before.sourceIn + before.duration * step - clip.sourceIn) < step * SEAM_TOLERANCE;
+/**
+ * Whether `clip` goes on where `before` stops, as after a split: the same decoder can simply run on. `step` is that of
+ * the last moving clip before it, if any: a decoder does not turn around at a freeze frame.
+ */
+function continues(before: Clip, clip: Clip, step: number, { settings: { fps } }: Project): boolean {
+  if (before.kind !== 'media' || clip.kind !== 'media' || clip.transitionIn) return false;
+  if (before.assetId !== clip.assetId || clipEnd(before) !== clip.start) return false;
+  const own = sourceStep(clip, fps);
+  if (own !== 0 && step !== 0 && own !== step) return false;
+  const off = Math.abs(pictureTime(before, before.duration, fps) - pictureTime(clip, 0, fps));
+  return off <= Math.abs(own || step) * (clip.frozen ? FREEZE_TOLERANCE : SEAM_TOLERANCE);
 }
 
 /** The key under which each clip's pictures are decoded: that of the first of the clips that continue each other. */
@@ -42,9 +51,12 @@ export function streamKeys(project: Project): ReadonlyMap<Id, Id> {
   const keys = new Map<Id, Id>();
   for (const track of project.tracks) {
     if (track.kind !== 'video') continue;
+    let step = 0;
     track.clips.forEach((clip, i) => {
       const before = track.clips[i - 1];
-      if (before && continues(before, clip, project)) keys.set(clip.id, keys.get(before.id) ?? before.id);
+      if (before && continues(before, clip, step, project)) keys.set(clip.id, keys.get(before.id) ?? before.id);
+      else step = 0;
+      if (clip.kind === 'media') step = sourceStep(clip, project.settings.fps) || step;
     });
   }
   runs.set(project, keys);
@@ -60,8 +72,9 @@ export interface UpcomingStream {
   assetId: string;
   /** An image: the same picture all the time. */
   still: boolean;
-  /** Source seconds of the first picture that will be needed. */
+  /** Source seconds of the first picture that will be needed, and from there to the next one. */
   time: number;
+  step: number;
 }
 
 /**
@@ -84,7 +97,7 @@ export function upcomingStreams(
     for (const { key: layer, content } of layersOf(evaluateScene(project, at).nodes)) {
       const key = keys.get(layer) ?? layer;
       if (content.kind === 'media' && !found.has(key)) {
-        found.set(key, { key, assetId: content.assetId, still: content.still, time: content.sourceTime });
+        found.set(key, { key, assetId: content.assetId, still: content.still, time: content.sourceTime, step: content.step ?? 0 });
       }
     }
   }
