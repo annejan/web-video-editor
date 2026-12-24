@@ -1,5 +1,6 @@
 /** Building blocks for operations that change clips on tracks. */
 import { newId } from '../factory';
+import { pruneLuts } from '../lut';
 import type { Clip, Id, Project, Track } from '../types';
 import { leftOfCut, rightOfCut, settle, withNewIds } from './clip';
 import { clipEnd, findClip, isTooLong, overlaps } from './query';
@@ -123,7 +124,7 @@ const follows = (track: Track, index: number): boolean => {
 
 /**
  * Every operation on clips ends here: removes transitions whose clip no longer follows another one while it did
- * before, and links that have only one clip left. Refuses a change that puts a clip beyond the last possible frame.
+ * before, links that have only one clip left and look-up tables that are no longer used. Refuses a change that puts a clip beyond the last possible frame.
  */
 export function finish(before: Project, after: Project): Project {
   if (after === before || isTooLong(after)) return before;
@@ -131,7 +132,7 @@ export function finish(before: Project, after: Project): Project {
   for (const track of after.tracks) {
     for (const { linkId } of track.clips) if (linkId !== null) members.set(linkId, (members.get(linkId) ?? 0) + 1);
   }
-  return mapTracks(after, (track, trackIndex) => {
+  return pruneLuts(mapTracks(after, (track, trackIndex) => {
     if (track.locked) return track.clips;
     const untouched = before.tracks[trackIndex]?.clips === track.clips;
     let changed = false;
@@ -146,5 +147,5 @@ export function finish(before: Project, after: Project): Project {
       return next;
     });
     return changed ? clips : track.clips;
-  });
+  }));
 }

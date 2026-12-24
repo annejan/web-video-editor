@@ -14,7 +14,7 @@ vec2 contentSize() { return uContent; }
 `;
 
 /** An effect that changes each colour `c` (not premultiplied) by itself. */
-const perColour = (declarations: string, body: string): string => `
+export const perColour = (declarations: string, body: string): string => `
 ${PICTURE}
 ${LUMA}
 ${declarations}
@@ -49,9 +49,13 @@ vec3 toSrgb(vec3 v) { return mix(v * 12.92, 1.055 * pow(v, vec3(1.0 / 2.4)) - 0.
       dot(c, W + co * vec3(-0.213, -0.715, 0.928) + si * vec3(-0.787, 0.715, 0.072)));
   }`);
 
-/** Lift moves the blacks and leaves white alone, gain scales, gamma bends the middle. */
-export const LIFT_GAMMA_GAIN = perColour('uniform float lift, gamma, gain;', `
-  c = pow(clamp((c + lift * (1.0 - c)) * gain, 0.0, 1.0), vec3(1.0 / gamma));`);
+/** Lift moves the blacks and leaves white alone, gain scales, gamma bends the middle. Each channel adds its own to the common one. */
+export const LIFT_GAMMA_GAIN = perColour(`
+uniform float lift, gamma, gain;
+uniform float liftRed, liftGreen, liftBlue, gammaRed, gammaGreen, gammaBlue, gainRed, gainGreen, gainBlue;`, `
+  vec3 lifts = lift + vec3(liftRed, liftGreen, liftBlue);
+  vec3 gains = gain * vec3(gainRed, gainGreen, gainBlue);
+  c = pow(clamp((c + lifts * (1.0 - c)) * gains, 0.0, 1.0), 1.0 / (gamma * vec3(gammaRed, gammaGreen, gammaBlue)));`);
 
 export const GRAYSCALE = perColour('uniform float amount;', 'c = mix(c, vec3(dot(c, LUMA)), amount);');
 

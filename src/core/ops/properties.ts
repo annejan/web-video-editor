@@ -2,6 +2,7 @@
 import type { Ops } from '../contracts';
 import { effectDef } from '../effect-defs';
 import { createEffect, newId } from '../factory';
+import { adoptLut, pruneLuts } from '../lut';
 import type { Clip, Id, Project } from '../types';
 import { clamp, fitExtras, whole } from './clip';
 import { findClip, isStill, locateLinked } from './query';
@@ -9,7 +10,7 @@ import { finish, mapClips } from './tracks';
 
 /** Changes one clip on an unlocked track. */
 const changeClip = (p: Project, id: Id, fn: (clip: Clip) => Clip): Project =>
-  mapClips(p, (clip, track) => (clip.id === id && !track.locked ? fn(clip) : clip));
+  pruneLuts(mapClips(p, (clip, track) => (clip.id === id && !track.locked ? fn(clip) : clip)));
 
 /**
  * For what does not move the clip: appearance, sound, fades, name. Place, length, source range, speed and link have
@@ -68,6 +69,18 @@ export const moveEffect: Ops['moveEffect'] = (p, clipId, effectId, toIndex) => c
   const to = clamp(whole(toIndex, from), 0, clip.effects.length - 1);
   return to === from ? clip : { ...clip, effects: clip.effects.toSpliced(from, 1).toSpliced(to, 0, effect) };
 });
+
+export const setLut: Ops['setLut'] = (p, clipId, effectId, lut) => {
+  const place = findClip(p, clipId);
+  const effect = place?.clip.effects.find((e) => e.id === effectId);
+  if (!effect || !effectDef(effect.type)?.lut || place!.track.locked) return p;
+  if (lut === null) {
+    return effect.lut === undefined ? p : updateEffect(p, clipId, effectId, ({ lut: _, ...rest }) => rest);
+  }
+  const adopted = adoptLut(p, lut, effect.lut);
+  if (!adopted || adopted.id === effect.lut) return p;
+  return updateEffect(adopted.project, clipId, effectId, (e) => ({ ...e, lut: adopted.id }));
+};
 
 function setLink(p: Project, ids: readonly Id[], linkId: Id | null): Project {
   const chosen = new Set(ids);

@@ -3,6 +3,7 @@ import type { ClipboardData, Ops } from '../contracts';
 import {
   createColorClip, createMediaClip, createTitleClip, DEFAULT_STILL_SECONDS, DEFAULT_TITLE_STYLE, hasPicture, hasSound, newId,
 } from '../factory';
+import { adoptClipLuts, lutsOf } from '../lut';
 import { framesToSeconds, secondsToFrames } from '../time';
 import type { Clip, Id, Project, TrackKind } from '../types';
 import { clamp, fitExtras, whole, withNewIds } from './clip';
@@ -151,7 +152,8 @@ export const copyClips: Ops['copyClips'] = (p, ids) => {
       trackOffset: rankOfTrack(p, trackIndex),
     };
   });
-  return { items: renewIds(items) };
+  const luts = lutsOf(p, items.map((i) => i.clip));
+  return { items: renewIds(items), ...(luts && { luts }) };
 };
 
 function renewIds(items: ClipboardData['items']): ClipboardData['items'] {
@@ -171,7 +173,9 @@ export const pasteClips: Ops['pasteClips'] = (p, { data, frame }) => {
   const usable = renewIds(data.items.filter(({ clip }) => clip.kind !== 'media' || p.assets[clip.assetId]));
   if (usable.length === 0) return nothing(p);
   const delta = Math.max(0, whole(frame)) - Math.min(...usable.map((i) => i.clip.start));
-  let project = p;
+  const adopted = adoptClipLuts(p, usable.map((i) => i.clip), data.luts);
+  if (!adopted) return nothing(p);
+  let { project } = adopted;
   const shifts: Record<TrackKind, number> = { video: 0, audio: 0 };
   for (const kind of ['video', 'audio'] as const) {
     const ranks = usable.filter((i) => i.trackKind === kind).map((i) => i.trackOffset);
@@ -180,10 +184,13 @@ export const pasteClips: Ops['pasteClips'] = (p, { data, frame }) => {
     const needed = Math.max(...ranks) + shifts[kind] + 1;
     while (countTracks(project, kind) < needed) project = addTrack(project, kind);
   }
-  const placed = usable.map((i) => ({
-    trackIndex: trackAtRank(project, i.trackKind, i.trackOffset + shifts[i.trackKind]),
-    // The frame rate may have changed since the copy, and with it the length that the source allows.
-    clip: fitExtras({ ...i.clip, start: i.clip.start + delta, duration: Math.min(i.clip.duration, maxClipDuration(p, i.clip)) }),
-  }));
+  const placed = usable.map((i, n) => {
+    const clip = adopted.clips[n]!;
+    return {
+      trackIndex: trackAtRank(project, i.trackKind, i.trackOffset + shifts[i.trackKind]),
+      // The frame rate may have changed since the copy, and with it the length that the source allows.
+      clip: fitExtras({ ...clip, start: clip.start + delta, duration: Math.min(clip.duration, maxClipDuration(p, clip)) }),
+    };
+  });
   return placedOr(p, overwriteWith(project, placed), placed.map((x) => x.clip));
 };

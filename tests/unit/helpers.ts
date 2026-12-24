@@ -100,5 +100,9 @@ export function checkInvariants(p: Project, slack = 0): void {
       end = c.start + c.duration;
     }
   }
+  const wanted = new Set(p.tracks.flatMap((t) => t.clips).flatMap((c) => c.effects.flatMap((e) => e.lut ?? [])));
+  const stored = Object.keys(p.luts ?? {});
+  if (p.luts && stored.length === 0) throw new Error('an empty list of look-up tables');
+  if (stored.length !== wanted.size || stored.some((id) => !wanted.has(id))) throw new Error(`look-up tables ${stored} for effects with ${[...wanted]}`);
   for (const [id, link] of links) if (link.count < 2 && !link.locked) throw new Error(`link ${id} has one clip`);
 }

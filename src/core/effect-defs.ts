@@ -8,12 +8,19 @@ export interface EffectParamDef {
   step: number;
   default: number;
   unit?: string;
+  /** Shown together under this name, folded away until one of them is used. */
+  group?: string;
 }
 
 export interface EffectColorDef {
   key: string;
   label: string;
   default: string;
+}
+
+export interface EffectCurveDef {
+  key: string;
+  label: string;
 }
 
 export interface EffectDef {
@@ -23,6 +30,10 @@ export interface EffectDef {
   category: string;
   params: EffectParamDef[];
   colors: EffectColorDef[];
+  /** Tone curves. A new effect has straight ones, which change nothing. */
+  curves?: EffectCurveDef[];
+  /** The effect works with a look-up table. */
+  lut?: boolean;
 }
 
 const p = (
@@ -31,6 +42,9 @@ const p = (
 
 const video = (type: string, label: string, category: string, params: EffectParamDef[], colors: EffectColorDef[] = []): EffectDef =>
   ({ type, target: 'video', label, category, params, colors });
+/** One parameter for each colour channel, `lift` giving `liftRed` and so on. */
+const perChannel = (key: string, label: string, ...range: [min: number, max: number, step: number, def: number]): EffectParamDef[] =>
+  ['Red', 'Green', 'Blue'].map((colour) => ({ ...p(key + colour, `${label} ${colour.toLowerCase()}`, ...range), group: 'Red, green and blue' }));
 const audio = (type: string, label: string, category: string, params: EffectParamDef[]): EffectDef =>
   ({ type, target: 'audio', label, category, params, colors: [] });
 
@@ -47,7 +61,17 @@ export const EFFECT_DEFS: readonly EffectDef[] = [
     p('lift', 'Lift', -0.5, 0.5, 0.005, 0),
     p('gamma', 'Gamma', 0.2, 4, 0.01, 1),
     p('gain', 'Gain', 0, 3, 0.01, 1),
+    ...perChannel('lift', 'Lift', -0.5, 0.5, 0.005, 0),
+    ...perChannel('gamma', 'Gamma', 0.2, 4, 0.01, 1),
+    ...perChannel('gain', 'Gain', 0, 3, 0.01, 1),
   ]),
+  {
+    ...video('curves', 'Curves', 'Colour', []),
+    curves: [
+      { key: 'master', label: 'Master' }, { key: 'red', label: 'Red' }, { key: 'green', label: 'Green' }, { key: 'blue', label: 'Blue' },
+    ],
+  },
+  { ...video('lut', 'Look-up table (LUT)', 'Colour', [p('strength', 'Strength', 0, 1, 0.01, 1)]), lut: true },
   video('grayscale', 'Greyscale', 'Colour', [p('amount', 'Amount', 0, 1, 0.01, 1)]),
   video('sepia', 'Sepia', 'Colour', [p('amount', 'Amount', 0, 1, 0.01, 1)]),
   video('invert', 'Invert', 'Colour', [p('amount', 'Amount', 0, 1, 0.01, 1)]),
