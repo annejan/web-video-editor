@@ -138,7 +138,9 @@ export function CurveEditor({ clipId, effect, defs }: CurveEditorProps) {
       <div
         ref={square} className="curve-square" role="group" aria-label={`${label} curve`} title="Click to add a point"
         onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={endDrag} onLostPointerCapture={endDrag}
-        onKeyDown={onKeyDown} onBlur={() => store.endCoalesce()}
+        onKeyDown={onKeyDown} onBlur={() => { if (!drag.current) store.endCoalesce(); }}
+        // The browser would take the focus away from the point that was just added.
+        onMouseDown={(e) => e.preventDefault()}
       >
         <svg viewBox={`0 0 ${LEVELS} ${LEVELS}`} preserveAspectRatio="none" aria-hidden="true">
           <path className="curve-grid" d="M64 0V255M128 0V255M192 0V255M0 63H255M0 127H255M0 191H255M0 255L255 0" />
