@@ -1,7 +1,7 @@
 /** Interfaces between modules. Each module implements its part; nobody reaches past these. */
 import type {
-  Animated, Asset, BlendMode, Clip, Easing, EffectInstance, FitMode, Id, Marker, Project, ProjectSettings,
-  Subtitle, SubtitleStyle, TitleStyle, Track, TrackKind, Transition, TransitionType,
+  Animated, Asset, BlendMode, Clip, CurvePoint, Easing, EffectInstance, FitMode, Id, Lut, Marker, Project,
+  ProjectSettings, Subtitle, SubtitleStyle, TitleStyle, Track, TrackKind, Transition, TransitionType,
 } from './types';
 
 /* ---------- core/ops.ts: `export const ops: Ops` ----------
@@ -92,6 +92,11 @@ export interface Ops {
   removeEffect(p: Project, clipId: Id, effectId: Id): Project;
   updateEffect(p: Project, clipId: Id, effectId: Id, fn: (e: EffectInstance) => EffectInstance): Project;
   moveEffect(p: Project, clipId: Id, effectId: Id, toIndex: number): Project;
+  /**
+   * Gives an effect a look-up table, or none. A table that the project has already is not stored again, and one that no
+   * clip uses any more leaves the project with the operation that made it so. Does nothing when there is no room, see hasRoomForLut().
+   */
+  setLut(p: Project, clipId: Id, effectId: Id, lut: Lut | null): Project;
 
   addMarker(p: Project, frame: number, name?: string): Project;
   removeMarker(p: Project, id: Id): Project;
@@ -116,6 +121,8 @@ export interface Ops {
 export interface ClipboardData {
   items: { clip: Clip; trackKind: TrackKind; trackOffset: number }[];
   subtitles?: Omit<Subtitle, 'id'>[];
+  /** The look-up tables of these clips: the project may have lost them by the time of the paste. */
+  luts?: Record<Id, Lut>;
 }
 
 /* ---------- core/evaluate.ts ---------- */
@@ -148,7 +155,11 @@ export interface SceneLayer {
   fit: FitMode;
   blend: BlendMode;
   /** Enabled video effects only, in order. */
-  effects: { type: string; params: Record<string, number>; colors: Record<string, string> }[];
+  effects: {
+    type: string; params: Record<string, number>; colors: Record<string, string>;
+    /** The same objects as in the project, so that they can serve as keys. */
+    curves?: Record<string, CurvePoint[]>; lut?: Lut;
+  }[];
 }
 
 export type SceneNode =
@@ -351,6 +362,15 @@ export interface AudioReader {
 
 /* ---------- render/index.ts: `createCompositor(canvas): Compositor` ---------- */
 
+/** A finished picture on a reduced grid. Every pixel has the exact colour of a pixel of the original. */
+export interface PictureSample {
+  width: number;
+  height: number;
+  /** RGBA, the top row first. Belongs to the listener. */
+  pixels: Uint8Array<ArrayBuffer>;
+}
+export type PictureListener = (sample: PictureSample) => void;
+
 export interface Compositor {
   readonly canvas: HTMLCanvasElement | OffscreenCanvas;
   /** Output pixels; may be smaller than the project for preview. Scene coordinates scale along. */
@@ -365,6 +385,11 @@ export interface Compositor {
    * by itself and redraws its last scene; the exporter must not encode while this is true.
    */
   readonly contextLost: boolean;
+  /**
+   * From now on hands over every finished picture, made smaller, until it is called with null. When pictures come faster
+   * than they can be read back from the graphics card some are left out, but never the last one.
+   */
+  watch(listener: PictureListener | null): void;
   dispose(): void;
 }
 
@@ -394,6 +419,8 @@ export interface Player {
    * Resolves when that has been drawn.
    */
   preview(change: ((p: Project) => Project) | null): Promise<void>;
+  /** Hands over what the monitor shows, see Compositor.watch(). Draws the current frame again to begin with. */
+  watch(listener: PictureListener | null): void;
   getState(): PlayerState;
   subscribe(fn: () => void): () => void;
   /** Current output peaks 0..1, for the meters. */

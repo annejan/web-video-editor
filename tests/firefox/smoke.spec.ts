@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process';
+import { writeFile } from 'node:fs/promises';
 import { colourName } from '../e2e/fixture';
 import { mediaPath, Pictures, probe, type Rgb, Sound } from '../e2e/media';
 import { FLAC, makeNumbered, numbersIn, run } from '../e2e/numbered';
@@ -101,6 +102,34 @@ test('what is half transparent in a video lets half of what is below it through'
     return [...context.getImageData(32, 18, 1, 1).data];
   });
   expect(isHalf(thumbnail), `thumbnail: ${thumbnail}`).toBe(true);
+});
+
+test('a look-up table, curves and the scopes', async ({ editor }) => {
+  const { tab } = editor;
+  const table = test.info().outputPath('half.cube');
+  // Red becomes half as light, and blue what green was.
+  await writeFile(table, `LUT_3D_SIZE 2\n${Array.from({ length: 8 }, (_, i) => `${(i & 1) / 2} 0 ${(i >> 1) & 1}`).join('\n')}\n`);
+  await editor.importRgb();
+  await editor.insert('rgb.mp4');
+  await editor.select(1, 10);
+  await editor.seek(10);
+  const near = (goal: number[]) => expect.poll(async () => {
+    const colour = await editor.colour();
+    return goal.every((v, i) => Math.abs(colour[i]! - v) < 14) ? 'near' : String(colour);
+  }, { message: `about ${goal}` }).toBe('near');
+  await editor.button('Add effect', 'Properties');
+  await editor.click({ role: 'menuitem', name: 'Look-up table (LUT)' });
+  await tab.chooseFiles(() => editor.button('Load file…', 'Properties'), [table]);
+  await near([128, 0, 0]);
+  await editor.button('Scopes', 'Project monitor');
+  await expect.poll(() => tab.evaluate(() => document.querySelector('section[aria-label=Scopes] figcaption')?.textContent ?? ''), { message: 'the numbers of the scopes' }).toMatch(/Luma (2[4-9]|3[0-4])/);
+  await tab.press('Control+z');
+  await editor.expectColour('red');
+
+  await editor.button('Add effect', 'Properties');
+  await editor.click({ role: 'menuitem', name: 'Curves' });
+  await editor.fill('To level', '255');
+  await near([255, 255, 255]);
 });
 
 test('title, effect, transition, trim, split and undo', async ({ editor }) => {

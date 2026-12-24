@@ -38,6 +38,7 @@ const HEADER = `#version 300 es
 precision highp float;
 precision highp int;
 precision highp sampler2D;
+precision highp sampler3D;
 `;
 
 /** Covers the target with one triangle. vUv is 0,0 at the top left of the picture in the target. */
@@ -249,7 +250,7 @@ export class Gl {
       else gl.uniform1i(location, value);
     } else if ('handle' in value) {
       gl.activeTexture(gl.TEXTURE0 + uniform.unit);
-      gl.bindTexture(gl.TEXTURE_2D, value.handle);
+      gl.bindTexture(type === gl.SAMPLER_3D ? gl.TEXTURE_3D : gl.TEXTURE_2D, value.handle);
       gl.uniform1i(location, uniform.unit);
     } else if (type === gl.FLOAT_VEC2) gl.uniform2fv(location, value);
     else if (type === gl.FLOAT_VEC3) gl.uniform3fv(location, value);
@@ -295,13 +296,14 @@ export class Gl {
       const location = info && gl.getUniformLocation(handle, info.name);
       if (!info || !location) continue;
       uniforms.set(info.name.replace('[0]', ''), {
-        location, type: info.type, unit: info.type === gl.SAMPLER_2D ? unit++ : 0,
+        location, type: info.type, unit: info.type === gl.SAMPLER_2D || info.type === gl.SAMPLER_3D ? unit++ : 0,
       });
     }
     return { handle, uniforms };
   }
 
-  private createTarget(width: number, height: number, deep: boolean): Target {
+  /** A target of the caller's own, outside the pool that acquire() draws from. */
+  createTarget(width: number, height: number, deep: boolean): Target {
     const { gl } = this;
     const tex = this.createTexture(width, height);
     if (deep) gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, width, height, 0, gl.RGBA, gl.HALF_FLOAT, null);
@@ -312,7 +314,7 @@ export class Gl {
     return { ...tex, framebuffer, deep, busy: false, lastUsed: this.renderCount };
   }
 
-  private deleteTarget(target: Target): void {
+  deleteTarget(target: Target): void {
     this.gl.deleteFramebuffer(target.framebuffer);
     this.gl.deleteTexture(target.handle);
   }

@@ -58,6 +58,7 @@ export const ops: Ops = {
   removeEffect: properties.removeEffect,
   updateEffect: properties.updateEffect,
   moveEffect: properties.moveEffect,
+  setLut: properties.setLut,
   unlinkClips: properties.unlinkClips,
   linkClips: properties.linkClips,
 

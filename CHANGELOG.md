@@ -16,6 +16,12 @@ versions follow [Semantic Versioning](https://semver.org/).
 - A list of all subtitles with their times and text, with a warning for those that are too fast to read.
 - Import of .srt and .vtt files, by the Subtitles menu, the bin or by dropping them on the window, and export to both.
 - Export with the subtitles in the picture, as a track in a WebM file, or without them, and an .srt file beside the video.
+- Scopes for the project monitor: waveform, RGB parade, vectorscope with the line for skin, and histogram. Open them with
+  the button in the monitor or with View > Scopes. They follow the picture while it plays.
+- Look-up tables: the new effect "Look-up table (LUT)" takes `.cube` files, with a slider for its strength. The table is
+  saved in the project, so it is there on another computer too.
+- Curves: a new effect with a curve for all channels together and one each for red, green and blue.
+- Lift, gamma and gain can be set for red, green and blue apart. Existing projects look the same.
 
 ### Changed
 

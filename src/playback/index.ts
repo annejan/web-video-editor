@@ -43,6 +43,7 @@ export function createPlayer({ store, media, createCompositor }: PlayerDeps): Pl
       follow();
       return transport.redraw();
     },
+    watch: (listener) => transport.watch(listener),
     getState: () => transport.getState(),
     subscribe: (fn) => transport.subscribe(fn),
     levels: () => transport.levels(),

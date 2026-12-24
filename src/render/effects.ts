@@ -1,21 +1,27 @@
 /** Runs a layer's video effects one after another on its own picture, before the clip is placed in the frame. */
 import type { SceneLayer } from '../core/contracts';
+import { isStraight } from '../core/curves';
 import { effectDef } from '../core/effect-defs';
 import { blur, BLUR_REACH } from './blur';
+import { CURVES, LUT_1D, LUT_3D } from './colour-shaders';
 import * as fx from './effect-shaders';
 import { parseHex, type Size } from './geometry';
 import type { Gl, UniformValue } from './gl';
 import { type Picture, releasePicture } from './picture';
 import { type Area, grow } from './region';
+import type { ColourTables } from './tables';
 
 type Effect = SceneLayer['effects'][number];
 type Values = (key: string) => number;
 
 /** Parameters with these values leave the picture as it is, so the effect is skipped altogether. */
-const isNeutral: Record<string, (v: Values) => boolean> = {
+const isNeutral: Record<string, (v: Values, effect: Effect) => boolean> = {
   color: (v) => v('exposure') === 0 && v('contrast') === 1 && v('saturation') === 1 && v('temperature') === 0
     && v('tint') === 0 && v('hue') === 0,
-  'lift-gamma-gain': (v) => v('lift') === 0 && v('gamma') === 1 && v('gain') === 1,
+  'lift-gamma-gain': (v) => ['', 'Red', 'Green', 'Blue'].every((channel) =>
+    v(`lift${channel}`) === 0 && v(`gamma${channel}`) === 1 && v(`gain${channel}`) === 1),
+  curves: (_, { curves }) => Object.values(curves ?? {}).every(isStraight),
+  lut: (v, { lut }) => !lut || v('strength') <= 0,
   grayscale: (v) => v('amount') <= 0,
   sepia: (v) => v('amount') <= 0,
   invert: (v) => v('amount') <= 0,
@@ -51,7 +57,7 @@ const reader = (effect: Effect): Values => {
 export function activeEffects(effects: readonly Effect[]): Effect[] {
   return effects.filter((e) => {
     const neutral = isNeutral[e.type];
-    return neutral !== undefined && !neutral(reader(e));
+    return neutral !== undefined && !neutral(reader(e), e);
   });
 }
 
@@ -79,11 +85,11 @@ export function neededArea(effects: readonly Effect[], result: Area, { width, he
 }
 
 /** Needs an upright picture. Returns the result; the given picture is released. */
-export function applyEffects(gl: Gl, picture: Picture, effects: readonly Effect[], frame: number): Picture {
-  return effects.reduce((current, effect) => applyEffect(gl, current, effect, frame), picture);
+export function applyEffects(gl: Gl, tables: ColourTables, picture: Picture, effects: readonly Effect[], frame: number): Picture {
+  return effects.reduce((current, effect) => applyEffect(gl, tables, current, effect, frame), picture);
 }
 
-function applyEffect(gl: Gl, picture: Picture, effect: Effect, frame: number): Picture {
+function applyEffect(gl: Gl, tables: ColourTables, picture: Picture, effect: Effect, frame: number): Picture {
   const value = reader(effect);
   const { tex, box, content, marginX, marginY } = picture;
 
@@ -109,6 +115,15 @@ function applyEffect(gl: Gl, picture: Picture, effect: Effect, frame: number): P
     }
     case 'pixelate':
       return pixelate(gl, picture, value('size'));
+    case 'curves':
+      return effect.curves ? run(gl, picture, CURVES, tables.curves(effect.curves)) : picture;
+    case 'lut': {
+      const { lut } = effect;
+      if (!lut) return picture;
+      return run(gl, picture, lut.dimensions === 3 ? LUT_3D : LUT_1D, {
+        ...tables.lut(lut), uDomainMin: lut.domainMin, uDomainMax: lut.domainMax, strength: value('strength'),
+      });
+    }
     default: {
       const shader = DIRECT[effect.type];
       const def = effectDef(effect.type);

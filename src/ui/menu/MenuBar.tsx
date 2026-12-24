@@ -4,7 +4,7 @@ import { unsavedProjects } from '../../persist';
 import { pickAndImport } from '../bin/import';
 import { IconButton } from '../components/Button';
 import { Menu, type MenuEntry } from '../components/Menu';
-import { openDialog, ui, useUi } from '../components/ui-state';
+import { openDialog, showScopes, ui, useUi } from '../components/ui-state';
 import { Icon, Logo } from '../icons';
 import { keyLabel, type ShortcutId, tip } from '../keys';
 import { editStyle, joinWithNext, pickSubtitles, saveSubtitles, selectedSubtitle, subtitlesOf } from '../subtitles/actions';
@@ -34,6 +34,7 @@ export function MenuBar() {
   const subtitled = useEditor((s) => subtitlesOf(s).length);
   const listed = useUi((s) => s.subtitleList);
   const shown = useUi((s) => s.subtitleRow);
+  const scopes = useUi((s) => s.scopes);
 
   const show = (menu: MenuName) => {
     const box = buttons.current.get(menu)?.getBoundingClientRect();
@@ -107,6 +108,7 @@ export function MenuBar() {
       item('zoom-fit', 'Fit the whole timeline'),
       'separator',
       { label: 'Snapping', keys: keyLabel('snapping'), checked: snapping, run: () => runShortcut('snapping') },
+      { label: 'Scopes', checked: scopes, run: () => showScopes(!scopes) },
     ],
     Help: [
       item('shortcuts', 'Keyboard shortcuts'),

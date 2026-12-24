@@ -34,6 +34,7 @@ never leaves the user's computer.
 | `src/core` | document, pure editing operations, evaluation at a time, store with undo |
 | `src/media` | import, probing, finding files again, decoding, thumbnails, waveforms |
 | `src/render` | WebGL2 compositor: layers, blending, effects, transitions, titles |
+| `src/scopes` | waveform, vectorscope and histogram of a picture, in a worker |
 | `src/audio` | the mix as a Web Audio graph, the same for preview and export |
 | `src/playback` | clock and transport for the project and clip monitors |
 | `src/export` | renders the timeline to a file |
@@ -48,6 +49,17 @@ through `store.edit`.
 
 - Timeline positions are integer frames; source positions are seconds.
 - Preview and export share `evaluateScene`, the compositor and the audio graph, so what you see is what you get.
+- A look-up table is part of the project, not a file next to it: `Project.luts` holds each table once and effects refer to
+  it by id. Its numbers are 16-bit steps between its lowest and highest value, in base64: 2.2 MB for the largest cube, and
+  an error far below one step of 8 bits. An operation that takes away the last use of a table takes the table along;
+  undo keeps whole projects, so it brings both back. Equal tables become one.
+- Curves and look-up tables are float textures without filtering. The shaders interpolate themselves: tetrahedral for cubes,
+  as ffmpeg's `lut3d` does, because filters for float textures are optional in WebGL2 and those for 8 bits too coarse.
+- Curves are cubic with the slopes of Steffen, which never overshoot between two points. The table for the shader has 1021
+  entries, so that each of the 256 levels has one of its own. The curve of a channel comes before the master curve.
+- The scopes measure what the compositor drew. It copies every fourth pixel or so of the finished frame, without averages,
+  which would be colours that are not in the picture. The copy comes back through a buffer and a fence, so nothing
+  waits for the graphics card. When a step is late the newest picture wins, and the last one is always measured.
 - The audio clock is the master during playback; pictures are dropped when decoding cannot keep up.
 - Export is frame-exact and not tied to real time.
 - AAC: the browser's own encoder where it takes the settings, else ours, registered with mediabunny. It is written from

@@ -1,4 +1,4 @@
-import type { MediaService, PlayerState } from '../core/contracts';
+import type { MediaService, PictureListener, PlayerState } from '../core/contracts';
 import { projectDuration } from '../core/evaluate';
 import { fpsValue, framesToSeconds } from '../core/time';
 import type { Project } from '../core/types';
@@ -67,6 +67,10 @@ export class Transport {
 
   setQuality(scale: number): void {
     this.picture.setQuality(scale);
+  }
+
+  watch(listener: PictureListener | null): void {
+    this.picture.watch(listener);
   }
 
   setVolume(volume: number): void {

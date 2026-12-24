@@ -1,13 +1,15 @@
 /** Draws a scene: every layer's picture through its effects into the frame, bottom to top. */
-import type { Compositor, DecodedFrame, Scene, SceneLayer, SceneNode } from '../core/contracts';
+import type { Compositor, DecodedFrame, PictureListener, Scene, SceneLayer, SceneNode } from '../core/contracts';
 import { activeEffects, applyEffects, neededArea } from './effects';
 import { fitBox, parseHex, placeBox, type Size } from './geometry';
 import { Gl, type Target } from './gl';
 import { cropTo, drawPicture, type Picture, placePicture, releasePicture, resample } from './picture';
+import { FrameProbe } from './probe';
 import { type Area, chooseRegion, type Region, visibleArea } from './region';
 import { BLEND_INDEX, PRESENT_FRAGMENT, TRANSITION_FRAGMENT, TRANSITION_INDEX } from './shaders';
 import { SourceTextures } from './sources';
 import { subtitleLayer } from './subtitles';
+import { ColourTables } from './tables';
 
 type Frames = ReadonlyMap<string, DecodedFrame>;
 
@@ -20,6 +22,9 @@ const PREPARE_TIME = 6;
 interface Resources {
   gl: Gl;
   sources: SourceTextures;
+  tables: ColourTables;
+  /** Only while somebody watches. */
+  probe: FrameProbe | null;
 }
 
 export function createCompositor(canvas: HTMLCanvasElement | OffscreenCanvas): Compositor {
@@ -30,6 +35,7 @@ class WebGLCompositor implements Compositor {
   private readonly context: WebGL2RenderingContext;
   private resources: Resources | null = null;
   private last: { scene: Scene; frames: Frames } | null = null;
+  private listener: PictureListener | null = null;
   private disposed = false;
 
   constructor(readonly canvas: HTMLCanvasElement | OffscreenCanvas) {
@@ -61,19 +67,28 @@ class WebGLCompositor implements Compositor {
     this.last = { scene, frames };
     if (this.context.isContextLost()) return;
     this.resources ??= this.createResources();
-    const { gl, sources } = this.resources;
+    const { gl, sources, tables } = this.resources;
     gl.beginRender();
     sources.collect();
+    tables.collect();
 
     const frame = gl.acquire(this.canvas.width, this.canvas.height, false);
     gl.clear(frame, ...parseHex(scene.background), 1);
     for (const node of scene.nodes) this.drawNode(this.resources, frame, scene, node, frames);
     gl.pass(null, PRESENT_FRAGMENT, { uPicture: frame });
+    if (this.listener) (this.resources.probe ??= new FrameProbe(gl, this.listener)).take(frame);
     if (upcoming) this.prepare(sources, upcoming);
+  }
+
+  watch(listener: PictureListener | null): void {
+    this.listener = listener;
+    this.resources?.probe?.dispose();
+    if (this.resources) this.resources.probe = null;
   }
 
   dispose(): void {
     if (this.disposed) return;
+    this.watch(null);
     this.disposed = true;
     this.last = null;
     this.canvas.removeEventListener('webglcontextlost', this.onLost);
@@ -92,6 +107,7 @@ class WebGLCompositor implements Compositor {
   private readonly onLost = (event: Event): void => {
     // Without this the browser never gives the context back.
     event.preventDefault();
+    this.resources?.probe?.dispose();
     this.resources = null;
   };
 
@@ -103,12 +119,13 @@ class WebGLCompositor implements Compositor {
 
   private createResources(): Resources {
     const gl = new Gl(this.context);
-    return { gl, sources: new SourceTextures(gl) };
+    return { gl, sources: new SourceTextures(gl), tables: new ColourTables(gl), probe: null };
   }
 
   private releaseResources(): void {
     if (this.resources && !this.context.isContextLost()) {
       this.resources.sources.dispose();
+      this.resources.tables.dispose();
       this.resources.gl.dispose();
     }
     this.resources = null;
@@ -178,7 +195,7 @@ class WebGLCompositor implements Compositor {
           current = resample(gl, current, region);
         }
       }
-      current = applyEffects(gl, current, place.effects, scene.frame);
+      current = applyEffects(gl, r.tables, current, place.effects, scene.frame);
     }
 
     drawPicture(gl, target, current, placePicture(current, layer, scene, target), {

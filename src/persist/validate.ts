@@ -1,11 +1,14 @@
 /** Turns untrusted JSON into a project. Everything is copied field by field, so unknown fields do not get in. */
 import { EFFECT_DEFS, effectDef } from '../core/effect-defs';
 import { anim } from '../core/animated';
+import { MAX_CURVE_POINTS, straightCurve } from '../core/curves';
 import { hasPicture, hasSound } from '../core/factory';
+import { lutPoints, lutTextLength, MAX_LUT_POINTS, MAX_LUT_SIZE, MAX_LUT_VALUE, pruneLuts } from '../core/lut';
 import { cleanText } from '../core/ops/subtitles';
 import { MAX_FRAME } from '../core/time';
 import type {
-  Animated, Asset, Clip, EffectInstance, Id, Keyframe, Marker, Project, ProjectSettings, SubtitleTrack, TitleStyle, Track,
+  Animated, Asset, Clip, CurvePoint, EffectInstance, Id, Keyframe, Lut, Marker, Project, ProjectSettings, SubtitleTrack,
+  TitleStyle, Track,
   Transition,
 } from '../core/types';
 
@@ -148,13 +151,73 @@ function asset(value: unknown, path: string): Asset {
   return result;
 }
 
-function effect(value: unknown, path: string, kind: Track['kind']): EffectInstance {
+function curve(value: unknown, path: string): CurvePoint[] {
+  const points = list(value, path, (item, at): CurvePoint => {
+    const o = object(item, at);
+    return { x: number(o.x, `${at}.x`, 0, 1), y: number(o.y, `${at}.y`, 0, 1) };
+  });
+  if (points.length < 2 || points.length > MAX_CURVE_POINTS) fail(path, `must have 2 to ${MAX_CURVE_POINTS} points, not ${points.length}`);
+  points.forEach((p, i) => {
+    if (i > 0 && p.x - points[i - 1]!.x < 1e-3) fail(`${path}[${i}]`, 'is out of order or too close to the point before it');
+  });
+  return points;
+}
+
+function triple(value: unknown, path: string): [number, number, number] {
+  const items = list(value, path, (item, at) => number(item, at, -MAX_LUT_VALUE, MAX_LUT_VALUE));
+  return items.length === 3 ? (items as [number, number, number]) : fail(path, `must have 3 numbers, not ${items.length}`);
+}
+
+function lut(value: unknown, path: string): Lut {
+  const o = object(value, path);
+  if (o.dimensions !== 1 && o.dimensions !== 3) return fail(`${path}.dimensions`, `must be 1 or 3, not ${describe(o.dimensions)}`);
+  const result: Lut = {
+    id: id(o.id, `${path}.id`),
+    name: text(o.name, `${path}.name`),
+    title: text(o.title, `${path}.title`),
+    dimensions: o.dimensions,
+    size: integer(o.size, `${path}.size`, 2, MAX_LUT_SIZE[o.dimensions]),
+    domainMin: triple(o.domainMin, `${path}.domainMin`),
+    domainMax: triple(o.domainMax, `${path}.domainMax`),
+    low: number(o.low, `${path}.low`, -MAX_LUT_VALUE, 0),
+    high: number(o.high, `${path}.high`, 1, MAX_LUT_VALUE),
+    data: text(o.data, `${path}.data`),
+  };
+  if (result.domainMin.some((v, i) => v >= result.domainMax[i]!)) fail(`${path}.domainMin`, 'must be lower than domainMax');
+  // Any 16 bits are a possible value, so with the right length and characters the content is right too.
+  const length = lutTextLength(result);
+  if (result.data.length !== length || !/^[A-Za-z0-9+/]*$/.test(result.data)) fail(`${path}.data`, `must be ${length} characters of base64`);
+  return result;
+}
+
+/** Undefined when there are none, as in projects from before there were any. */
+function lutList(value: unknown, path: string): Record<Id, Lut> | undefined {
+  if (value === undefined) return undefined;
+  const luts = Object.fromEntries(Object.entries(object(value, path)).map(([key, item]) => {
+    const at = `${path}[${describe(key)}]`;
+    const result = lut(item, at);
+    return result.id === key ? [key, result] : fail(`${at}.id`, 'does not match its name in the list');
+  }));
+  const points = Object.values(luts).reduce((sum, l) => sum + lutPoints(l), 0);
+  if (points > MAX_LUT_POINTS) fail(path, 'hold more data than a project can have');
+  return luts;
+}
+
+interface Sources {
+  assets: Record<Id, Asset>;
+  luts: Record<Id, Lut> | undefined;
+}
+
+function effect(value: unknown, path: string, kind: Track['kind'], { luts }: Sources): EffectInstance {
   const o = object(value, path);
   const type = oneOf(o.type, `${path}.type`, EFFECT_DEFS.map((d) => d.type));
   const def = effectDef(type)!;
   if (def.target !== kind) fail(path, `is an effect for ${def.target}, but the track is ${kind}`);
   const params = object(o.params, `${path}.params`);
   const colors = object(o.colors, `${path}.colors`);
+  const curves = def.curves && object(o.curves ?? {}, `${path}.curves`);
+  const lutId = def.lut && o.lut !== undefined ? id(o.lut, `${path}.lut`) : undefined;
+  if (lutId !== undefined && !(luts && Object.hasOwn(luts, lutId))) fail(`${path}.lut`, 'refers to a look-up table that is not in the project');
   return {
     id: id(o.id, `${path}.id`),
     type,
@@ -164,6 +227,11 @@ function effect(value: unknown, path: string, kind: Track['kind']): EffectInstan
       [p.key, params[p.key] === undefined ? anim(p.default) : animated(params[p.key], `${path}.params.${p.key}`)])),
     colors: Object.fromEntries(def.colors.map((c) =>
       [c.key, colors[c.key] === undefined ? c.default : color(colors[c.key], `${path}.colors.${c.key}`)])),
+    ...(curves && {
+      curves: Object.fromEntries(def.curves!.map((c) =>
+        [c.key, curves[c.key] === undefined ? straightCurve() : curve(curves[c.key], `${path}.curves.${c.key}`)])),
+    }),
+    ...(lutId !== undefined && { lut: lutId }),
   };
 }
 
@@ -232,7 +300,8 @@ function direction(o: Json, path: string, kind: Track['kind'], source: Asset): {
   return frozen ? { frozen: true } : reversed ? { reversed: true } : {};
 }
 
-function clip(value: unknown, path: string, kind: Track['kind'], assets: Record<Id, Asset>): Clip {
+function clip(value: unknown, path: string, kind: Track['kind'], sources: Sources): Clip {
+  const { assets } = sources;
   const o = object(value, path);
   const t = object(o.transform, `${path}.transform`);
   const duration = integer(o.duration, `${path}.duration`, 1);
@@ -243,7 +312,7 @@ function clip(value: unknown, path: string, kind: Track['kind'], assets: Record<
     start: integer(o.start, `${path}.start`, 0),
     duration,
     linkId: nullable(o.linkId, `${path}.linkId`, id),
-    effects: list(o.effects, `${path}.effects`, (item, at) => effect(item, at, kind)),
+    effects: list(o.effects, `${path}.effects`, (item, at) => effect(item, at, kind, sources)),
     transitionIn: nullable(o.transitionIn, `${path}.transitionIn`, (v, at) => transition(v, at, duration)),
     fadeIn,
     fadeOut: integer(o.fadeOut, `${path}.fadeOut`, 0, duration - fadeIn),
@@ -283,10 +352,10 @@ function clip(value: unknown, path: string, kind: Track['kind'], assets: Record<
   };
 }
 
-function track(value: unknown, path: string, assets: Record<Id, Asset>): Track {
+function track(value: unknown, path: string, sources: Sources): Track {
   const o = object(value, path);
   const kind = oneOf(o.kind, `${path}.kind`, ['video', 'audio']);
-  const clips = list(o.clips, `${path}.clips`, (item, at) => clip(item, at, kind, assets));
+  const clips = list(o.clips, `${path}.clips`, (item, at) => clip(item, at, kind, sources));
   inOrder(clips, `${path}.clips`, 'clip');
   return {
     id: id(o.id, `${path}.id`),
@@ -342,7 +411,8 @@ export function validateProject(value: unknown): Project {
     const result = asset(item, path);
     return result.id === key ? [key, result] : fail(`${path}.id`, 'does not match its name in the list');
   }));
-  const tracks = list(o.tracks, 'tracks', (item, at) => track(item, at, assets));
+  const luts = lutList(o.luts, 'luts');
+  const tracks = list(o.tracks, 'tracks', (item, at) => track(item, at, { assets, luts }));
   const firstAudio = tracks.findIndex((t) => t.kind === 'audio');
   if (firstAudio >= 0 && tracks.slice(firstAudio).some((t) => t.kind === 'video')) fail('tracks', 'must have all video tracks before the audio tracks');
   const markers = list(o.markers, 'markers', marker);
@@ -351,15 +421,16 @@ export function validateProject(value: unknown): Project {
   // One selection holds both, so their ids have to differ as well.
   unique([...tracks.flatMap((t) => t.clips), ...(captions?.items ?? [])].map((c) => c.id), 'tracks');
   unique(markers.map((m) => m.id), 'markers');
-  return {
+  return pruneLuts({
     version: 1,
     id: id(o.id, 'id'),
     name: text(o.name, 'name'),
     settings: settings(o.settings, 'settings'),
     assets,
+    ...(luts && { luts }),
     tracks,
     markers: markers.sort((a, b) => a.frame - b.frame),
     // Older projects do not have them.
     ...(captions && { subtitles: captions }),
-  };
+  });
 }

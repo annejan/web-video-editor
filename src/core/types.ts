@@ -84,6 +84,33 @@ export interface Transform {
   opacity: Animated;
 }
 
+/** A point of a tone curve. Both are 0..1, from black to full. */
+export interface CurvePoint {
+  x: number;
+  y: number;
+}
+
+/** A colour look-up table, as read from a .cube file. Never changed, so equal objects are equal tables. */
+export interface Lut {
+  id: Id;
+  /** Of the file it came from, without the extension. */
+  name: string;
+  /** What the file calls itself; may be empty. */
+  title: string;
+  /** 1: a curve per channel. 3: a cube of colours. */
+  dimensions: 1 | 3;
+  /** Points along each side. */
+  size: number;
+  /** The colours of the first and the last point, per channel. */
+  domainMin: [number, number, number];
+  domainMax: [number, number, number];
+  /** What 0 and 65535 in `data` stand for. */
+  low: number;
+  high: number;
+  /** Red, green and blue for every point, red changing fastest, as 16-bit little-endian numbers in base64. */
+  data: string;
+}
+
 export interface EffectInstance {
   id: Id;
   /** Key in EFFECT_DEFS. */
@@ -93,6 +120,10 @@ export interface EffectInstance {
   params: Record<string, Animated>;
   /** Colour parameters, #rrggbb. */
   colors: Record<string, string>;
+  /** Tone curves, by EffectCurveDef.key; two or more points, sorted by x. Only in effects that have curves. */
+  curves?: Record<string, CurvePoint[]>;
+  /** The look-up table in Project.luts. Absent as long as none is chosen. */
+  lut?: Id;
 }
 
 export type TransitionType =
@@ -243,6 +274,8 @@ export interface Project {
   name: string;
   settings: ProjectSettings;
   assets: Record<Id, Asset>;
+  /** The look-up tables that effects use, each once. Absent when there are none. */
+  luts?: Record<Id, Lut>;
   /** Top to bottom as shown: all video tracks first (index 0 is drawn on top of the rest), then audio tracks. */
   tracks: Track[];
   markers: Marker[];

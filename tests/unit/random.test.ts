@@ -1,6 +1,7 @@
 import { isDeepStrictEqual } from 'node:util';
 import { describe, expect, it } from 'vitest';
 import type { ClipboardData } from '../../src/core/contracts';
+import { parseCube } from '../../src/core/cube';
 import { EFFECT_DEFS } from '../../src/core/effect-defs';
 import { evaluateAudio, evaluateScene, projectDuration, setAnimated } from '../../src/core/evaluate';
 import { ops } from '../../src/core/ops';
@@ -65,6 +66,8 @@ function mayTear(p: Project, name: string): boolean {
     || Math.max(...clips.map((c) => c.start)) >= Math.min(...clips.map((c) => c.start + c.duration)));
 }
 
+const LUTS = [0, 0.5, 1].map((v) => deepFreeze(parseCube(`LUT_1D_SIZE 2\n0 0 0\n${v} 1 1`, `${v}.cube`)));
+
 interface Step {
   name: string;
   project: Project;
@@ -123,7 +126,12 @@ function randomStep(p: Project, random: () => number, clipboard: { data: Clipboa
         transform: { ...c.transform, x: setAnimated({ value: 0, keyframes: [{ frame: 3, value: 1, easing: 'hold' }] }, int(0, 50), 4) },
       })));
     case 29: return step('transition', ops.setTransition(p, id(), random() < 0.2 ? null : { type: 'crossfade', duration: int(0, 60) }));
-    case 30: return step('effect', ops.addEffect(p, id(), pick(EFFECT_DEFS).type));
+    case 30: {
+      const added = ops.addEffect(p, id(), random() < 0.5 ? 'lut' : pick(EFFECT_DEFS).type);
+      const users = added.tracks.flatMap((t) => t.clips).flatMap((c) => c.effects.filter((e) => e.type === 'lut').map((e) => [c.id, e.id] as const));
+      if (users.length === 0) return step('effect', added);
+      return step('table', ops.setLut(added, ...pick(users), random() < 0.2 ? null : pick(LUTS)));
+    }
     case 31: {
       const t = pick(p.tracks);
       if (!t) return step('nothing', p);
@@ -219,7 +227,7 @@ describe('random editing', () => {
     const first = Number(process.env.RANDOM_SEED ?? 1);
     for (let seed = first; seed < first + runs; seed++) run(seed, 60, seen);
     // Every operation really changed something now and then.
-    if (runs >= 200) for (const name of ['place', 'move', 'trim', 'ripple trim', 'slip', 'split', 'ripple delete', 'close gap', 'space', 'paste', 'speed', 'reverse', 'freeze', 'rate', 'subtitle', 'subtitles', 'trim subtitle', 'join subtitles']) {
+    if (runs >= 200) for (const name of ['place', 'move', 'trim', 'ripple trim', 'slip', 'split', 'ripple delete', 'close gap', 'space', 'paste', 'speed', 'reverse', 'freeze', 'rate', 'subtitle', 'subtitles', 'trim subtitle', 'join subtitles', 'table']) {
       expect(seen.get(name), name).toBeGreaterThan(20);
     }
   });

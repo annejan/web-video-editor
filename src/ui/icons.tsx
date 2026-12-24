@@ -51,6 +51,11 @@ const ICONS = {
   'align-left': line(<path d="M2.5 3.5h11M2.5 6.5h7M2.5 9.5h11M2.5 12.5h7" />),
   'align-center': line(<path d="M2.5 3.5h11M4.5 6.5h7M2.5 9.5h11M4.5 12.5h7" />),
   'align-right': line(<path d="M2.5 3.5h11M6.5 6.5h7M2.5 9.5h11M6.5 12.5h7" />),
+  scopes: line(<path d="M2 2.5v11h12M4.5 10.5l2-4 2.2 2.5L11 4l2.5 4.5" />),
+  'scope-waveform': line(<path d="M2 11.5c1.5 0 1.5-7 3-7s1.5 5 3 5 1.5-6 3-6 1.5 4 3 4" />),
+  'scope-parade': line(<path d="M2.5 13V6M4.5 13V9M7.5 13V3M9.5 13V7M12.5 13V8M14 13v-2" />),
+  'scope-vectorscope': line(<><circle cx="8" cy="8" r="6" /><path d="M8 8 4.8 3.2M8 5.5v5M5.5 8h5" /></>),
+  'scope-histogram': line(<path d="M2 13.5h12M2.5 13c2.5 0 2-7 4-7s1.5 3 3 3 1-5 2.2-5 .8 9 2.3 9" />),
   check: line(<path d="m3 8.5 3.2 3.2L13 4.8" />),
 } satisfies Record<string, JSX.Element>;
 

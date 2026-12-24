@@ -9,7 +9,7 @@ import { Select } from '../components/fields';
 import { Slider } from '../components/Slider';
 import { useStored } from '../components/stored';
 import { TimecodeField } from '../components/TimecodeField';
-import { toast, useUi } from '../components/ui-state';
+import { showScopes, toast, useUi } from '../components/ui-state';
 import { tip } from '../keys';
 import { player } from '../services';
 import { useEditor } from '../useEditor';
@@ -31,6 +31,7 @@ export function ProjectMonitor() {
   const active = useEditor((s) => s.activeMonitor === 'project');
   const playing = usePlaying();
   const rate = useRate();
+  const scopes = useUi((s) => s.scopes);
   const [quality, setQuality] = useStored<number>('monitor.quality', 0.5, (v) => QUALITIES.some((q) => q.value === v));
 
   useEffect(() => {
@@ -55,6 +56,7 @@ export function ProjectMonitor() {
         <Volume />
         <Select label="Preview quality" title="Preview quality. Lower plays more smoothly; the export is always full quality."
           value={quality} options={QUALITIES} onChange={setQuality} />
+        <IconButton icon="scopes" label="Scopes" tip="Scopes: measure the light and colours of the picture" pressed={scopes} onClick={() => showScopes(!scopes)} />
         <IconButton icon="fullscreen" label="Full screen" onClick={fullscreen} />
       </header>
       <div className="stage-row">

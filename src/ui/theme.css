@@ -50,7 +50,7 @@ kbd { padding: 1px 5px; border: 1px solid var(--line); border-radius: 3px; backg
 .app { display: flex; flex-direction: column; height: 100%; min-width: 800px; user-select: none; -webkit-user-select: none; }
 .work { display: flex; flex-direction: column; flex: 1; min-height: 0; }
 .upper { display: flex; flex: none; min-height: 0; }
-.lower { flex: 1; min-height: 0; background: var(--panel); }
+.lower { display: flex; flex: 1; min-height: 0; background: var(--panel); }
 .slot { display: flex; flex: none; min-width: 0; min-height: 0; }
 .slot-grow { flex: 1; }
 .slot.is-hidden { display: none; }

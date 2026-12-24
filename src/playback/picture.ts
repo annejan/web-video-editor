@@ -1,4 +1,4 @@
-import type { Compositor, MediaService } from '../core/contracts';
+import type { Compositor, MediaService, PictureListener } from '../core/contracts';
 import type { Project } from '../core/types';
 import { SceneLoader } from './scene-loader';
 
@@ -31,6 +31,7 @@ export class Picture {
   private canvas: HTMLCanvasElement | null = null;
   private compositor: Compositor | null = null;
   private loader: SceneLoader | null = null;
+  private listener: PictureListener | null = null;
   private quality = 1;
   private size = '';
   private waiting: Request | null = null;
@@ -51,6 +52,7 @@ export class Picture {
     this.size = '';
     if (!canvas) return;
     this.compositor = this.deps.createCompositor(canvas);
+    this.compositor.watch(this.listener);
     this.repeat();
   }
 
@@ -58,6 +60,12 @@ export class Picture {
     if (scale === this.quality) return;
     this.quality = scale;
     this.repeat();
+  }
+
+  watch(listener: PictureListener | null): void {
+    this.listener = listener;
+    this.compositor?.watch(listener);
+    if (listener) this.repeat();
   }
 
   /** Resolves when nothing is left to draw. */

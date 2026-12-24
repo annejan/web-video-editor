@@ -1,7 +1,8 @@
 import { useSyncExternalStore } from 'react';
 import type { Id } from '../../core/types';
+import { readStored, writeStored } from './stored';
 
-/** State of the interface itself. Not part of the project, not undoable, gone after a reload. */
+/** State of the interface itself. Not part of the project, not undoable, and gone after a reload unless it says otherwise. */
 
 export type DialogName = 'export' | 'projects' | 'settings' | 'shortcuts' | 'about';
 
@@ -40,11 +41,14 @@ export interface UiState {
   subtitleToEdit: Id | null;
   /** The look of the subtitles was asked for: the properties unfold it. */
   subtitleStyle: boolean;
+  /** The panel with the scopes is open. Remembered. */
+  scopes: boolean;
 }
 
 let state: UiState = {
   dialog: null, question: null, toasts: [], range: { in: null, out: null }, binSelection: [], importing: null, titleToEdit: null,
   subtitleRow: false, subtitleList: false, subtitleToEdit: null, subtitleStyle: false,
+  scopes: readStored('scopes.open', false, (v) => typeof v === 'boolean'),
 };
 const listeners = new Set<() => void>();
 
@@ -64,6 +68,10 @@ export const useUi = <T,>(selector: (s: UiState) => T): T =>
   useSyncExternalStore(ui.subscribe, () => selector(state));
 
 export const openDialog = (dialog: DialogName): void => ui.set({ dialog });
+export function showScopes(open: boolean): void {
+  writeStored('scopes.open', open);
+  ui.set({ scopes: open });
+}
 export const closeDialog = (): void => ui.set({ dialog: null });
 
 let nextToast = 1;

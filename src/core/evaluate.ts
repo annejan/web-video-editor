@@ -40,10 +40,11 @@ function fadeAt(clip: Clip, offset: number): number {
   return fadeIn * fadeOut;
 }
 
-function effectsAt(effects: readonly EffectInstance[], offset: number): SceneLayer['effects'] {
+function effectsAt({ luts }: Project, effects: readonly EffectInstance[], offset: number): SceneLayer['effects'] {
   return effects.flatMap((effect) => {
     const def = effectDef(effect.type);
     if (!effect.enabled || def?.target !== 'video') return [];
+    const lut = def.lut && effect.lut !== undefined ? luts?.[effect.lut] : undefined;
     return [{
       type: effect.type,
       params: Object.fromEntries(def.params.map(({ key, default: value }) => {
@@ -51,6 +52,8 @@ function effectsAt(effects: readonly EffectInstance[], offset: number): SceneLay
         return [key, animated ? evalAnimated(animated, offset) : value];
       })),
       colors: Object.fromEntries(def.colors.map((c) => [c.key, effect.colors[c.key] ?? c.default])),
+      ...(def.curves && effect.curves && { curves: effect.curves }),
+      ...(lut && { lut }),
     }];
   });
 }
@@ -84,7 +87,7 @@ function layerAt(project: Project, clip: Clip, frame: number): SceneLayer | null
     opacity: Math.min(1, Math.max(0, evalAnimated(opacity, offset))) * fadeAt(clip, offset),
     fit: clip.fit,
     blend: clip.blend,
-    effects: effectsAt(clip.effects, offset),
+    effects: effectsAt(project, clip.effects, offset),
   };
 }
 

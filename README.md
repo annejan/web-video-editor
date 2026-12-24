@@ -16,8 +16,10 @@ There is no server behind it: your files never leave your computer.
 - **Timeline:** any number of video and audio tracks, snapping, linked picture and sound, trim, ripple, slip, razor and
   spacer tools, markers, and undo.
 - **Time:** clips at 5% to 2000% of their speed, forwards or backwards with their sound, and freeze frames.
-- **Picture:** position, scale, rotation and opacity with keyframes, blend modes, titles, colour clips, 13 effects such as
+- **Picture:** position, scale, rotation and opacity with keyframes, blend modes, titles, colour clips, 15 effects such as
   colour correction, blur and chroma key, and 10 transitions.
+- **Colour:** curves for all channels together and for red, green and blue; lift, gamma and gain per channel; look-up tables
+  (LUTs) from `.cube` files; and scopes for the project monitor: waveform, RGB parade, vectorscope and histogram.
 - **Subtitles:** a track of their own with one look, a list to work through them quickly with a warning for text that is
   too fast to read, and import and export of SRT and WebVTT. They go into the picture, a file beside the video, or a
   track in a WebM file. Any script works, from right to left too.
@@ -63,6 +65,11 @@ The keyboard shortcuts follow Kdenlive. You find them under Help.
   two can be on the screen at the same time. Where they overlap in a file, the earlier one is shortened.
 - Subtitles as a track are only possible in WebM. mpv shows them; browsers do not show a track inside a video file. For
   other formats, put them in the picture or save an .srt file beside the video.
+- Look-up tables: `.cube` files with one table, of at most 65 points along each side of a cube or 65,536 points per
+  channel. All tables of a project together can have 3 million points, which is ten cubes of the largest size.
+- The scopes measure single pixels of the picture, at most 480 across. With a lower preview quality they measure that
+  smaller picture. They show the levels 0 to 255 of the picture, not those of a video signal.
+- Everything is calculated with 8 bits per colour outside the effects, so strong curves can show steps in smooth areas.
 - A project can be open in one tab at a time. A second tab starts with a new project.
 - Playback can drop pictures, and the timeline can stall for a moment in very large projects. The export is not affected.
 

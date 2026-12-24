@@ -1,4 +1,5 @@
 import { anim } from './animated';
+import { straightCurve } from './curves';
 import { effectDef } from './effect-defs';
 import type {
   Asset, ColorClip, EffectInstance, Id, MediaClip, ProjectSettings, TitleClip, TitleStyle, Track, TrackKind, Transform,
@@ -96,5 +97,6 @@ export function createEffect(type: string): EffectInstance {
     enabled: true,
     params: Object.fromEntries(def.params.map((p) => [p.key, anim(p.default)])),
     colors: Object.fromEntries(def.colors.map((c) => [c.key, c.default])),
+    ...(def.curves && { curves: Object.fromEntries(def.curves.map((c) => [c.key, straightCurve()])) }),
   };
 }

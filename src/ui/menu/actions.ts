@@ -1,5 +1,6 @@
 import type { ClipboardData } from '../../core/contracts';
 import { projectDuration } from '../../core/evaluate';
+import { adoptClipLuts } from '../../core/lut';
 import { ops } from '../../core/ops';
 import { store } from '../../core/store';
 import type { Id, Project, TrackKind } from '../../core/types';
@@ -106,7 +107,11 @@ export const SHORTCUT_ACTIONS: Record<ShortcutId, () => void> = {
   paste() {
     const data = clipboard;
     if (!data) return;
-    const { playhead } = store.getState();
+    const { playhead, project } = store.getState();
+    if (!adoptClipLuts(project, [], data.luts)) {
+      toast('There is no room for the look-up tables of these clips.', 'error', 'The tables of a project take too much room together. Use fewer of them, or smaller ones.');
+      return;
+    }
     const end = endOf(place('Paste', (p) => ops.pasteClips(p, { data, frame: playhead })));
     if (end !== null) seekFrame(end);
   },
