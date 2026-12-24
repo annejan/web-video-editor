@@ -7,6 +7,7 @@ import { exportCapabilities, exportName, startExport } from '../../export';
 import { Dialog } from '../components/Dialog';
 import { formatBytes, formatDuration } from '../components/format';
 import { closeDialog, isAbort, toastError, useUi } from '../components/ui-state';
+import { useWorking } from '../components/working';
 import { Icon } from '../icons';
 import { download } from '../components/download';
 import { player } from '../services';
@@ -73,15 +74,11 @@ export function ExportDialog() {
   }, [caps]);
 
   const running = stage.at === 'running';
+  useWorking(running);
   useEffect(() => {
     if (!running) return;
     const title = document.title;
-    const guard = (e: BeforeUnloadEvent) => e.preventDefault();
-    window.addEventListener('beforeunload', guard);
-    return () => {
-      document.title = title;
-      window.removeEventListener('beforeunload', guard);
-    };
+    return () => { document.title = title; };
   }, [running]);
   useEffect(() => () => job.current?.cancel(), []);
 

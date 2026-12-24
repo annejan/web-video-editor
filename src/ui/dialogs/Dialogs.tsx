@@ -1,5 +1,7 @@
 import { Fragment } from 'react';
 import { RELEASE, versionText } from '../../version';
+import { OpenBundleDialog } from '../bundle/OpenBundleDialog';
+import { SaveBundleDialog } from '../bundle/SaveBundleDialog';
 import { Dialog } from '../components/Dialog';
 import { closeDialog, type Question, ui, useUi } from '../components/ui-state';
 import { Logo } from '../icons';
@@ -13,6 +15,8 @@ import { ProjectsDialog } from './ProjectsDialog';
 export function Dialogs() {
   const dialog = useUi((s) => s.dialog);
   const question = useUi((s) => s.question);
+  const opening = useUi((s) => s.opening);
+  if (opening) return <OpenBundleDialog opening={opening} />;
   if (question) return <QuestionDialog question={question} />;
   switch (dialog) {
     case 'export': return <ExportDialog />;
@@ -20,6 +24,7 @@ export function Dialogs() {
     case 'settings': return <SettingsDialog />;
     case 'shortcuts': return <ShortcutsDialog />;
     case 'duck': return <DuckDialog />;
+    case 'bundle': return <SaveBundleDialog />;
     case 'about': return <AboutDialog />;
     default: return null;
   }

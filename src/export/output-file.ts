@@ -104,29 +104,52 @@ async function toHandle(
   };
 }
 
+/**
+ * Call before writing to a file that the user chose; the answer is for when that failed. The save dialog creates an empty
+ * file, which then has to go, but never one that held something.
+ */
+export async function cleanerFor(chosen: FileSystemFileHandle): Promise<() => Promise<void>> {
+  const wasEmpty = await chosen.getFile().then((f) => f.size === 0, () => false);
+  return async () => {
+    if (wasEmpty) await (chosen as FileSystemFileHandle & { remove?(): Promise<void> }).remove?.();
+  };
+}
+
+export interface TemporaryFile {
+  handle: FileSystemFileHandle;
+  /** It is finished: it stays until the next one of this page, because the user may still be saving it. */
+  keep(): void;
+  remove(): Promise<void>;
+}
+
+/** A file in the browser's own storage, for browsers that cannot write to a file the user chooses. */
+export async function temporaryFile(): Promise<TemporaryFile | null> {
+  const folder = await exportFolder();
+  if (!folder) return null;
+  const name = crypto.randomUUID();
+  const release = await hold(name);
+  const remove = async () => {
+    await folder.removeEntry(name).catch(() => {});
+    release();
+  };
+  try {
+    return { handle: await folder.getFileHandle(name, { create: true }), keep: () => finished.set(name, release), remove };
+  } catch {
+    await remove();
+    return null;
+  }
+}
+
 /** Where the export goes: the file the user chose, else a temporary file, else memory. */
 export async function openOutputFile(chosen: FileSystemFileHandle | null): Promise<OutputFile> {
-  if (chosen) {
-    // The save dialog creates an empty file. After a failure that has to go, but never a file that held something.
-    const wasEmpty = await chosen.getFile().then((f) => f.size === 0, () => false);
-    return toHandle(chosen, async () => {
-      if (wasEmpty) await (chosen as FileSystemFileHandle & { remove?(): Promise<void> }).remove?.();
-    }, null);
-  }
-  const folder = await exportFolder();
-  if (folder) {
-    const name = crypto.randomUUID();
-    const release = await hold(name);
-    const remove = async () => {
-      await folder.removeEntry(name).catch(() => {});
-      release();
-    };
+  if (chosen) return toHandle(chosen, await cleanerFor(chosen), null);
+  const temporary = await temporaryFile();
+  if (temporary) {
     try {
-      const handle = await folder.getFileHandle(name, { create: true });
-      return await toHandle(handle, remove, () => finished.set(name, release));
+      return await toHandle(temporary.handle, temporary.remove, temporary.keep);
     } catch {
       // Not every browser can write such a file from a page; memory always works.
-      await remove();
+      await temporary.remove();
     }
   }
   const target = new BufferTarget();

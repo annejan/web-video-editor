@@ -8,11 +8,13 @@ interface Fixtures {
   editor: Editor;
   /** Opens the editor in another tab, with the same storage. */
   another: () => Promise<Editor>;
+  /** Opens the editor with storage of its own, as on another computer. */
+  elsewhere: () => Promise<Editor>;
   /** Console errors that a test expects. Anything else fails it. */
   allowedErrors: RegExp[];
 }
 
-export const test = base.extend<Fixtures & { open: () => Promise<Editor> }, { firefox: Firefox }>({
+export const test = base.extend<Fixtures & { open: (user?: string) => Promise<Editor> }, { firefox: Firefox }>({
   firefox: [async ({}, use) => {
     const firefox = await Firefox.launch();
     await firefox.send('session.subscribe', {
@@ -46,8 +48,8 @@ export const test = base.extend<Fixtures & { open: () => Promise<Editor> }, { fi
         if (context && status >= 400) problems.push(`${status} for ${url}`);
       }),
     ];
-    await use(async () => {
-      const tab = await Tab.open(firefox, userContext);
+    await use(async (user = userContext) => {
+      const tab = await Tab.open(firefox, user);
       tabs.push(tab);
       const editor = new Editor(tab, baseURL!);
       await editor.open();
@@ -63,7 +65,16 @@ export const test = base.extend<Fixtures & { open: () => Promise<Editor> }, { fi
     expect(problems.filter((p) => !allowedErrors.some((a) => a.test(p))), 'errors, policy violations and requests elsewhere').toEqual([]);
   },
   editor: async ({ open }, use) => { await use(await open()); },
-  another: async ({ open }, use) => { await use(open); },
+  another: async ({ open }, use) => { await use(() => open()); },
+  elsewhere: async ({ firefox, open }, use) => {
+    const users: string[] = [];
+    await use(async () => {
+      const { userContext } = await firefox.send('browser.createUserContext') as { userContext: string };
+      users.push(userContext);
+      return open(userContext);
+    });
+    for (const userContext of users) await firefox.send('browser.removeUserContext', { userContext });
+  },
 });
 
 export { expect };

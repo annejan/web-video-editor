@@ -2,7 +2,7 @@ import { store } from '../../core/store';
 import type { Asset, Id, Project } from '../../core/types';
 import { media } from '../../media';
 import { readStored, writeStored } from '../components/stored';
-import { attempt, isAbort, toast } from '../components/ui-state';
+import { attempt, isAbort, openDialog, toast } from '../components/ui-state';
 import { download } from '../components/download';
 
 /** Recordings exist only in this browser, so the user has to be able to take them out of it. */
@@ -49,9 +49,13 @@ export const saveRecordings = (assets: Asset[] = recordingsOf(store.getState().p
         if (assets.length > 1) await new Promise((resolve) => setTimeout(resolve, 300));
       }
     }
-    writeStored(SAVED, [...new Set([...savedIds(), ...assets.map((a) => a.id)])].slice(-MOST));
+    markSaved(assets);
     toast(`${plural(assets.length)} saved${place}. On another computer, open the project file and choose Find files.`);
   });
+
+/** These are somewhere else than in this browser now, so nobody has to be reminded of them. */
+export const markSaved = (assets: readonly Asset[]): void =>
+  writeStored(SAVED, [...new Set([...savedIds(), ...assets.map((a) => a.id)])].slice(-MOST));
 
 async function fileFor(asset: Asset): Promise<File> {
   const file = await media.file(asset.id);
@@ -71,7 +75,7 @@ export function remindOfRecordings(project: Project): void {
   const unsaved = unsavedRecordings(project);
   if (unsaved.length === 0) return;
   toast(
-    `The project file does not contain ${unsaved.length === 1 ? 'the voice-over' : 'the voice-overs'}. To open the project on another computer, or for safekeeping, save ${unsaved.length === 1 ? 'the recording' : 'the recordings'} too.`,
-    'info', undefined, { label: unsaved.length === 1 ? 'Save recording' : 'Save recordings…', run: () => saveRecordings(unsaved) },
+    `The project file does not contain ${unsaved.length === 1 ? 'the voice-over' : 'the voice-overs'}. To open the project on another computer, or for safekeeping, save it with all its files.`,
+    'info', undefined, { label: 'Save with all files…', run: () => openDialog('bundle') },
   );
 }

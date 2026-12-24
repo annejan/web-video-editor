@@ -398,6 +398,23 @@ function unique(ids: Id[], path: string): void {
   }
 }
 
+/** Where a file is in the archive that holds the project, and how large it was when it was put there. */
+export interface BundledFile {
+  path: string;
+  size: number;
+}
+
+/** The files that were saved together with a project, by asset. It has no such list when it was saved on its own. */
+export function bundledFiles(value: unknown): Map<Id, BundledFile> {
+  const files = object(value, 'the project').files;
+  if (files === undefined) return new Map();
+  return new Map(Object.entries(object(files, 'files')).map(([key, item]) => {
+    const path = `files[${describe(key)}]`;
+    const o = object(item, path);
+    return [id(key, path), { path: text(o.path, `${path}.path`), size: number(o.size, `${path}.size`, 0, Number.MAX_SAFE_INTEGER) }];
+  }));
+}
+
 /** Throws a ProjectFormatError that says what is wrong and where. */
 export function validateProject(value: unknown): Project {
   const o = object(value, 'the project');

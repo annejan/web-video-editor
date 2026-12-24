@@ -3,7 +3,7 @@ import type { MediaService } from '../core/contracts';
 import type { Id } from '../core/types';
 import { openAudio } from './audio-reader';
 import { createFrameSource } from './frame-source';
-import { forget, relink, requestPermissions, restore } from './locate';
+import { expectUnpacked, forget, relink, requestPermissions, restore } from './locate';
 import { itemsFromDrop, pickFiles } from './picker';
 import { importFiles } from './probe';
 import { addRecording, keepRecording } from './recordings';
@@ -42,3 +42,7 @@ export const media: MediaService = {
 export const pruneStoredMedia = (keep: ReadonlySet<Id>): Promise<void> => pruneStored(keep);
 
 export { assetOfFile } from './same-file';
+export { Delivery } from './delivery';
+export { expectUnpacked };
+export { findFile, type FoundFile } from './found-file';
+export { freeStorage, hasRoom } from './storage';
