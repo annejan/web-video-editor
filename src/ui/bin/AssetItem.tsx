@@ -1,9 +1,11 @@
 import { memo } from 'react';
 import type { Asset, Id } from '../../core/types';
 import { formatBytes, formatDuration } from '../components/format';
+import { useUi } from '../components/ui-state';
 import { Icon } from '../icons';
 import { endAssetDrag, startAssetDrag, usableStreams } from './drag';
 import { codecName, decodeProblem, useAssetProblem, useAssetStatus } from './media-state';
+import { useProxyJob, useProxySize } from './proxies';
 import { Thumb } from './Thumb';
 
 interface AssetItemProps {
@@ -61,10 +63,24 @@ export const AssetItem = memo(function AssetItem({ asset, view, selected, curren
       </span>
       <span className="asset-text">
         <span className="asset-name">{asset.name}</span>
-        <span className="asset-facts">{view === 'grid' ? details.slice(1, 2) : details.join(' · ')}</span>
+        <span className="asset-facts"><ProxyMark id={asset.id} />{view === 'grid' ? details.slice(1, 2) : details.join(' · ')}</span>
         {problem && view === 'list' && <span className="asset-problem"><Icon name="warning" size={12} />{problem}</span>}
       </span>
       {problem && view === 'grid' && <span className="asset-badge"><Icon name="warning" size={14} /><span className="visually-hidden">{problem}</span></span>}
     </div>
   );
 });
+
+/** Tells that there is a small copy for the preview, or how far it is. */
+function ProxyMark({ id }: { id: Id }) {
+  const bytes = useProxySize(id);
+  const job = useProxyJob(id);
+  const used = useUi((s) => s.proxies);
+  if (job) {
+    const isOn = job.state === 'making' || job.state === 'paused';
+    return <span className="proxy-mark">{isOn ? `Proxy ${Math.floor(job.share * 100)} %` : 'Proxy waits'}</span>;
+  }
+  if (bytes === null) return null;
+  const size = `The proxy, a small copy for the preview, takes ${formatBytes(bytes)}.`;
+  return <span className={`proxy-mark${used ? ' is-used' : ''}`} title={used ? size : `${size} It is not used now: see the View menu.`}>Proxy</span>;
+}

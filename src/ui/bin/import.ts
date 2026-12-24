@@ -4,10 +4,12 @@ import { store } from '../../core/store';
 import { fpsValue } from '../../core/time';
 import type { Asset, Id, Track } from '../../core/types';
 import { media } from '../../media';
+import { proxies } from '../../proxy';
 import { nearestRate } from '../components/rates';
 import { attempt, toast, ui } from '../components/ui-state';
 import { takeSubtitles } from '../subtitles/actions';
 import { unsavedRecordings } from '../voice/save';
+import { offerProxies } from './proxies';
 
 const plural = (n: number, one: string, many = `${one}s`): string => `${n} ${n === 1 ? one : many}`;
 
@@ -41,6 +43,7 @@ export async function importItems(files: ImportItem[]): Promise<Id[]> {
     store.edit(`Import ${plural(assets.length, 'file')}`, (p) => ops.addAssets(p, assets));
     ui.set({ binSelection: assets.map((a) => a.id) });
     if (!before.length) offerSettings(assets);
+    offerProxies(assets).catch((error: unknown) => console.warn('The files could not be tried.', error));
   }
   return [...known, ...assets.map((a) => a.id)];
 }
@@ -114,6 +117,7 @@ export function removeAssets(ids: Id[]): void {
   const after = store.getState().project;
   ui.set({ binSelection: ui.getState().binSelection.filter((id) => after.assets[id]) });
   const [removed, kept] = [known.filter((a) => !after.assets[a.id]), known.filter((a) => after.assets[a.id])];
+  proxies.cancel(removed.map((a) => a.id));
   if (kept.length) {
     const tracks = project.tracks.filter((t) => t.locked && usesOn(t, kept) > 0).map((t) => t.name).join(' and ');
     toast(`${kept.length === 1 ? `${kept[0]!.name} is` : `${kept.length} files are`} used on a locked track. Unlock ${tracks} first.`, 'error');

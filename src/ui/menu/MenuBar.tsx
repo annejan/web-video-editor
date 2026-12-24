@@ -2,6 +2,7 @@ import { useRef, useState, useSyncExternalStore } from 'react';
 import { projectDuration } from '../../core/evaluate';
 import { unsavedProjects } from '../../persist';
 import { pickAndImport } from '../bin/import';
+import { previewWithProxies } from '../bin/proxies';
 import { IconButton } from '../components/Button';
 import { Menu, type MenuEntry } from '../components/Menu';
 import { openDialog, showScopes, ui, useUi } from '../components/ui-state';
@@ -36,6 +37,7 @@ export function MenuBar() {
   const listed = useUi((s) => s.subtitleList);
   const shown = useUi((s) => s.subtitleRow);
   const scopes = useUi((s) => s.scopes);
+  const proxies = useUi((s) => s.proxies);
   const recordings = useEditor((s) => recordingsOf(s.project).length);
 
   const show = (menu: MenuName) => {
@@ -113,6 +115,7 @@ export function MenuBar() {
       'separator',
       { label: 'Snapping', keys: keyLabel('snapping'), checked: snapping, run: () => runShortcut('snapping') },
       { label: 'Scopes', checked: scopes, run: () => showScopes(!scopes) },
+      { label: 'Preview with proxies', checked: proxies, run: () => previewWithProxies(!proxies) },
     ],
     Help: [
       item('shortcuts', 'Keyboard shortcuts'),

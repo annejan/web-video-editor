@@ -15,6 +15,8 @@ import { useFileDrag } from './DropZone';
 import { usableStreams } from './drag';
 import { openInMonitor, pickAndImport, pickAndRelink, reconnect, removeAssets } from './import';
 import { useStatusCount } from './media-state';
+import { proxyMenu } from './proxies';
+import { ProxyProgress } from './ProxyProgress';
 
 type Filter = 'all' | AssetKind;
 type Sort = 'added' | 'name' | 'duration' | 'size' | 'kind';
@@ -156,6 +158,7 @@ export function Bin() {
           <span>Reading {Math.min(importing.done + 1, importing.total)} of {importing.total}</span>
         </div>
       )}
+      <ProxyProgress />
       {all.length === 0 ? (
         <div className="empty">
           <p><strong>Drop video, sound or pictures here</strong></p>
@@ -182,13 +185,13 @@ export function Bin() {
         />
       )}
       {menu && assets[menu.id] && (
-        <Menu label="File" at={menu.at} onClose={() => setMenu(null)} entries={assetMenu(assets[menu.id]!, selection)} />
+        <Menu label="File" at={menu.at} onClose={() => setMenu(null)} entries={assetMenu(assets[menu.id]!, selection.flatMap((id) => assets[id] ?? []))} />
       )}
     </section>
   );
 }
 
-function assetMenu(asset: Asset, selection: Id[]): MenuEntry[] {
+function assetMenu(asset: Asset, selection: Asset[]): MenuEntry[] {
   const unusable = usableStreams(asset) === null;
   const many = selection.length > 1;
   const status = media.status(asset.id);
@@ -197,9 +200,10 @@ function assetMenu(asset: Asset, selection: Id[]): MenuEntry[] {
     { label: 'Insert at playhead', disabled: unusable, run: () => placeAssetAtPlayhead(asset.id, 'insert') },
     { label: 'Overwrite at playhead', disabled: unusable, run: () => placeAssetAtPlayhead(asset.id, 'overwrite') },
     'separator',
+    ...proxyMenu(many ? selection : [asset]),
     { label: 'Find this file…', disabled: status !== 'missing' && status !== 'error', run: () => pickAndRelink([asset]) },
     ...(asset.recorded ? [{ label: 'Save recording…', disabled: status !== 'ready', run: () => saveRecordings([asset]) }] : []),
-    { label: many ? `Remove ${selection.length} files` : 'Remove', keys: 'Del', danger: true, run: () => removeAssets(many ? selection : [asset.id]) },
+    { label: many ? `Remove ${selection.length} files` : 'Remove', keys: 'Del', danger: true, run: () => removeAssets(many ? selection.map(({ id }) => id) : [asset.id]) },
   ];
 }
 

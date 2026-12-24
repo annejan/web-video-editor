@@ -124,7 +124,7 @@ function Skipped() {
     const s = player.getState();
     return s.playing && s.dropped >= 10;
   });
-  return dropped ? <span className="skipped" title="This computer cannot show every picture in time. A lower preview quality helps when there are many layers or effects.">Skipping frames</span> : null;
+  return dropped ? <span className="skipped" title="This computer cannot show every picture in time. A lower preview quality helps when there are many layers or effects, and a proxy when a file is heavy: see its menu in the bin.">Skipping frames</span> : null;
 }
 
 function Volume() {
