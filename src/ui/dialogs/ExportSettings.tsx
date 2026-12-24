@@ -53,6 +53,9 @@ export function ExportSettings({ form, caps, settings, onChange, marked, onlyMar
           )}
         </Row>
       )}
+      {form.container === 'mp4' && form.video && form.video !== 'avc' && !container?.video.includes('avc') && (
+        <p className="hint export-note">This browser cannot make H.264 video. An MP4 file with {VIDEO_LABELS[form.video]} plays in current browsers and players, but not on older televisions and telephones.</p>
+      )}
       <Row label="Sound">
         {(id) => (
           <Select id={id} label="Sound" value={form.audio ?? 'none'} options={[...(container?.audio ?? []).map((a) => ({ value: a, label: AUDIO_LABELS[a] })), ...(form.video ? [{ value: 'none' as const, label: 'No sound' }] : [])]}
