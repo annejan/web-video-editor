@@ -2,9 +2,11 @@
 import { EFFECT_DEFS, effectDef } from '../core/effect-defs';
 import { anim } from '../core/animated';
 import { hasPicture, hasSound } from '../core/factory';
+import { cleanText } from '../core/ops/subtitles';
 import { MAX_FRAME } from '../core/time';
 import type {
-  Animated, Asset, Clip, EffectInstance, Id, Keyframe, Marker, Project, ProjectSettings, TitleStyle, Track, Transition,
+  Animated, Asset, Clip, EffectInstance, Id, Keyframe, Marker, Project, ProjectSettings, SubtitleTrack, TitleStyle, Track,
+  Transition,
 } from '../core/types';
 
 type Json = Record<string, unknown>;
@@ -167,8 +169,11 @@ function effect(value: unknown, path: string, kind: Track['kind']): EffectInstan
 
 function title(value: unknown, path: string): TitleStyle {
   const o = object(value, path);
+  return { text: text(o.text, `${path}.text`), ...lettering(o, path) };
+}
+
+function lettering(o: Json, path: string): Omit<TitleStyle, 'text'> {
   return {
-    text: text(o.text, `${path}.text`),
     fontFamily: text(o.fontFamily, `${path}.fontFamily`),
     fontSize: number(o.fontSize, `${path}.fontSize`, 0, 1e5),
     bold: flag(o.bold, `${path}.bold`),
@@ -181,6 +186,32 @@ function title(value: unknown, path: string): TitleStyle {
     shadow: flag(o.shadow, `${path}.shadow`),
     boxColor: nullable(o.boxColor, `${path}.boxColor`, color),
     boxOpacity: number(o.boxOpacity, `${path}.boxOpacity`, 0, 1),
+  };
+}
+
+function subtitles(value: unknown, path: string): SubtitleTrack {
+  const o = object(value, path);
+  const style = object(o.style, `${path}.style`);
+  const items = list(o.items, `${path}.items`, (item, at) => {
+    const s = object(item, at);
+    return {
+      id: id(s.id, `${at}.id`),
+      start: integer(s.start, `${at}.start`, 0),
+      duration: integer(s.duration, `${at}.duration`, 1),
+      text: cleanText(text(s.text, `${at}.text`)),
+    };
+  });
+  inOrder(items, `${path}.items`, 'subtitle');
+  return {
+    hidden: flag(o.hidden, `${path}.hidden`),
+    locked: flag(o.locked, `${path}.locked`),
+    style: {
+      ...lettering(style, `${path}.style`),
+      position: oneOf(style.position, `${path}.style.position`, ['top', 'middle', 'bottom']),
+      margin: number(style.margin, `${path}.style.margin`, 0, 1e5),
+      sideMargin: number(style.sideMargin, `${path}.style.sideMargin`, 0, 1e5),
+    },
+    items,
   };
 }
 
@@ -246,11 +277,7 @@ function track(value: unknown, path: string, assets: Record<Id, Asset>): Track {
   const o = object(value, path);
   const kind = oneOf(o.kind, `${path}.kind`, ['video', 'audio']);
   const clips = list(o.clips, `${path}.clips`, (item, at) => clip(item, at, kind, assets));
-  clips.forEach((c, i) => {
-    const before = clips[i - 1];
-    if (before && c.start < before.start) fail(`${path}.clips[${i}]`, 'is out of order');
-    if (before && c.start < before.start + before.duration) fail(`${path}.clips[${i}]`, 'overlaps the clip before it');
-  });
+  inOrder(clips, `${path}.clips`, 'clip');
   return {
     id: id(o.id, `${path}.id`),
     kind,
@@ -262,6 +289,14 @@ function track(value: unknown, path: string, assets: Record<Id, Asset>): Track {
     locked: flag(o.locked, `${path}.locked`),
     clips,
   };
+}
+
+function inOrder(spans: readonly { start: number; duration: number }[], path: string, name: string): void {
+  spans.forEach((s, i) => {
+    const before = spans[i - 1];
+    if (before && s.start < before.start) fail(`${path}[${i}]`, 'is out of order');
+    if (before && s.start < before.start + before.duration) fail(`${path}[${i}]`, `overlaps the ${name} before it`);
+  });
 }
 
 function marker(value: unknown, path: string): Marker {
@@ -302,7 +337,9 @@ export function validateProject(value: unknown): Project {
   if (firstAudio >= 0 && tracks.slice(firstAudio).some((t) => t.kind === 'video')) fail('tracks', 'must have all video tracks before the audio tracks');
   const markers = list(o.markers, 'markers', marker);
   unique(tracks.map((t) => t.id), 'tracks');
-  unique(tracks.flatMap((t) => t.clips.map((c) => c.id)), 'tracks');
+  const captions = o.subtitles === undefined ? undefined : subtitles(o.subtitles, 'subtitles');
+  // One selection holds both, so their ids have to differ as well.
+  unique([...tracks.flatMap((t) => t.clips), ...(captions?.items ?? [])].map((c) => c.id), 'tracks');
   unique(markers.map((m) => m.id), 'markers');
   return {
     version: 1,
@@ -312,5 +349,7 @@ export function validateProject(value: unknown): Project {
     assets,
     tracks,
     markers: markers.sort((a, b) => a.frame - b.frame),
+    // Older projects do not have them.
+    ...(captions && { subtitles: captions }),
   };
 }

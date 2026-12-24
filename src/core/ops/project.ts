@@ -6,6 +6,7 @@ import { MAX_FRAME } from '../time';
 import type { Marker, Project, ProjectSettings, Rational, Track, TrackKind } from '../types';
 import { clamp, fitExtras, mapAnimated, whole } from './clip';
 import { clipEnd, countTracks, isTooLong, locateClips } from './query';
+import { rescaleSubtitles } from './subtitle-time';
 import { finish, mapClips, removeClips } from './tracks';
 
 const MAX_SIZE = 16384;
@@ -74,7 +75,7 @@ export const setSettings: Ops['setSettings'] = (p, patch) => {
   if (settings.fps === old || ratio === 1) return { ...p, settings };
 
   const cuts = mapCuts(p, ratio);
-  const rescaled = mapClips(p, (clip) => {
+  const rescaledClips = mapClips(p, (clip) => {
     const start = cuts.get(clip.start)!;
     const next = mapAnimated(clip, (a) => retimeKeyframes(a, (frame) => frame * ratio));
     return fitExtras({
@@ -86,6 +87,9 @@ export const setSettings: Ops['setSettings'] = (p, patch) => {
       transitionIn: clip.transitionIn && { ...clip.transitionIn, duration: clip.transitionIn.duration * ratio },
     });
   });
+  const { subtitles } = p;
+  const rescaled = subtitles
+    ? { ...rescaledClips, subtitles: { ...subtitles, items: rescaleSubtitles(subtitles.items, ratio) } } : rescaledClips;
   if (isTooLong(rescaled)) return p;
   const markers = p.markers.map((m) => ({ ...m, frame: markerFrame(m.frame * ratio) }));
   return { ...rescaled, settings, markers };

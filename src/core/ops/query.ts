@@ -83,9 +83,11 @@ export function rankOfTrack(project: Project, trackIndex: number): number {
   return trackIndex < videos ? videos - 1 - trackIndex : trackIndex - videos;
 }
 
-/** Whether a clip ends beyond the last possible frame. Such a project could not be opened again. */
+/** Whether something ends beyond the last possible frame. Such a project could not be opened again. */
 export const isTooLong = (project: Project): boolean =>
-  project.tracks.some(({ clips }) => clips.length > 0 && clipEnd(clips.at(-1)!) > MAX_FRAME);
+  [...project.tracks.map((t) => t.clips), project.subtitles?.items ?? []].some((spans) => spanEnd(spans.at(-1)) > MAX_FRAME);
+
+const spanEnd = (span: { start: number; duration: number } | undefined): number => (span ? span.start + span.duration : 0);
 
 export const countTracks = (project: Project, kind: TrackKind): number =>
   project.tracks.reduce((n, t) => n + (t.kind === kind ? 1 : 0), 0);

@@ -3,6 +3,7 @@ import type { Scene, SceneLayer, SceneNode } from './contracts';
 import { effectDef } from './effect-defs';
 import { hasPicture } from './factory';
 import { clipEnd, sourceStep } from './ops/query';
+import { SUBTITLES, subtitleAt, subtitleEnd } from './subtitles';
 import type { Clip, EffectInstance, Project, Track } from './types';
 
 export { addKeyframe, ease, evalAnimated, moveKeyframe, removeKeyframe, setAnimated } from './animated';
@@ -11,9 +12,15 @@ export { evaluateAudio } from './evaluate-audio';
 /** Pictures are taken this far into the frame: container time stamps are rounded, so the exact start can miss. */
 const SAMPLE_POINT = 0.25;
 
-/** Frames; the end of the last clip on any track. */
+/** Frames; the end of the last clip on any track. Subtitles do not make the film longer. */
 export const projectDuration = (project: Project): number =>
   project.tracks.reduce((end, { clips }) => Math.max(end, clips.length ? clipEnd(clips.at(-1)!) : 0), 0);
+
+/** Frames; where the last thing on the timeline ends, for views that have to show all of it. */
+export function contentEnd(project: Project): number {
+  const last = project.subtitles?.items.at(-1);
+  return Math.max(projectDuration(project), last ? subtitleEnd(last) : 0);
+}
 
 /** Index of the clip at `frame`, -1 in a gap. */
 function clipIndexAt(track: Track, frame: number): number {
@@ -101,11 +108,23 @@ function nodeAt(project: Project, track: Track, frame: number): SceneNode | null
   };
 }
 
+function subtitleNode({ subtitles }: Project, frame: number): SceneNode[] {
+  const subtitle = subtitles && !subtitles.hidden ? subtitleAt(subtitles.items, frame) : null;
+  if (!subtitle?.text.trim()) return [];
+  const { id, text } = subtitle;
+  const content = { kind: 'subtitle' as const, text, style: subtitles!.style };
+  // One key for all: only one is shown at a time, so the next takes over the texture.
+  const layer: SceneLayer = {
+    clipId: id, key: SUBTITLES, content, x: 0, y: 0, scale: 1, rotation: 0, opacity: 1, fit: 'none', blend: 'normal', effects: [],
+  };
+  return [{ kind: 'layer', layer }];
+}
+
 export function evaluateScene(project: Project, frame: number): Scene {
   const { width, height, background } = project.settings;
   const nodes = project.tracks
     .filter((track) => track.kind === 'video' && !track.hidden)
     .reverse()
     .flatMap((track) => nodeAt(project, track, frame) ?? []);
-  return { frame, width, height, background, nodes };
+  return { frame, width, height, background, nodes: [...nodes, ...subtitleNode(project, frame)] };
 }

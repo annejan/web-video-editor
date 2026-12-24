@@ -205,6 +205,34 @@ export interface Marker {
   color: string;
 }
 
+/** One text on the subtitle track. */
+export interface Subtitle {
+  id: Id;
+  /** Timeline position, integer frame. */
+  start: number;
+  /** Integer frames, >= 1. */
+  duration: number;
+  /** Plain text of one or more lines, divided by \n. */
+  text: string;
+}
+
+/** The look of all subtitles. The lines are also divided where they would not fit between the side margins. */
+export interface SubtitleStyle extends Omit<TitleStyle, 'text'> {
+  position: 'top' | 'middle' | 'bottom';
+  /** Project pixels between the text and the top or bottom edge. */
+  margin: number;
+  /** Project pixels at the left and right that stay free. */
+  sideMargin: number;
+}
+
+export interface SubtitleTrack {
+  hidden: boolean;
+  locked: boolean;
+  style: SubtitleStyle;
+  /** Sorted by start; never overlapping. */
+  items: Subtitle[];
+}
+
 export interface Project {
   version: 1;
   id: Id;
@@ -214,4 +242,6 @@ export interface Project {
   /** Top to bottom as shown: all video tracks first (index 0 is drawn on top of the rest), then audio tracks. */
   tracks: Track[];
   markers: Marker[];
+  /** Absent in older projects and until the first subtitle is made. Drawn on top of everything. */
+  subtitles?: SubtitleTrack;
 }

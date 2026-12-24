@@ -1,16 +1,16 @@
 import type { Id, Project } from './types';
 
-/** Frames worth snapping to, sorted and unique: 0, clip edges, markers and the playhead. */
+/** Frames worth snapping to, sorted and unique: 0, edges of clips and subtitles, markers and the playhead. */
 export function snapPoints(
   project: Project, options: { excludeClipIds?: Iterable<Id>; playhead?: number } = {},
 ): number[] {
   const excluded = new Set(options.excludeClipIds);
   const points = new Set<number>([0]);
-  for (const track of project.tracks) {
-    for (const clip of track.clips) {
-      if (excluded.has(clip.id)) continue;
-      points.add(clip.start);
-      points.add(clip.start + clip.duration);
+  for (const spans of [...project.tracks.map((t) => t.clips), project.subtitles?.items ?? []]) {
+    for (const { id, start, duration } of spans) {
+      if (excluded.has(id)) continue;
+      points.add(start);
+      points.add(start + duration);
     }
   }
   for (const marker of project.markers) points.add(marker.frame);

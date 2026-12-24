@@ -4,6 +4,7 @@ import type { ClipboardData } from '../../src/core/contracts';
 import { EFFECT_DEFS } from '../../src/core/effect-defs';
 import { evaluateAudio, evaluateScene, projectDuration, setAnimated } from '../../src/core/evaluate';
 import { ops } from '../../src/core/ops';
+import { SUBTITLES } from '../../src/core/subtitles';
 import { framesToSeconds } from '../../src/core/time';
 import type { Clip, Id, Project } from '../../src/core/types';
 import { validateProject } from '../../src/persist/validate';
@@ -75,12 +76,14 @@ function randomStep(p: Project, random: () => number, clipboard: { data: Clipboa
   const clips = p.tracks.flatMap((t) => t.clips);
   const trackId = () => (random() < 0.15 || !p.tracks.length ? null : pick(p.tracks).id);
   const id = () => (clips.length ? pick(clips).id : 'none');
-  const some = () => Array.from({ length: int(1, 4) }, id);
+  const subtitles = p.subtitles?.items ?? [];
+  const subtitle = () => (subtitles.length ? pick(subtitles).id : 'none');
+  const some = () => Array.from({ length: int(1, 4) }, () => (random() < 0.2 ? subtitle() : id()));
   const step = (name: string, project: Project): Step => ({ name, project });
   const near = () => (clips.length && random() < 0.4 ? (random() < 0.5 ? pick(clips).start : pick(clips).start + pick(clips).duration) : int(0, 500));
 
   // Placing is given more weight while there is little on the timeline.
-  switch (clips.length < 6 ? int(0, 5) : int(0, 33)) {
+  switch (clips.length < 6 ? int(0, 5) : int(0, 38)) {
     case 0: case 1: case 2: case 3: {
       const sourceIn = random() < 0.5 ? undefined : random() * 9;
       return step('place', ops.placeAsset(p, {
@@ -104,7 +107,7 @@ function randomStep(p: Project, random: () => number, clipboard: { data: Clipboa
     case 20: case 21: return step('ripple delete', ops.deleteClips(p, { ids: some(), ripple: true }));
     case 22: return step('close gap', ops.closeGap(p, { trackId: pick(p.tracks)?.id ?? 'none', frame: int(0, 500) }));
     case 23: case 24:
-      return step('space', ops.insertSpace(p, { frame: near(), delta: int(-80, 80), trackId: random() < 0.5 ? undefined : (trackId() ?? undefined) }));
+      return step('space', ops.insertSpace(p, { frame: near(), delta: int(-80, 80), trackId: random() < 0.5 ? undefined : (trackId() ?? (random() < 0.5 ? SUBTITLES : undefined)) }));
     case 25: {
       if (!clipboard.data || random() < 0.5) {
         clipboard.data = deepFreeze(ops.copyClips(p, some()));
@@ -130,6 +133,15 @@ function randomStep(p: Project, random: () => number, clipboard: { data: Clipboa
       if (random() < 0.5 && p.tracks.length < 9) return step('track', ops.addTrack(p, pick(['video', 'audio']), random() < 0.5 ? undefined : int(-1, 9)));
       return step('track', p.tracks.length > 3 ? ops.removeTrack(p, pick(p.tracks).id) : p);
     }
+    case 33: case 34: return step('subtitle', ops.addSubtitle(p, { start: near(), duration: random() < 0.5 ? undefined : int(-3, 90), text: 'One\ntwo' }).project);
+    case 35: {
+      const items = Array.from({ length: int(0, 12) }, (_, n) => ({ start: int(-10, 500), duration: int(-1, 80), text: `Text ${n}` }));
+      return step('subtitles', ops.addSubtitles(p, { items, replace: random() < 0.3 }).project);
+    }
+    case 36: return step('trim subtitle', ops.trimSubtitle(p, { id: subtitle(), edge: pick(['start', 'end']), delta: int(-80, 80) }));
+    case 37:
+      if (random() < 0.7) return step('join subtitles', ops.joinSubtitles(p, subtitle()));
+      return step('subtitle track', ops.setSubtitleTrack(p, { locked: !p.subtitles?.locked && random() < 0.3, hidden: random() < 0.3 }));
     default:
       if (random() < 0.7) return step('marker', ops.addMarker(p, int(0, 500)));
       return step('rate', ops.setSettings(p, { fps: pick([{ num: 24, den: 1 }, { num: 25, den: 1 }, { num: 30000, den: 1001 }, { num: 60, den: 1 }]) }));
@@ -161,6 +173,7 @@ function run(seed: number, length: number, seen: Map<string, number>): void {
         const now = next.tracks.find((t) => t.id === old.id);
         if (old.locked && step.name !== 'rate' && (!now || (now.locked && now.clips !== old.clips))) throw new Error(`locked track ${old.name} was changed`);
       }
+      if (p.subtitles?.locked && next.subtitles?.locked && step.name !== 'rate' && next.subtitles.items !== p.subtitles.items) throw new Error('locked subtitles were changed');
       const places = new Map(next.tracks.flatMap((t) => t.clips.map((c) => [c.id, c] as const)));
       for (const [link, ids] of step.name === 'rate' || step.name === 'link' || mayTear(p, step.name) ? [] : syncedLinks(p)) {
         const origins = ids.flatMap((id) => {
@@ -199,7 +212,7 @@ describe('random editing', () => {
     const first = Number(process.env.RANDOM_SEED ?? 1);
     for (let seed = first; seed < first + runs; seed++) run(seed, 60, seen);
     // Every operation really changed something now and then.
-    if (runs >= 200) for (const name of ['place', 'move', 'trim', 'ripple trim', 'slip', 'split', 'ripple delete', 'close gap', 'space', 'paste', 'speed', 'rate']) {
+    if (runs >= 200) for (const name of ['place', 'move', 'trim', 'ripple trim', 'slip', 'split', 'ripple delete', 'close gap', 'space', 'paste', 'speed', 'rate', 'subtitle', 'subtitles', 'trim subtitle', 'join subtitles']) {
       expect(seen.get(name), name).toBeGreaterThan(20);
     }
   });

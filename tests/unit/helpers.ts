@@ -100,5 +100,14 @@ export function checkInvariants(p: Project, slack = 0): void {
       end = c.start + c.duration;
     }
   }
+  let end = 0;
+  for (const s of p.subtitles?.items ?? []) {
+    const problem = (text: string) => new Error(`subtitle ${s.start}+${s.duration}: ${text}`);
+    if (ids.has(s.id)) throw problem('duplicate id');
+    ids.add(s.id);
+    if (![s.start, s.duration].every(Number.isSafeInteger) || s.duration < 1) throw problem('not whole frames');
+    if (s.start < end) throw problem(`overlaps the one before it, which ends at ${end}`);
+    end = s.start + s.duration;
+  }
   for (const [id, link] of links) if (link.count < 2 && !link.locked) throw new Error(`link ${id} has one clip`);
 }

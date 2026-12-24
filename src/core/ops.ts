@@ -3,6 +3,7 @@ import * as arrange from './ops/arrange';
 import * as place from './ops/place';
 import * as project from './ops/project';
 import * as properties from './ops/properties';
+import * as subtitles from './ops/subtitles';
 
 export { MAX_SPEED, MIN_SPEED } from './ops/arrange';
 export { canKeepPitch, clipEnd, findClip, linkedClips, maxClipDuration } from './ops/query';
@@ -13,6 +14,7 @@ export type { ClipLocation } from './ops/query';
  * - Linked clips move, slip and change speed by one common amount, the most that all of them allow. If one is on a
  *   locked track, none of them does. Trimming takes along the partners whose edge is at the same frame.
  * - Shifting whole tracks (ripple, insert, spacer) leaves locked tracks where they are.
+ * - Subtitles go along with what is shifted, see `ops/subtitle-time.ts`. They give way to each other, never overwrite.
  * - Only a new frame rate changes clips on locked tracks: all positions are counted in frames.
  */
 export const ops: Ops = {
@@ -53,4 +55,12 @@ export const ops: Ops = {
   moveEffect: properties.moveEffect,
   unlinkClips: properties.unlinkClips,
   linkClips: properties.linkClips,
+
+  addSubtitle: subtitles.addSubtitle,
+  addSubtitles: subtitles.addSubtitles,
+  setSubtitleText: subtitles.setSubtitleText,
+  trimSubtitle: subtitles.trimSubtitle,
+  joinSubtitles: subtitles.joinSubtitles,
+  setSubtitleStyle: subtitles.setSubtitleStyle,
+  setSubtitleTrack: subtitles.setSubtitleTrack,
 };
