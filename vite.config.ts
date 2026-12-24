@@ -1,5 +1,6 @@
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vitest/config';
+import { releaseInfo, releaseInfoPlugin } from './build/release-info.ts';
 
 // The exact policy vidr.nl sends. `vite preview` serves the build under it, so the
 // end-to-end tests fail if the app starts to need something the site forbids.
@@ -13,7 +14,8 @@ export const PRODUCTION_HEADERS = {
 
 export default defineConfig({
   base: '/editor/',
-  plugins: [react()],
+  plugins: [react(), releaseInfoPlugin()],
+  define: { __RELEASE__: JSON.stringify(releaseInfo) },
   build: {
     target: 'es2023',
     // Never inline assets as data: URLs, the policy blocks them.

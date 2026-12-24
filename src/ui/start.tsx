@@ -5,6 +5,7 @@ import type { Project } from '../core/types';
 import { removeOldExports } from '../export';
 import { media } from '../media';
 import { autosave, DamagedProjectError, loadLast, ProjectBusyError } from '../persist';
+import { RELEASE } from '../version';
 import { App } from './App';
 import { pruneMedia } from './bin/forget';
 import { openDialog, toast, toastError } from './components/ui-state';
@@ -16,7 +17,7 @@ import { player } from './services';
 declare global {
   interface Window {
     /** For the end-to-end tests. */
-    __vidr: { store: typeof store; media: typeof media; player: typeof player; ops: typeof ops };
+    __vidr: { store: typeof store; media: typeof media; player: typeof player; ops: typeof ops; version: string };
   }
 }
 
@@ -39,7 +40,7 @@ export async function start(root: Root): Promise<void> {
   load(last ?? ops.createProject());
   autosave(store, (error) => toastError('The project could not be saved in this browser. Save it to a file.', error));
   installKeys(runShortcut);
-  window.__vidr = { store, media, player, ops };
+  window.__vidr = { store, media, player, ops, version: RELEASE.version };
   root.render(<App />);
   // Not while the page is starting: this reads all stored projects.
   setTimeout(() => {

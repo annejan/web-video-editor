@@ -1,4 +1,5 @@
 import type { Project } from '../core/types';
+import { RELEASE } from '../version';
 import { ProjectFormatError, validateProject } from './validate';
 
 /** A project of this size would hold hundreds of thousands of clips; anything larger is some other file. */
@@ -17,7 +18,8 @@ function fileName(name: string): string {
 export const projectFile = (name: string, content: unknown): File =>
   new File([JSON.stringify(content, null, 1)], fileName(name), { type: 'application/json' });
 
-export const toFile = (project: Project): File => projectFile(project.name, project);
+/** `savedWith` is only there to tell where a file came from. It is not part of the project and is dropped on opening. */
+export const toFile = (project: Project): File => projectFile(project.name, { savedWith: `vidr editor ${RELEASE.version}`, ...project });
 
 /** Whether two versions of a project have the same content. */
 export function sameProject(a: Project, b: Project): boolean {

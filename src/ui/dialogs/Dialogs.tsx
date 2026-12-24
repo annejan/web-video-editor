@@ -1,4 +1,5 @@
 import { Fragment } from 'react';
+import { RELEASE, versionText } from '../../version';
 import { Dialog } from '../components/Dialog';
 import { closeDialog, type Question, ui, useUi } from '../components/ui-state';
 import { Logo } from '../icons';
@@ -79,6 +80,8 @@ function ShortcutsDialog() {
   );
 }
 
+const SOURCE = 'https://github.com/annejan/web-video-editor';
+
 function AboutDialog() {
   return (
     <Dialog title="About" onClose={closeDialog}>
@@ -86,11 +89,18 @@ function AboutDialog() {
         <Logo size={44} />
         <div>
           <p><strong>vidr editor</strong></p>
+          <p className="selectable">Version {versionText}</p>
           <p>A video editor with many tracks that runs entirely in your browser.</p>
           <p>Everything stays on this computer. Your files are not uploaded, there is no account, and nothing you do here is measured.</p>
           <p>Projects are saved in this browser as you work. The files themselves stay where they are.</p>
           <p>
-            <a href="https://github.com/annejan/web-video-editor" target="_blank" rel="noreferrer">Source code on GitHub</a>, MIT licence.
+            <a href={`${SOURCE}/blob/main/CHANGELOG.md`} target="_blank" rel="noreferrer">What is new</a>
+            {' · '}
+            <a href={`${SOURCE}/issues/new/choose`} target="_blank" rel="noreferrer">Report a problem</a>
+            {' · '}
+            <a href={RELEASE.commit ? `${SOURCE}/tree/${RELEASE.commit}` : SOURCE} target="_blank" rel="noreferrer">Source code</a>
+            {' · '}
+            <a href={`${import.meta.env.BASE_URL}licences.txt`} target="_blank" rel="noreferrer">Licences</a>
           </p>
         </div>
       </div>
