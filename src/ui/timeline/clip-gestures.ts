@@ -185,7 +185,8 @@ export function slipGesture(ev: PointerEvent, { clip }: PlacedClip, onClick: () 
       if (held) return showHeld(p, held);
       result = ops.slipClip(project, { id: clip.id, delta: -p.delta });
       const after = clipOf(result, clip.id);
-      const moved = after?.kind === 'media' ? after.sourceIn - clip.sourceIn : 0;
+      // Later in the clip's own direction is a plus.
+      const moved = after?.kind === 'media' ? (after.sourceIn - clip.sourceIn) * (clip.reversed ? -1 : 1) : 0;
       const frames = Math.round((moved * project.settings.fps.num) / project.settings.fps.den);
       setLive({
         gesture: 'slip', preview: result, ghosts,
