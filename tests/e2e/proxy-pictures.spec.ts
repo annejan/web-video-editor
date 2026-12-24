@@ -75,6 +75,18 @@ for (const { name, file, make, size: [width, height] } of cases) {
   });
 }
 
+test('a picture so small that Chrome cannot read its own H.264 of it', async ({ editor, page }, info) => {
+  const path = info.outputPath('icon.mp4');
+  ffmpeg(...card('96x64', '25'), ...X264, path);
+  await importFile(editor, path);
+  await makeProxy(editor, 'icon.mp4');
+  for (const { original, proxy, mean } of await compare(page, 'icon.mp4', [0, 1.02, 0.5])) {
+    expect(proxy).toEqual({ ...original, small: true });
+    expect(mean).toBeLessThan(6);
+  }
+  await expect(mark(editor, 'icon.mp4')).toBeVisible();
+});
+
 async function refuse(editor: Editor, name: string, why: RegExp): Promise<void> {
   await editor.asset(name).click({ button: 'right' });
   await editor.page.getByRole('menuitem', { name: /^Make proxy/ }).click();

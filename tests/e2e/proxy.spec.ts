@@ -4,7 +4,7 @@ import { fullPicture, mediaPath } from './media';
 import { installMicrophone } from './microphone';
 import { exportFile, numbersIn, run } from './numbered';
 import {
-  ffmpeg, forgetSeen, importFile, makeProxy, makeStriped, mark, seen, storedProxies, STRIPED, watchStriped,
+  compare, ffmpeg, forgetSeen, importFile, makeProxy, makeStriped, mark, seen, storedProxies, STRIPED, watchStriped,
 } from './proxy';
 
 /** Small copies of heavy videos: when they are used, how they are made, and what becomes of them. */
@@ -231,6 +231,13 @@ test('a proxy goes when its file is replaced by another', async ({ editor, page 
   await page.reload();
   await expect(editor.bin.getByText('One file is missing.')).toBeVisible();
   await expect(mark(editor, 'film.mp4')).toHaveCount(0);
+  // The missing file does not stand in the way of others.
+  await importFile(editor, mediaPath('rgb.mp4'));
+  await editor.asset('rgb.mp4').click();
+  await page.keyboard.press('Control+a');
+  await editor.asset('rgb.mp4').click({ button: 'right' });
+  await expect(page.getByRole('menuitem', { name: /^Make one proxy/ })).toBeEnabled();
+  await page.keyboard.press('Escape');
   const other = info.outputPath('other/film.mp4');
   await mkdir(info.outputPath('other'));
   card(other, 2, '-vf', 'negate');
@@ -330,14 +337,80 @@ test('two tabs make one at a time', async ({ editor, page, context }, info) => {
   }
   let both = 0;
   await expect.poll(async () => {
-    const states = [(await jobs(editor))[0]?.state, (await jobs(other))[0]?.state];
-    if (states.every((state) => state === 'making' || state === 'paused')) both++;
-    return states.every((state) => state === undefined);
+    const [one, two] = [(await jobs(editor))[0], (await jobs(other))[0]];
+    // The second may begin while the first tab still reads what is ready, but does not get anywhere before it has.
+    if ([one, two].every((job) => job !== undefined && job.state !== 'waiting' && job.share > 0 && job.share < 0.9)) both++;
+    return !one && !two;
   }, { intervals: [50], timeout: 60_000 }).toBe(true);
   expect(both).toBe(0);
   await expect(mark(editor, 'film.mp4')).toBeVisible();
   await expect(mark(other, 'film.mp4')).toBeVisible();
   expect((await storedProxies(page)).length).toBe(4);
+});
+
+test('it gives way to another tab when its own has been hidden for long', async ({ page, context }, info) => {
+  // Browsers let the timers of such a page run once a minute.
+  await page.addInitScript(() => {
+    const { setInterval } = window;
+    window.setInterval = ((fn: () => void, ms: number) => setInterval(fn, ms < 1000 ? 60_000 : ms)) as typeof window.setInterval;
+  });
+  const editor = new Driver(page);
+  await editor.open();
+  card(info.outputPath('film.mp4'), 40);
+  await importFile(editor, info.outputPath('film.mp4'));
+  const second = await context.newPage();
+  await second.addInitScript(withoutPickers);
+  const other = new Driver(second);
+  await other.open();
+  await other.importRgb();
+  await other.place('rgb.mp4', 1, 0);
+  await editor.asset('film.mp4').click({ button: 'right' });
+  await page.getByRole('menuitem', { name: /^Make proxy/ }).click();
+  await expect.poll(async () => (await jobs(editor))[0]?.share ?? 0, { intervals: [50] }).toBeGreaterThan(0);
+  await second.evaluate(() => window.__vidr.player.play(1));
+  await page.waitForTimeout(500);
+  const { share } = (await jobs(editor))[0]!;
+  await page.waitForTimeout(1000);
+  expect((await jobs(editor))[0]!.share).toBe(share);
+  await second.evaluate(() => window.__vidr.player.pause());
+  await expect.poll(async () => (await jobs(editor))[0]!.share, { intervals: [50] }).toBeGreaterThan(share);
+});
+
+test('undoing an import stops its proxy', async ({ editor, page }, info) => {
+  card(info.outputPath('film.mp4'), 20);
+  await importFile(editor, info.outputPath('film.mp4'));
+  await editor.asset('film.mp4').click({ button: 'right' });
+  await page.getByRole('menuitem', { name: /^Make proxy/ }).click();
+  await expect.poll(async () => (await jobs(editor))[0]?.state).toBe('making');
+  await page.keyboard.press('Control+z');
+  await expect(making(editor)).toHaveCount(0);
+  await expect.poll(() => storedProxies(page)).toEqual([]);
+});
+
+test.describe('when the graphics card fails', () => {
+  test.use({ allowedErrors: async ({}, use) => { await use([/CONTEXT_LOST|context lost/i]); } });
+  for (const paused of [false, true]) {
+    test(`the proxy has the right pictures all the same${paused ? ', also after a rest' : ''}`, async ({ editor, page, context }, info) => {
+      card(info.outputPath('film.mp4'), 12);
+      await editor.importRgb();
+      await editor.place('rgb.mp4', 1, 0);
+      await importFile(editor, info.outputPath('film.mp4'));
+      await editor.asset('film.mp4').click({ button: 'right' });
+      await page.getByRole('menuitem', { name: /^Make proxy/ }).click();
+      await expect.poll(async () => (await jobs(editor))[0]?.share ?? 0, { intervals: [50] }).toBeGreaterThan(0.1);
+      if (paused) {
+        await page.evaluate(() => window.__vidr.player.play(1));
+        await expect.poll(async () => (await jobs(editor))[0]?.state, { intervals: [50] }).toBe('paused');
+      }
+      const cdp = await context.newCDPSession(page);
+      await cdp.send('Browser.crashGpuProcess').catch(() => undefined);
+      if (paused) await page.evaluate(() => window.__vidr.player.pause());
+      await expect(mark(editor, 'film.mp4')).toBeVisible({ timeout: 90_000 });
+      const pictures = await compare(page, 'film.mp4', Array.from({ length: 72 }, (_, i) => i / 6));
+      expect(pictures.filter(({ original, proxy, mean }) => !proxy.small || proxy.timestamp !== original.timestamp || mean > 5)).toEqual([]);
+      expect((await storedProxies(page)).length).toBe(2);
+    });
+  }
 });
 
 test('files that are deleted from every project lose their proxy', async ({ editor, page }, info) => {
