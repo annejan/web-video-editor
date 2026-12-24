@@ -6,8 +6,11 @@ import { media } from '../../media';
 import {
   claimProject, DamagedProjectError, fromFile, openProject, ProjectBusyError, releaseProject, sameProject, storedFile, toFile, unsavedProjects,
 } from '../../persist';
+import { download } from '../components/download';
 import { attempt, isAbort, toast, toastError, ui } from '../components/ui-state';
 import { clipPlayer, player } from '../services';
+import { recorder } from '../voice/recorder';
+import { remindOfRecordings } from '../voice/save';
 
 /** New, open and save: everything that replaces or writes the whole project. */
 
@@ -30,6 +33,10 @@ export function load(project: Project): void {
 
 /** Goes on to another project. Asks first when the open one could not be stored; otherwise nothing is lost. */
 function leaving(go: () => void): void {
+  if (recorder.busy) {
+    toast('Stop the recording first.', 'error');
+    return;
+  }
   const { project } = store.getState();
   if (!unsavedProjects.get().some((p) => p.id === project.id)) {
     go();
@@ -117,15 +124,6 @@ async function knownVersion(id: Id): Promise<Project | null | undefined> {
 
 export const isProjectFile = (file: File): boolean => /\.vidr\.json$/i.test(file.name);
 
-export function download(file: File): void {
-  const url = URL.createObjectURL(file);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = file.name;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 60_000);
-}
-
 /** Asks for a place the first time and writes to the same file after that. */
 export const saveToFile = (): void => saveProject(store.getState().project);
 export const saveToFileAs = (): void => saveProject(store.getState().project, true);
@@ -135,6 +133,7 @@ export function saveProject(project: Project, askAgain = false): void {
   const picker = (window as PickerWindow).showSaveFilePicker;
   if (!picker) {
     download(file);
+    remindOfRecordings(project);
     return;
   }
   attempt('The project could not be saved.', async () => {
@@ -151,5 +150,6 @@ export function saveProject(project: Project, askAgain = false): void {
     }
     handles.set(project.id, handle);
     toast(`Saved to ${handle.name}.`);
+    remindOfRecordings(project);
   });
 }

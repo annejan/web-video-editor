@@ -8,7 +8,7 @@ import { Dialog } from '../components/Dialog';
 import { formatBytes, formatDuration } from '../components/format';
 import { closeDialog, isAbort, toastError, useUi } from '../components/ui-state';
 import { Icon } from '../icons';
-import { download } from '../menu/project-files';
+import { download } from '../components/download';
 import { player } from '../services';
 import { useEditor } from '../useEditor';
 import { allowed, audioBitrate, type ExportForm, fromPreset, inShape, mimeOf, type Preset, PRESETS, toOptions, videoBitrate } from './export-presets';

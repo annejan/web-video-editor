@@ -10,6 +10,7 @@ import { keyLabel, type ShortcutId, tip } from '../keys';
 import { useEditor } from '../useEditor';
 import { addColour, addTitle, addTrack, hasClipboard, linkSelection, runShortcut, unlinkSelection } from './actions';
 import './menu.css';
+import { recordingsOf, saveRecordings } from '../voice/save';
 import { newProject, openFromFile, saveProject, saveToFileAs } from './project-files';
 
 const MENUS = ['Project', 'Edit', 'Add', 'View', 'Help'] as const;
@@ -27,6 +28,7 @@ export function MenuBar() {
   const several = useEditor((s) => s.selection.length > 1);
   const empty = useEditor((s) => projectDuration(s.project) === 0);
   const snapping = useEditor((s) => s.snapping);
+  const recordings = useEditor((s) => recordingsOf(s.project).length);
 
   const show = (menu: MenuName) => {
     const box = buttons.current.get(menu)?.getBoundingClientRect();
@@ -46,6 +48,7 @@ export function MenuBar() {
       'separator',
       item('save', 'Save to file'),
       { label: 'Save to file as…', run: saveToFileAs },
+      { label: 'Save recordings…', disabled: recordings === 0, run: () => saveRecordings() },
       'separator',
       { label: 'Import media…', run: pickAndImport },
       { label: 'Project settings…', run: () => openDialog('settings') },
@@ -70,6 +73,7 @@ export function MenuBar() {
     Add: [
       { label: 'Title', run: () => addTitle() },
       { label: 'Colour', run: addColour },
+      item('voice-over', 'Voice-over…'),
       'separator',
       { label: 'Video track', run: () => addTrack('video') },
       { label: 'Audio track', run: () => addTrack('audio') },

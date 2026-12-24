@@ -13,6 +13,8 @@ import { installKeys } from './keys';
 import { runShortcut } from './menu/actions';
 import { load, reportDamaged } from './menu/project-files';
 import { player } from './services';
+import { installRecordingKeys } from './voice/actions';
+import { guardRecording, offerInterrupted } from './voice/recorder';
 
 declare global {
   interface Window {
@@ -40,8 +42,11 @@ export async function start(root: Root): Promise<void> {
   load(last ?? ops.createProject());
   autosave(store, (error) => toastError('The project could not be saved in this browser. Save it to a file.', error));
   installKeys(runShortcut);
+  installRecordingKeys();
+  guardRecording();
   window.__vidr = { store, media, player, ops, version: RELEASE.version };
   root.render(<App />);
+  void offerInterrupted();
   // Not while the page is starting: this reads all stored projects.
   setTimeout(() => {
     void pruneMedia();

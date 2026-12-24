@@ -32,10 +32,13 @@ export interface UiState {
   importing: { done: number; total: number } | null;
   /** The title whose text gets the keyboard as soon as it is on the screen. */
   titleToEdit: Id | null;
+  /** The voice-over recorder is shown, in the place of the properties. */
+  voiceOver: boolean;
 }
 
 let state: UiState = {
   dialog: null, question: null, toasts: [], range: { in: null, out: null }, binSelection: [], importing: null, titleToEdit: null,
+  voiceOver: false,
 };
 const listeners = new Set<() => void>();
 
