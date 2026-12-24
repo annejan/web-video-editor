@@ -60,7 +60,7 @@ export function ExportSettings({ form, caps, settings, onChange, marked, onlyMar
         )}
       </Row>
       {form.audio === 'opus' && (form.container === 'mp4' || form.container === 'mov') && (
-        <p className="hint export-note">{container?.audio.includes('aac') ? '' : 'This browser cannot make AAC sound. '}An {form.container.toUpperCase()} file with Opus plays in browsers and most players, but not in QuickTime and on some televisions.</p>
+        <p className="hint export-note">An {form.container.toUpperCase()} file with Opus plays in browsers and most players, but not in QuickTime and on some televisions.{container?.audio.includes('aac') ? ' AAC plays everywhere.' : ''}</p>
       )}
       {form.video && (
         <>
