@@ -29,7 +29,7 @@ interface Layout {
 const DEFAULTS: Layout = { bin: 280, inspector: 300, clip: 0.46, upper: 0.54 };
 const BAR = 5;
 const MENU = 36;
-const MIN = { bin: 190, inspector: 250, monitor: 300, upper: 230, timeline: 150, timelineWidth: 420, scopes: 230 };
+const MIN = { bin: 190, inspector: 250, monitor: 300, upper: 230, timeline: 150, timelineWidth: 540, scopes: 230 };
 const SCOPES_WIDTH = 340;
 
 const isLayout = (v: unknown): boolean =>

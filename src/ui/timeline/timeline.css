@@ -38,6 +38,7 @@
   overflow: hidden;
   background: var(--panel);
   border-bottom: 1px solid var(--line);
+  container-type: inline-size;
 }
 .tl-group { display: flex; align-items: center; gap: 1px; padding-right: 6px; border-right: 1px solid var(--line); }
 .tl-button {
@@ -79,6 +80,10 @@
 .tl-timecode:hover, input.tl-timecode { border-color: var(--line); background: var(--bg); }
 .tl-zoom { padding-right: 0; border-right: 0; }
 .tl-zoom input { width: 120px; margin: 0 4px; background: none; accent-color: var(--link); }
+/* Next to the scopes in a small window: the buttons behind the slider have to stay in reach. */
+@container (width < 610px) {
+  .tl-zoom input { width: 48px; }
+}
 
 /* Ruler */
 .tl-ruler { position: relative; overflow: hidden; background: var(--panel); border-bottom: 1px solid var(--line); touch-action: none; }

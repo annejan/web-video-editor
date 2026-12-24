@@ -189,3 +189,17 @@ test('opens and closes, by mouse, menu and keyboard, and stays as it was', async
   await expect(editor.timeline).toBeVisible();
   await expect(scopes(editor)).toHaveCount(0);
 });
+
+test('leaves the tools of the timeline in reach in a small window', async ({ editor, page }) => {
+  await page.setViewportSize({ width: 800, height: 600 });
+  await toggle(editor).click();
+  const split = page.getByRole('separator', { name: 'Width of the scopes' });
+  for (const key of ['Home', 'End']) {
+    await split.press(key);
+    const box = (await editor.timeline.boundingBox())!;
+    for (const name of ['Zoom in', 'Fit the whole timeline']) {
+      const button = (await editor.timeline.getByRole('button', { name, exact: true }).boundingBox())!;
+      expect(button.x + button.width, `${name}, ${key}`).toBeLessThanOrEqual(box.x + box.width);
+    }
+  }
+});
