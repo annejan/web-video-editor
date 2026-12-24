@@ -74,7 +74,7 @@ export class VideoStream implements DecoderOwner {
     const { held } = this;
     // A freeze frame asks for the same picture all the time, whatever there is around it.
     if (held && pace?.step === 0 && t >= held.from && t < held.until) return held.frame;
-    if ((pace && pace.step < 0) || this.backward?.has(t)) return this.frameBackwards(t, pace ?? { step: 0 }, hurry);
+    if ((pace && pace.step < 0) || this.backward?.has(t)) return this.frameBackwards(t, pace ?? { step: 0, live: 0 }, hurry);
     this.closeBackward();
     const backwards = held !== null && t < held.from && held.from - t <= STEP_BACK;
     if (held && !this.run && t >= held.from && t < held.until) return held.frame;

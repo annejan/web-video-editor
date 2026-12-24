@@ -39,6 +39,8 @@ export class Passage<P extends Decoded> {
   lastTime = 0;
   /** Milliseconds until the first picture was there. */
   wait = 0;
+  /** Up to where it can still be shown: what has been shown is given back. */
+  to: number;
   /** In order of time. */
   private readonly kept: { picture: P; until: number }[] = [];
   private thinned = false;
@@ -49,9 +51,10 @@ export class Passage<P extends Decoded> {
    * a grid only those pictures are kept that are shown at one of its times.
    */
   constructor(
-    private readonly source: AsyncGenerator<P, void, unknown>, readonly key: number, public from: number, readonly to: number,
-    private readonly grid: Grid | null, private readonly owner: PassageOwner<P>,
+    private readonly source: AsyncGenerator<P, void, unknown>, readonly key: number, public from: number,
+    private readonly end: number, private readonly grid: Grid | null, private readonly owner: PassageOwner<P>,
   ) {
+    this.to = end;
     void this.fill();
   }
 
@@ -83,7 +86,11 @@ export class Passage<P extends Decoded> {
   /** Gives back the pictures that are only shown after `t`. The first one of a film also stands for the time before it. */
   release(t: number): void {
     const always = this.from === -Infinity ? 1 : 0;
-    while (this.kept.length > always && this.kept.at(-1)!.picture.timestamp > t) this.kept.pop()!.picture.close();
+    while (this.kept.length > always && this.kept.at(-1)!.picture.timestamp > t) {
+      const { picture } = this.kept.pop()!;
+      this.to = picture.timestamp;
+      picture.close();
+    }
   }
 
   close(): void {
@@ -106,7 +113,10 @@ export class Passage<P extends Decoded> {
           continue;
         }
         const { done, value } = await this.source.next();
-        if (done) break;
+        if (done) {
+          this.settle(this.end);
+          break;
+        }
         if (this.closed) {
           value.close();
           break;
@@ -118,7 +128,6 @@ export class Passage<P extends Decoded> {
         }
         this.owner.changed();
       }
-      this.settle(this.to);
       this.done = true;
     } catch (error) {
       this.failure = { error };
@@ -131,13 +140,14 @@ export class Passage<P extends Decoded> {
     const { timestamp } = picture;
     this.settle(timestamp);
     if (this.count > 0 && timestamp > this.owner.position) {
+      this.to = timestamp;
       picture.close();
       return false;
     }
     if (this.count++ === 0) this.firstTime = timestamp;
     this.lastTime = timestamp;
     this.owner.took(picture);
-    this.kept.push({ picture, until: this.to });
+    this.kept.push({ picture, until: this.end });
     // A film with irregular times can have more pictures in a stretch than expected: the later ones are shown first.
     while (this.kept.length > Math.max(1, this.owner.limit())) {
       this.kept.shift()!.picture.close();

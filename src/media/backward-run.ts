@@ -96,7 +96,7 @@ export class BackwardRun<P extends Decoded> implements PassageOwner<P> {
         const passage = this.passages.find((p) => p.covers(t));
         const shown = passage?.find(t);
         if (shown === null) return null;
-        if (shown && (shown.exact || restarted || pace.live !== undefined)) {
+        if (shown && (shown.exact || restarted || pace.live)) {
           void this.lookAhead();
           return shown;
         }
@@ -107,8 +107,9 @@ export class BackwardRun<P extends Decoded> implements PassageOwner<P> {
           await this.turn();
           continue;
         }
-        // A jump, or a picture that was left out because it was not expected to be needed.
-        this.closeAll();
+        // Pictures that a full passage had to drop leave a gap, which is filled. Otherwise this is a jump, or a picture
+        // that was left out because it was not expected to be needed.
+        if (passage || !this.isGap(t)) this.closeAll();
         await this.plan();
         restarted = this.passages.length > 0;
       }
@@ -189,13 +190,32 @@ export class BackwardRun<P extends Decoded> implements PassageOwner<P> {
 
   private wantsMore(): boolean {
     const { passages } = this;
-    return passages[0]?.done === true && passages.length < MOST_OPEN && passages.at(-1)!.from !== -Infinity
-      && passages.filter((p) => p.count === 0 && !p.done && !p.failure).length < AT_ONCE;
+    if (!passages[0]?.done || passages.filter((p) => p.count === 0 && !p.done && !p.failure).length >= AT_ONCE) return false;
+    return this.nextPlace() < passages.length || (passages.length < MOST_OPEN && passages.at(-1)!.from !== -Infinity);
   }
 
-  /** Opens the passage before the ones there are, or the first one. */
+  /** Whether the passage that is next begins shortly before `t`, and nothing covers what is in between. */
+  private isGap(t: number): boolean {
+    const next = this.passages[0];
+    return next !== undefined && t >= next.to && t - next.to < this.share() * Math.max(this.pictureSeconds, Math.abs(this.pace.step));
+  }
+
+  /**
+   * The place in the list for the next passage: after the last one, unless one that is done had to drop pictures that
+   * the one after it does not have either.
+   */
+  private nextPlace(): number {
+    const { passages, position } = this;
+    if (passages[0] && position >= passages[0].to) return 0;
+    const dropped = passages.findIndex((p, i) => p.done && i + 1 < passages.length && passages[i + 1]!.to < p.from);
+    return dropped < 0 ? passages.length : dropped + 1;
+  }
+
+  /** Opens the passage that is wanted next. */
   private async plan(): Promise<void> {
-    const after = this.passages.at(-1);
+    const place = this.nextPlace();
+    const after = this.passages[place - 1];
+    const next = this.passages[place];
     const { position } = this;
     const to = after?.from ?? position + EDGE;
     const share = this.share();
@@ -209,10 +229,11 @@ export class BackwardRun<P extends Decoded> implements PassageOwner<P> {
     const nearKey = key !== null && to - length - key < length * NEAR_KEY;
     // The first picture of the film also stands for the time before it.
     const isFirst = key === null || (nearKey && (await this.source.keyBefore(key - EDGE)) === null);
-    const from = isFirst ? -Infinity : nearKey ? key : to - length;
-    if (this.closed || this.passages.at(-1) !== after || (!after && this.position !== position)) return;
+    const from = Math.max(next?.to ?? -Infinity, isFirst ? -Infinity : nearKey ? key : to - length);
+    if (this.closed || this.nextPlace() !== place || this.passages[place - 1] !== after || this.passages[place] !== next) return;
+    if (!after && this.position !== position) return;
     const grid: Grid | null = spacing > 0 ? { base: this.position, spacing } : null;
-    this.passages.push(new Passage(this.source.open(from, to), key ?? from, from, to, grid, this));
+    this.passages.splice(place, 0, new Passage(this.source.open(from, to), key ?? from, from, to, grid, this));
   }
 
   /** 1 when decoding can keep up with playback, 2 when every other picture has to be left out, and so on. */

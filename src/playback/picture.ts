@@ -107,7 +107,7 @@ export class Picture {
     this.loader ??= new SceneLoader(this.deps.media.createFrameSource());
     // Missing or damaged files leave their layer empty; the media module reports the state of the file.
     const { scene, frames, upcoming, late } = await this.loader.load(project, frame, {
-      lookAhead, rate: rate || 1, live: rate !== 0, latestOnly: true, hurry: hurry.signal, ...(lookAhead !== 0 && { patience: PATIENCE }),
+      lookAhead, rate: rate || 1, live: rate, latestOnly: true, hurry: hurry.signal, ...(lookAhead !== 0 && { patience: PATIENCE }),
     });
     this.current = null;
     const { compositor } = this;

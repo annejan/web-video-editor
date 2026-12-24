@@ -23,6 +23,8 @@ class FakeFilm implements BackwardSource<Decoded> {
   constructor(private readonly o: Options) {}
 
   room(): number { return this.o.room; }
+  /** Another stream takes its part of the memory, or gives it back. */
+  share(room: number): void { this.o.room = room; }
   seen(): void {}
 
   async keyBefore(t: number): Promise<number | null> {
@@ -156,6 +158,48 @@ describe('BackwardRun', () => {
     expect(late).toBe(0);
     expect(shown).toEqual(Array.from({ length: 700 }, (_, i) => 890 - i).filter((n) => shown.includes(n)));
     expect(shown.length).toBeGreaterThan(690);
+  });
+
+  it.each([[86, 43], [86, 51], [60, 30]])('goes on without a stop when it has room for %d pictures and then for %d', async (room, less) => {
+    for (const when of [850, 800, 760, 700]) {
+      const film = new FakeFilm({ times: regular(900), group: 250, room, speed: 500 });
+      const run = new BackwardRun(film, 1 / 30);
+      const read = async (n: number, pace: Pace): Promise<number> => {
+        const before = performance.now();
+        let time: number | undefined;
+        void run.read(at(n), pace).then((found) => { time = found!.picture.timestamp; });
+        while (time === undefined) await vi.advanceTimersByTimeAsync(1);
+        expect(time).toBe(n / 30);
+        return performance.now() - before;
+      };
+      // At rest first.
+      await read(899, { ...BACK, live: 0 });
+      await vi.advanceTimersByTimeAsync(500);
+      for (let n = 898; n > 300; n--) {
+        if (n === when) film.share(less);
+        const wait = await read(n, { ...BACK, live: -1 });
+        expect(wait, `picture ${n}, less room from ${when} on`).toBeLessThan(40);
+        await vi.advanceTimersByTimeAsync(33 - wait);
+      }
+      run.close();
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(film.held).toBe(0);
+    }
+  });
+
+  it('shows the right pictures again after a jump over a few that were shown already', async () => {
+    const film = new FakeFilm({ times: regular(600), group: 250, room: 60 });
+    const run = new BackwardRun(film, 1 / 30);
+    const live = { ...BACK, live: -1 };
+    for (const [from, to] of [[590, 560], [575, 540], [541, 380], [420, 300]] as const) {
+      for (let n = from; n > to; n--) {
+        expect((await run.read(at(n), live))!.picture.timestamp).toBe(n / 30);
+        await vi.advanceTimersByTimeAsync(1);
+      }
+    }
+    run.close();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(film.held).toBe(0);
   });
 
   it('leaves pictures out at an even pace when decoding cannot keep up with playback', async () => {

@@ -290,7 +290,7 @@ export interface Pace {
   step: number;
   /**
    * Source seconds per second of real time, for playback: a picture from close by is then better than a late one.
-   * Without it every picture is the right one.
+   * 0 while playback is only expected. Without it, as in an export, or at 0 every picture is the right one.
    */
   live?: number;
 }

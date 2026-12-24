@@ -26,8 +26,8 @@ export interface LoadOptions {
   lookAhead?: number;
   /** Frames from this load to the next one: 1 by default, more for faster playback and negative backwards. */
   rate?: number;
-  /** For playback in real time, where a picture from close by is better than a late one. */
-  live?: boolean;
+  /** The speed of playback in real time, where a picture from close by is better than a late one; 0 when it rests. */
+  live?: number;
   latestOnly?: boolean;
   /** Milliseconds after which a layer that already has a picture is drawn with that one again. */
   patience?: number;
@@ -50,7 +50,7 @@ export class SceneLoader {
 
   /** The pictures stay valid until the next load(). */
   async load(project: Project, frame: number, options: LoadOptions = {}): Promise<LoadedScene> {
-    const { lookAhead = 0, rate = 1, live = false, latestOnly = false, patience, hurry, onMissing } = options;
+    const { lookAhead = 0, rate = 1, live, latestOnly = false, patience, hurry, onMissing } = options;
     const scene = evaluateScene(project, frame);
     const streams = streamKeys(project);
     const layers = layersOf(scene.nodes).flatMap(({ key, content }) =>
@@ -58,7 +58,7 @@ export class SceneLoader {
     const keep = new Set(layers.map((l) => l.streamKey));
     const upcoming = new Map<string, DecodedFrame>();
     const fps = fpsValue(project.settings.fps);
-    const paceOf = (step: number): Pace => ({ step: step * rate, ...(live && { live: step * rate * fps }) });
+    const paceOf = (step: number): Pace => ({ step: step * rate, ...(live !== undefined && { live: step * live * fps }) });
     if (lookAhead !== 0) {
       const near = NEAR * fps;
       for (const { key, assetId, still, time, step } of upcomingStreams(project, frame, lookAhead, near, MAX_WAITING)) {
