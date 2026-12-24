@@ -412,8 +412,13 @@ export interface ExportJob {
 }
 
 export interface ExportCapabilities {
-  /** Codecs this browser can encode, per container, at the given size. */
-  containers: { container: ExportContainer; video: NonNullable<ExportOptions['video']>['codec'][]; audio: NonNullable<ExportOptions['audio']>['codec'][] }[];
+  /** Codecs this browser can encode, per container, at the given size; `subtitles`: it can hold a track of them. */
+  containers: {
+    container: ExportContainer;
+    video: NonNullable<ExportOptions['video']>['codec'][];
+    audio: NonNullable<ExportOptions['audio']>['codec'][];
+    subtitles: boolean;
+  }[];
 }
 // export function exportCapabilities(width: number, height: number): Promise<ExportCapabilities>
 // export function startExport(project: Project, options: ExportOptions, sink: FileSystemFileHandle | null, onProgress: (p: ExportProgress) => void): ExportJob

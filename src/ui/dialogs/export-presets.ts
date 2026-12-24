@@ -128,5 +128,17 @@ export function inShape(project: Project, target: { width: number; height: numbe
   const settings = ratio > width / height
     ? { ...project.settings, width: even(height * ratio) }
     : { ...project.settings, height: even(width / ratio) };
-  return { ...project, settings };
+  const { subtitles } = project;
+  if (!subtitles) return { ...project, settings };
+  // Their margins count from the edge of the frame, and that has moved away from the picture.
+  const { style } = subtitles;
+  return {
+    ...project, settings,
+    subtitles: {
+      ...subtitles,
+      style: {
+        ...style, margin: style.margin + (settings.height - height) / 2, sideMargin: style.sideMargin + (settings.width - width) / 2,
+      },
+    },
+  };
 }
