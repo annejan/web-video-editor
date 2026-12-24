@@ -13,7 +13,8 @@ It is made to be hosted at <https://vidr.nl/editor/>.
   spacer tools, markers, and undo.
 - **Picture:** position, scale, rotation and opacity with keyframes, blend modes, titles, colour clips, 13 effects such as
   colour correction, blur and chroma key, and 10 transitions.
-- **Sound:** volume and pan with keyframes, fades, equaliser, filters and compressor, waveforms and level meters.
+- **Sound:** volume and pan with keyframes, fades, equaliser, filters and compressor, waveforms and level meters. A clip
+  at another speed keeps its pitch, unless you switch that off.
 - **Import:** MP4, MOV, WebM, MKV, MP3, WAV, Ogg, FLAC and the usual picture formats, as far as your browser can decode them.
 - **Export:** MP4, WebM, MOV, MKV or sound only, encoded by your browser and written straight to a file.
 - **Projects:** saved in the browser as you work, and to a small project file when you want one.
@@ -31,7 +32,9 @@ The keyboard shortcuts follow Kdenlive. You find them under Help.
 ## Known limits
 
 - Chrome on Linux cannot encode AAC. An MP4 file made there has Opus sound, which QuickTime and some televisions do not play.
-- A change of speed also changes the pitch of the sound.
+- Sound keeps its pitch from 25% to 400% of its speed; outside that range the pitch changes too. At low speeds, sound
+  right before and after a drum or click can be up to 65 ms out of place; the drum or click itself is in its place.
+- After a jump in the timeline it can take up to a second before a clip that keeps its pitch is heard.
 - A project can be open in one tab at a time. A second tab starts with a new project.
 - Playback can drop pictures, and the timeline can stall for a moment in very large projects. The export is not affected.
 

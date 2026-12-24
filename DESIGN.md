@@ -43,4 +43,7 @@ through `store.edit`.
 - Preview and export share `evaluateScene`, the compositor and the audio graph, so what you see is what you get.
 - The audio clock is the master during playback; pictures are dropped when decoding cannot keep up.
 - Export is frame-exact and not tied to real time.
+- Sound that keeps its pitch (`src/audio/stretch`) is computed in blocks of 3.5 s on a grid that starts at the beginning
+  of the file. A block depends only on the source around it. That makes a seek, a split clip, the preview and the export
+  give the same samples. Blocks are made in a worker from our own origin, or in small slices in the page without one.
 - Text, comments and interface are in plain British English.
