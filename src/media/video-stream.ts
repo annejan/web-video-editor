@@ -3,7 +3,7 @@ import type { DecodedFrame, Pace } from '../core/contracts';
 import { BackwardRun } from './backward-run';
 import { DecodeRun, type RunLimits } from './decode-run';
 import {
-  admitDecoder, backwardAllowance, type DecoderOwner, pictureAllowance, releaseDecoder,
+  admitDecoder, claimBackwards, type DecoderOwner, pictureAllowance, releaseDecoder,
 } from './decoder-pool';
 import type { OpenMedia } from './open-media';
 import { drawable } from './transparency';
@@ -125,6 +125,10 @@ export class VideoStream implements DecoderOwner {
     }
   }
 
+  get backwards(): boolean {
+    return this.backward !== null;
+  }
+
   suspend(): void {
     this.run?.close();
     this.run = null;
@@ -171,7 +175,7 @@ export class VideoStream implements DecoderOwner {
       keyBefore: async (t) => (await packets.getKeyPacket(t, { metadataOnly: true }))?.timestamp ?? null,
       room: () => {
         if (this.hardware && !inSoftware) return HARDWARE_BLOCK;
-        return Math.max(4, Math.min(MOST_BACKWARDS, Math.floor(backwardAllowance() / (bytes || this.pictureBytes || 1920 * 1080 * 1.5))));
+        return Math.max(4, Math.min(MOST_BACKWARDS, Math.floor(claimBackwards(this) / (bytes || this.pictureBytes || 1920 * 1080 * 1.5))));
       },
       seen: (sample) => {
         this.measure(sample);
