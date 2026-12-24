@@ -24,11 +24,12 @@ test('a project goes to another computer with its files, and a damaged one is re
   await editor.import('tone.wav', 'picture.png');
   await expect.poll(async () => (await media(editor)).length).toBe(3);
   await editor.insert('rgb.mp4');
+  await editor.seek(0);
   await editor.click({ role: 'menu', name: 'Add' });
   await editor.click({ role: 'menuitem', name: 'Voice-over…' });
   await tab.evaluate(() => { for (const box of document.querySelectorAll<HTMLInputElement>('[aria-label="Voice-over"] input[type=checkbox]')) if (box.labels?.[0]?.textContent?.startsWith('Count down') && box.checked) box.click(); });
   await editor.button('Record', 'Voice-over');
-  await expect.poll(() => tab.evaluate(() => window.__vidr.player.position()?.heard ?? 0), { timeout: 30_000 }).toBeGreaterThan(1.5);
+  await expect.poll(() => editor.text('Voice-over'), { timeout: 30_000 }).toContain('0:02');
   await editor.button('Stop', 'Voice-over');
   await expect.poll(async () => (await media(editor)).map((f) => f.status), { timeout: 20_000 }).toEqual(['ready', 'ready', 'ready', 'ready']);
   const project = await editor.project();
