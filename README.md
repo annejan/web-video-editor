@@ -9,7 +9,7 @@ There is no server behind it: your files never leave your computer.
 
 **Use it at <https://vidr.nl/editor/>.** The [changelog](CHANGELOG.md) says what is new.
 
-![The editor, with a bin, clip properties, two monitors and a timeline with video, title and audio tracks](docs/screenshot.png)
+![The editor, with a bin, clip properties, two monitors, scopes and a timeline with subtitles, a title, video and sound](docs/screenshot.png)
 
 ## What it does
 

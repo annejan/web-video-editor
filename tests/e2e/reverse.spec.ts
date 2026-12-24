@@ -48,7 +48,7 @@ test('a reversed clip keeps its pictures at other speeds, when trimmed, and thro
   await speed.press('Enter');
   await expect(editor.clips(1)).toHaveAccessibleName(/length 00:00:20:00/);
   expect(await numbersIn(await exportFile(page, info.outputPath('half.mp4')))).toEqual(run(0, 600, 1).map((i) => 299 - Math.floor(i / 2)));
-  await editor.properties.getByRole('button', { name: 'Normal' }).click();
+  await editor.properties.getByRole('button', { name: 'Normal', exact: true }).click();
 
   // Cut off a second at the start and at the end, and put the middle in a crossfade with itself.
   await page.evaluate(() => {
