@@ -23,6 +23,7 @@ export const SHORTCUTS = {
   'mark-out': T('Marks and placing', 'Mark out', 'O'),
   insert: T('Marks and placing', 'Insert the clip monitor’s clip at the playhead', 'V'),
   overwrite: T('Marks and placing', 'Overwrite with the clip monitor’s clip at the playhead', 'B'),
+  'voice-over': T('Marks and placing', 'Voice-over: open the recorder; then record and stop', 'R'),
   marker: T('Marks and placing', 'Add a marker at the playhead', 'G'),
 
   'tool-select': T('Tools', 'Select tool', 'S'),

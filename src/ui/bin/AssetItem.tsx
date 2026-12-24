@@ -17,6 +17,8 @@ interface AssetItemProps {
   onMenu: (id: Id, at: { x: number; y: number }) => void;
 }
 
+const RECORDING_MISSING = 'This voice-over is in the browser that it was recorded with. Choose “Save recordings” in the Project menu there, and “Find this file” here.';
+
 function facts(asset: Asset): string[] {
   const list: string[] = [];
   if (asset.kind !== 'image') list.push(formatDuration(asset.duration));
@@ -33,7 +35,7 @@ export const AssetItem = memo(function AssetItem({ asset, view, selected, curren
   const status = useAssetStatus(asset.id);
   const reported = useAssetProblem(asset.id);
   const streams = usableStreams(asset);
-  const problem = status === 'missing' ? 'The file was not found on this computer.'
+  const problem = status === 'missing' ? (asset.recorded ? RECORDING_MISSING : 'The file was not found on this computer.')
     : status === 'needs-permission' ? 'The browser needs your permission to open this file again.'
       : status === 'error' ? reported ?? 'The file could not be read.'
         : decodeProblem(asset) ?? reported;

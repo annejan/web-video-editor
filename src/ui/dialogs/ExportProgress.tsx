@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import type { ExportProgress } from '../../core/contracts';
+import type { ExportProgress, ExportResult } from '../../core/contracts';
 import { formatDuration } from '../components/format';
 
 export interface Finished {
@@ -9,10 +9,11 @@ export interface Finished {
   seconds: number;
   /** The .srt file that was asked for with it. */
   subtitles: File | null;
+  loudness: ExportResult['loudness'];
 }
 
 const PHASES: Record<ExportProgress['phase'], string> = {
-  preparing: 'Preparing…', rendering: 'Rendering', finalising: 'Finishing the file…',
+  preparing: 'Preparing…', measuring: 'Measuring the loudness', rendering: 'Rendering', finalising: 'Finishing the file…',
 };
 
 export function ExportProgressView({ progress, started }: { progress: ExportProgress | null; started: number }) {

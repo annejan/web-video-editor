@@ -5,12 +5,14 @@ import { useSelectedGroup } from '../components/clips';
 import { useUi } from '../components/ui-state';
 import { Icon } from '../icons';
 import { linkSelection, SHORTCUT_ACTIONS, unlinkSelection } from '../menu/actions';
+import { soundsOf } from '../normalise';
 import { selectedSubtitle, subtitlesOf } from '../subtitles/actions';
 import { SubtitleInspector, SubtitleLook, useOnlySubtitles } from '../subtitles/SubtitleInspector';
 import { useEditor } from '../useEditor';
 import { CommonFields, PictureFields, SoundFields, TransitionFields } from './ClipFields';
 import { EffectStack } from './EffectStack';
 import './inspector.css';
+import { Normalise } from './Normalise';
 import { ProjectSettings } from './ProjectSettings';
 import { Section } from './Section';
 import { TitleEditor } from './TitleEditor';
@@ -99,6 +101,8 @@ function useCounted(count: number): string {
 }
 
 function Several({ count }: { count: number }) {
+  const selection = useEditor((s) => s.selection);
+  const sounds = useEditor((s) => soundsOf(s.project, s.selection).length);
   const counted = useCounted(count);
   if (useOnlySubtitles()) {
     return (
@@ -119,6 +123,7 @@ function Several({ count }: { count: number }) {
         <button type="button" className="button" onClick={unlinkSelection}>Unlink</button>
         <button type="button" className="button" onClick={SHORTCUT_ACTIONS.delete}>Delete</button>
       </div>
+      {sounds > 0 && <div className="several-sound"><Normalise ids={selection} /></div>}
     </div>
   );
 }

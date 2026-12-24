@@ -127,6 +127,8 @@ function asset(value: unknown, path: string): Asset {
     size: number(o.size, `${path}.size`, 0, Number.MAX_SAFE_INTEGER),
     lastModified: number(o.lastModified, `${path}.lastModified`, -Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER),
     mime: text(o.mime, `${path}.mime`),
+    // Older projects do not have it.
+    ...(o.recorded === undefined ? {} : { recorded: flag(o.recorded, `${path}.recorded`) }),
     duration: number(o.duration, `${path}.duration`, 0, MAX_FRAME),
   };
   if (o.video !== undefined) {

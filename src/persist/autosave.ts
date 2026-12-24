@@ -1,6 +1,6 @@
 /** Keeps the browser's storage up to date with the open project. */
 import type { EditorStore } from '../core/contracts';
-import type { Project } from '../core/types';
+import type { Id, Project } from '../core/types';
 import { claimProject, releaseProject } from './locks';
 import { rememberInTab, unstored, type Unstored, write } from './projects';
 
@@ -18,6 +18,14 @@ export const unsavedProjects = {
     return () => { listeners.delete(fn); };
   },
 };
+
+let flushOpen: () => Promise<void> = () => Promise.resolve();
+
+/** Stores what is waiting now, without the usual delay. False when the browser refuses to store the project. */
+export async function saveNow(id: Id): Promise<boolean> {
+  await flushOpen();
+  return !unstored.get(id)?.failed;
+}
 
 /** The browser asks whether to leave the page. */
 const holdPage = (e: BeforeUnloadEvent): void => e.preventDefault();
@@ -69,12 +77,15 @@ export function autosave(
     report();
   };
 
-  const flush = (): void => {
+  const flush = async (): Promise<void> => {
     clearTimeout(timer);
     timer = undefined;
-    for (const work of unstored.values()) void save(work);
+    const saves = [...unstored.values()].map(save);
     report();
+    await Promise.all(saves);
   };
+
+  flushOpen = flush;
 
   const enter = (project: Project): void => {
     void claimProject(project.id);

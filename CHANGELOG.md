@@ -9,7 +9,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 - Clips can play backwards, picture and sound, at any speed: press Shift+B, choose Reverse in the Edit menu or the clip's own
   menu, or use the switch beside the speed. Files with few key frames work too.
-- Freeze frame: press Shift+F to hold the picture at the playhead for two seconds, or any other length. The clip's own
+- Freeze frame: press Shift+F to hold the picture at the playhead for two seconds, or any other length. Subtitles go along. The clip's own
   menu can also hold its first or last picture, to make a clip last longer than its file.
 - Subtitles, on a track above the others. Add one at the playhead with Shift+S or by double-clicking the track, type the
   text in place, and move, trim, split and join them. They follow the picture when you ripple, insert or make space.
@@ -22,10 +22,22 @@ versions follow [Semantic Versioning](https://semver.org/).
   saved in the project, so it is there on another computer too.
 - Curves: a new effect with a curve for all channels together and one each for red, green and blue.
 - Lift, gamma and gain can be set for red, green and blue apart. Existing projects look the same.
+- Voice-over: record a microphone on to an audio track while the project plays (Add > Voice-over, or R). With a choice of
+  microphone, a count-in, a level meter, the project's sound off to prevent feedback, and a timing correction. The
+  recording is lossless, is kept if the tab crashes, and can be saved to a file.
+- Save recordings in the Project menu. Saving a project file reminds you that voice-overs are not in it, and a recording
+  that is missing says how to get it back.
+- Normalise for audio clips: to −14, −16 or −23 LUFS, or by the peaks, never above −1 dB true peak.
+- The export window measures the loudness of the mix, and can normalise it.
+- Auto duck: lowers music where somebody speaks on another track, by writing volume keyframes.
 
 ### Changed
 
 - Playing the project backwards with J is smoother for files with few key frames.
+
+### Fixed
+
+- Pressing play about five seconds after stopping could leave the playhead stuck.
 
 ## [0.3.0] - 2026-12-24
 

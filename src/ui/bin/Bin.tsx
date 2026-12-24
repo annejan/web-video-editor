@@ -8,6 +8,7 @@ import { ui, useUi } from '../components/ui-state';
 import { Icon } from '../icons';
 import { placeAssetAtPlayhead } from '../menu/actions';
 import { useEditor } from '../useEditor';
+import { saveRecordings } from '../voice/save';
 import { AssetItem } from './AssetItem';
 import './bin.css';
 import { useFileDrag } from './DropZone';
@@ -197,6 +198,7 @@ function assetMenu(asset: Asset, selection: Id[]): MenuEntry[] {
     { label: 'Overwrite at playhead', disabled: unusable, run: () => placeAssetAtPlayhead(asset.id, 'overwrite') },
     'separator',
     { label: 'Find this file…', disabled: status !== 'missing' && status !== 'error', run: () => pickAndRelink([asset]) },
+    ...(asset.recorded ? [{ label: 'Save recording…', disabled: status !== 'ready', run: () => saveRecordings([asset]) }] : []),
     { label: many ? `Remove ${selection.length} files` : 'Remove', keys: 'Del', danger: true, run: () => removeAssets(many ? selection : [asset.id]) },
   ];
 }

@@ -3,11 +3,12 @@ import { store } from '../../core/store';
 import { fpsValue } from '../../core/time';
 import type { Clip, Id, Project, Track, TrackKind } from '../../core/types';
 import { findClip } from '../components/clips';
-import { ui } from '../components/ui-state';
+import { openDialog, ui } from '../components/ui-state';
 import { keyLabel } from '../keys';
 import { addTitle, changeSpeed, editTitle, hasClipboard, linkSelection, runShortcut, unlinkSelection } from '../menu/actions';
 import { place } from '../menu/place';
 import { holdPicture, setReversed } from '../menu/time-actions';
+import { normaliseClips, soundsOf, TARGETS } from '../normalise';
 import { addSubtitle } from '../subtitles/actions';
 import type { MenuEntry } from './ContextMenu';
 import { setTrackHeights, saveTrackHeights } from './layout';
@@ -108,6 +109,11 @@ export function clipMenu(clip: Clip, track: Track, frame: number): MenuEntry[] {
         { label: 'Hold the last picture', run: () => holdPicture(clip.id, 'last') },
       ],
     },
+    {
+      label: 'Normalise', disabled: soundsOf(project, selection).length === 0,
+      items: TARGETS.map(({ value, label }) => ({ label, run: () => void normaliseClips(selection, value) })),
+    },
+    { label: 'Auto duck…', disabled: soundsOf(project, selection).length === 0, run: () => openDialog('duck') },
     'separator',
     { label: 'Open in the clip monitor', disabled: media === null, run: () => openInClipMonitor(clip) },
     { label: 'Show in bin', disabled: media === null, run: () => media && ui.set({ binSelection: [media.assetId] }) },

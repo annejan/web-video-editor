@@ -21,19 +21,24 @@ function softClipCurve(): Float32Array<ArrayBuffer> {
   return curve;
 }
 
-/** Track gains, sum and limiter: segment chains go in, the finished stereo mix comes out. */
+/** Track gains, sum and limiter: segment chains go in, the finished stereo mix comes out. Without the limiter, to measure. */
 export class Mix {
   /** Seconds the limiter delays everything by. */
   readonly latency: number;
   private readonly sum: GainNode;
   private readonly tracks = new Map<string, GainNode>();
-  private readonly stopIdleSignal: () => void;
+  private readonly stopIdleSignal: () => void = () => {};
 
-  constructor(readonly ctx: BaseAudioContext, destination: AudioNode) {
-    this.latency = compressorLatency(ctx.sampleRate);
+  constructor(readonly ctx: BaseAudioContext, destination: AudioNode, limited = true) {
+    this.latency = limited ? compressorLatency(ctx.sampleRate) : 0;
     const sum = ctx.createGain();
     sum.channelCount = 2;
     sum.channelCountMode = 'explicit';
+    this.sum = sum;
+    if (!limited) {
+      sum.connect(destination);
+      return;
+    }
     const limiter = ctx.createDynamicsCompressor();
     limiter.threshold.value = LIMIT_THRESHOLD;
     limiter.knee.value = 0;
@@ -45,7 +50,6 @@ export class Mix {
     const clip = ctx.createWaveShaper();
     clip.curve = softClipCurve();
     sum.connect(limiter).connect(drive).connect(clip).connect(destination);
-    this.sum = sum;
     this.stopIdleSignal = keepRunning(ctx, limiter, 2);
   }
 

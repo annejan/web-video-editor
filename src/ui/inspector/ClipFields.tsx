@@ -10,6 +10,7 @@ import { changeSpeed } from '../menu/actions';
 import { resizeFreezeFrame, setReversed } from '../menu/time-actions';
 import { useEditor } from '../useEditor';
 import { AnimatedField } from './AnimatedField';
+import { Normalise } from './Normalise';
 import { soundTarget, transformTarget } from './targets';
 
 const FITS = [
@@ -145,6 +146,7 @@ export function SoundFields({ clip }: { clip: Clip }) {
   return (
     <>
       <AnimatedField label="Volume" clip={clip} target={soundTarget('volume')} min={SILENCE} max={12} hardMax={24} step={0.1} unit="dB" defaultValue={1} {...decibels} />
+      {clip.kind === 'media' && <Normalise ids={[clip.id]} />}
       <AnimatedField label="Pan" clip={clip} target={soundTarget('pan')} min={-100} max={100} step={1} defaultValue={0} {...percent} />
       <Fades clip={clip} />
     </>

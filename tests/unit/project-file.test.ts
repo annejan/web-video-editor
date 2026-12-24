@@ -47,6 +47,14 @@ describe('project files', () => {
     expect(await read(JSON.stringify(p))).not.toHaveProperty('extra');
   });
 
+  it('knows recordings from other files, and refuses nonsense there', async () => {
+    const id = Object.keys(full().assets)[0]!;
+    const recorded = async (value: unknown) => Object.values((await broken(`assets.${id}.recorded`, value)).assets)[0];
+    expect(await recorded(true)).toHaveProperty('recorded', true);
+    expect(await recorded(undefined)).not.toHaveProperty('recorded');
+    await expect(recorded('yes')).rejects.toThrow('recorded');
+  });
+
   it('fills in parameters that an effect got later', async () => {
     const p = await broken('tracks.1.clips.0.effects.0.params.spill', undefined);
     expect(clipAt(p, 'V1').effects[0]!.params.spill).toEqual({ value: 0.5, keyframes: [] });

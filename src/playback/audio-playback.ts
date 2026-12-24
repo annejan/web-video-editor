@@ -50,6 +50,7 @@ export class AudioPlayback {
   private bus: GainNode | null = null;
   private mix: Mix | null = null;
   private volume = 1;
+  private silent = false;
   private voices = new Map<string, Voice>();
   private readonly stretched = new BlockCache();
   /** context sample = timeline sample + shift */
@@ -58,6 +59,8 @@ export class AudioPlayback {
   private segments: AudioSegment[] = [];
   private timer: ReturnType<typeof setInterval> | null = null;
   private suspendTimer: ReturnType<typeof setTimeout> | null = null;
+  /** suspend() was called. The context goes on saying that it is running until the device has really stopped. */
+  private suspended = false;
   private session = 0;
   private changed = false;
 
@@ -123,6 +126,12 @@ export class AudioPlayback {
     return ctx.currentTime - output - compressorLatency(ctx.sampleRate) - this.shift / ctx.sampleRate;
   }
 
+  /** Timeline seconds that the sound device has taken so far. Null when there is no sound. */
+  sent(): number | null {
+    const { ctx } = this;
+    return ctx && this.running ? ctx.currentTime - this.shift / ctx.sampleRate : null;
+  }
+
   /** Adopts an edited project while playing. Sound that did not change plays on undisturbed. */
   update(project: Project): void {
     if (project === this.project) return;
@@ -145,12 +154,21 @@ export class AudioPlayback {
     this.halt();
     // An idle context still keeps the audio device busy.
     if (this.suspendTimer !== null) clearTimeout(this.suspendTimer);
-    this.suspendTimer = setTimeout(() => void this.ctx?.suspend().catch(() => {}), 5000);
+    this.suspendTimer = setTimeout(() => {
+      this.suspended = true;
+      void this.ctx?.suspend().catch(() => {});
+    }, 5000);
   }
 
   setVolume(volume: number): void {
     this.volume = volume;
-    if (this.monitor && this.ctx) this.monitor.gain.setTargetAtTime(volume, this.ctx.currentTime, 0.01);
+    this.applyVolume();
+  }
+
+  /** Nothing is heard, whatever the volume. The clock and the meters go on. */
+  setSilent(silent: boolean): void {
+    this.silent = silent;
+    this.applyVolume();
   }
 
   /** Peaks of the mix, before the monitor volume. */
@@ -190,7 +208,11 @@ export class AudioPlayback {
     }
     const { ctx } = this;
     // Without an output device, or before the first click on the page, resume() can wait for ever.
-    if (ctx.state !== 'running') await Promise.race([ctx.resume().catch(() => {}), delay(DEVICE_TIMEOUT)]);
+    if (ctx.state !== 'running' || this.suspended) {
+      const awake = await Promise.race([ctx.resume().then(() => true, () => false), delay(DEVICE_TIMEOUT).then(() => false)]);
+      if (!awake) return null;
+      this.suspended = false;
+    }
     return ctx.state === 'running' ? ctx : null;
   }
 
@@ -198,7 +220,7 @@ export class AudioPlayback {
   private createBus(ctx: AudioContext): GainNode {
     if (!this.monitor) {
       this.monitor = ctx.createGain();
-      this.monitor.gain.value = this.volume;
+      this.monitor.gain.value = this.silent ? 0 : this.volume;
       this.monitor.connect(ctx.destination);
     }
     const bus = ctx.createGain();
@@ -212,6 +234,10 @@ export class AudioPlayback {
     bus.connect(splitter);
     bus.connect(this.monitor);
     return bus;
+  }
+
+  private applyVolume(): void {
+    if (this.monitor && this.ctx) this.monitor.gain.setTargetAtTime(this.silent ? 0 : this.volume, this.ctx.currentTime, 0.01);
   }
 
   private applyTrackVolumes(glide: boolean): void {

@@ -1,14 +1,17 @@
-import type { ExportJob, ExportOptions, ExportProgress } from '../core/contracts';
+import type { ExportJob, ExportOptions, ExportProgress, ExportResult, MixLoudness } from '../core/contracts';
+import { measureMix } from '../audio';
 import type { Project } from '../core/types';
 import { assetOfFile, media } from '../media';
 import { createCompositor } from '../render';
 import { abortError, ExportError, toExportError } from './errors';
 import { exportName } from './names';
+import { normaliseMix } from './normalise-mix';
 import { checkMedia, planExport } from './preflight';
 import { openOutputFile, removeOldExports, removeOwnExports } from './output-file';
 import { type ExportDeps, renderTimeline } from './render-timeline';
 
 export { exportCapabilities } from './formats';
+export { afterNormalise } from './normalise-mix';
 export { exportName } from './names';
 export { removeOldExports } from './output-file';
 
@@ -19,6 +22,15 @@ export function startExport(
   const abort = new AbortController();
   const done = run(project, options, sink, onProgress, abort.signal, { media, createCompositor });
   return { done, cancel: () => abort.abort(abortError()) };
+}
+
+/** Loudness of the sound that this export would have, without `normalise`. */
+export async function measureExport(
+  project: Project, options: ExportOptions, onProgress: (share: number) => void, signal: AbortSignal,
+): Promise<MixLoudness> {
+  const plan = await planExport(project, options);
+  checkMedia(project, plan.from, plan.to, { ...plan.options, video: null }, media);
+  return measureMix(project, media, plan.from, plan.to, plan.sampleRate, { onProgress, signal });
 }
 
 /** Writing over a file that the project reads would destroy the original. */
@@ -34,7 +46,7 @@ async function checkTarget(project: Project, sink: FileSystemFileHandle): Promis
 async function run(
   project: Project, requested: ExportOptions, sink: FileSystemFileHandle | null,
   onProgress: (p: ExportProgress) => void, signal: AbortSignal, deps: ExportDeps,
-): Promise<{ file: File | null; bytes: number }> {
+): Promise<ExportResult> {
   let options = requested;
   try {
     if (sink) await checkTarget(project, sink);
@@ -45,10 +57,12 @@ async function run(
     await removeOwnExports();
     await removeOldExports();
     signal.throwIfAborted();
+    const normalised = await normaliseMix(project, plan, onProgress, signal, deps.media);
     const file = await openOutputFile(sink);
     try {
-      const mimeType = await renderTimeline(project, plan, file, onProgress, signal, deps);
-      return await file.finish(exportName(project, options.container), mimeType);
+      const mimeType = await renderTimeline(project, plan, file, onProgress, signal, deps, normalised?.gain);
+      const result = await file.finish(exportName(project, options.container), mimeType);
+      return normalised ? { ...result, loudness: { before: normalised.before, after: normalised.after } } : result;
     } catch (error) {
       await file.discard();
       throw error;

@@ -25,6 +25,10 @@ There is no server behind it: your files never leave your computer.
   track in a WebM file. Any script works, from right to left too.
 - **Sound:** volume and pan with keyframes, fades, equaliser, filters and compressor, waveforms and level meters. A clip
   at another speed keeps its pitch, unless you switch that off.
+- **Loudness:** measured after ITU-R BS.1770-4 and EBU R 128. Normalise clips to −14, −16 or −23 LUFS or by their peaks, or
+  the whole mix when you export. Auto duck lowers music where somebody speaks on another track, with ordinary keyframes.
+- **Voice-over:** record a microphone on to an audio track while the project plays, with a count-in and a level meter. The
+  recording is a lossless WAV that is stored as you speak, so most of it survives a crash of the tab.
 - **Import:** MP4, MOV, WebM, MKV, MP3, WAV, Ogg, FLAC and the usual picture formats, as far as your browser can decode them.
 - **Export:** MP4, WebM, MOV, MKV or sound only, encoded in your browser and written straight to a file. MP4 and MOV have AAC
   sound in every browser: the editor brings its own encoder for browsers without one.
@@ -70,6 +74,16 @@ The keyboard shortcuts follow Kdenlive. You find them under Help.
 - The scopes measure single pixels of the picture, at most 480 across. With a lower preview quality they measure that
   smaller picture. They show the levels 0 to 255 of the picture, not those of a video signal.
 - Everything is calculated with 8 bits per colour outside the effects, so strong curves can show steps in smooth areas.
+- Recordings exist only in this browser until you save them, and a project file does not contain them. To move a project to
+  another computer, choose Project > Save recordings, take those files along with the project file, and use Find files there.
+- A voice-over is placed by what the browser says about the delay of the sound. In Chrome and Firefox on Linux it came
+  within half a frame of its place. Bluetooth and some sound cards have a delay that no browser knows: set
+  Timing in the recorder once for your equipment. A computer that is too busy to keep the sound going adds to it.
+- The loudness of an export is measured before it is encoded. MP3, AAC and Opus can raise single peaks a little over −1 dB.
+- Auto duck goes by the level of the track with the speech, and cannot tell a voice from another sound on that track. A
+  second time on the same clips lowers them further: undo the first one to try another depth.
+- A voice-over that is recovered after a crash is put in its place, but a difference between the clocks of the microphone
+  and the loudspeakers is not taken out of it. After half an hour that can be some tenths of a second.
 - A project can be open in one tab at a time. A second tab starts with a new project.
 - Playback can drop pictures, and the timeline can stall for a moment in very large projects. The export is not affected.
 

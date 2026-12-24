@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { store } from '../../core/store';
 import { player } from '../services';
+import { useRecorder } from '../voice/useRecorder';
 import type { TrackLayout } from './layout';
 import { live, type Live } from './live';
 import { isDragging } from './pointer';
@@ -59,6 +60,7 @@ export function LaneOverlays({ layout, trackIds }: { layout: TrackLayout; trackI
   const dropMark = useValue(live, (l) => l.dropMark);
   return (
     <>
+      <Recording layout={layout} trackIds={trackIds} />
       {band && band.bottom > band.top && <Band from={band.from} to={band.to} top={band.top} bottom={band.bottom} />}
       {razor && <TrackLine {...razor} className="tl-razor" layout={layout} trackIds={trackIds} />}
       {dropMark && <TrackLine {...dropMark} className="tl-drop-mark" layout={layout} trackIds={trackIds} />}
@@ -75,6 +77,30 @@ function Band({ from, to, top, bottom }: Omit<NonNullable<Live['band']>, 'subtit
     el.style.height = `${bottom - top}px`;
   }, [from, to, top, bottom]);
   return <div ref={ref} className="tl-band" aria-hidden="true" />;
+}
+
+/** Grows with the playhead while a voice-over is recorded: on its track, or over all that have sound when that is not decided yet. */
+function Recording({ layout, trackIds }: { layout: TrackLayout; trackIds: string[] }) {
+  const on = useRecorder((s) => s.phase === 'recording');
+  const start = useRecorder((s) => s.start);
+  const trackId = useRecorder((s) => s.trackId);
+  const ref = useRef<HTMLDivElement>(null);
+  const index = trackId === null ? -1 : trackIds.indexOf(trackId);
+  const top = index < 0 ? layout.divider ?? 0 : layout.tops[index]!;
+  const height = index < 0 ? layout.total - top : layout.heights[index]!;
+  useLayoutEffect(() => {
+    if (!on) return;
+    const place = () => {
+      const left = Math.max(-4, view.xOf(start));
+      const right = Math.min(view.width + 4, view.xOf(store.getState().playhead));
+      ref.current!.style.transform = `translate(${left}px, ${top}px)`;
+      ref.current!.style.width = `${Math.max(0, right - left)}px`;
+    };
+    place();
+    const stop = [store.subscribe(place), view.subscribe(place)];
+    return () => stop.forEach((fn) => fn());
+  }, [on, start, top]);
+  return on ? <div ref={ref} className="tl-recording" data-testid="recording" style={{ height }} aria-hidden="true" /> : null;
 }
 
 interface TrackLineProps {

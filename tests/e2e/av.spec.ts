@@ -250,3 +250,35 @@ test.describe('a sound device that takes two seconds to wake up', () => {
     expect(states.after.frame).toBe(states.before);
   });
 });
+
+test('playing again while the sound device is still going to sleep does not get stuck', async ({ editor, page }) => {
+  await editor.import('tone.wav');
+  await editor.place('tone.wav', 2, 0);
+  const frame = await page.evaluate(async () => {
+    const wait = (ms: number) => new Promise<void>((resolve) => { setTimeout(resolve, ms); });
+    // It says that it is running until it has stopped, which takes a while on some computers.
+    let asleep: Promise<void> | null = null;
+    let sleeping = false;
+    window.AudioContext = class extends AudioContext {
+      override suspend(): Promise<void> {
+        sleeping = true;
+        asleep = wait(400).then(() => super.suspend());
+        return asleep;
+      }
+      override async resume(): Promise<void> {
+        await asleep;
+        return super.resume();
+      }
+    };
+    const { player } = window.__vidr;
+    await player.play();
+    await wait(300);
+    player.pause();
+    while (!sleeping) await wait(10);
+    const from = player.getState().frame;
+    void player.play();
+    await wait(2000);
+    return player.getState().frame - from;
+  });
+  expect(frame).toBeGreaterThan(25);
+});

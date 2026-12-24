@@ -16,6 +16,9 @@ import { Scopes } from './scopes/Scopes';
 import { SubtitleList } from './subtitles/SubtitleList';
 import { Timeline } from './timeline/Timeline';
 import { useEditor } from './useEditor';
+import { RecordingTitle } from './voice/RecordingSign';
+import { useRecording } from './voice/useRecorder';
+import { VoicePane } from './voice/VoicePane';
 
 /** Pixels, or a share of the space for sizes that should follow the window. */
 interface Layout {
@@ -48,6 +51,9 @@ const between = (v: number, min: number, max: number) => Math.max(min, Math.min(
 export function App() {
   useWindowDrop();
   const [layout, setLayout] = useStored<Layout>('layout', DEFAULTS, isLayout);
+  const voiceOver = useUi((s) => s.voiceOver);
+  // Anything that changed the project or the playhead now would spoil the recording.
+  const recording = useRecording();
   const width = useWindowWidth();
   const height = useWindowHeight() - MENU;
   const listed = useUi((s) => s.subtitleList);
@@ -69,22 +75,25 @@ export function App() {
   const scopes = between(scopesWidth, MIN.scopes, scopesMax);
 
   return (
-    <div className="app">
-      <MenuBar />
+    <div className={`app${recording ? ' is-recording' : ''}`}>
+      <RecordingTitle />
+      <div inert={recording}><MenuBar /></div>
       <main className="work">
         <div className="upper" style={{ height: upper }}>
-          <div className="slot" style={{ width: bin }}><ErrorBoundary name="The bin">{listed ? <SubtitleList /> : <Bin />}</ErrorBoundary></div>
+          <div className="slot" style={{ width: bin }} inert={recording}><ErrorBoundary name="The bin">{listed ? <SubtitleList /> : <Bin />}</ErrorBoundary></div>
           <Splitter label="Width of the bin" orientation="vertical" value={bin} min={MIN.bin} max={binMax}
             onChange={(v) => change({ bin: v })} onReset={() => change({ bin: DEFAULTS.bin })} />
-          <div className="slot" style={{ width: inspector }}><ErrorBoundary name="The properties"><Inspector /></ErrorBoundary></div>
+          <div className="slot" style={{ width: inspector }}>
+            {voiceOver ? <ErrorBoundary name="The recorder"><VoicePane /></ErrorBoundary> : <ErrorBoundary name="The properties"><Inspector /></ErrorBoundary>}
+          </div>
           <Splitter label="Width of the properties" orientation="vertical" value={inspector} min={MIN.inspector} max={inspectorMax}
             onChange={(v) => change({ inspector: v })} onReset={() => change({ inspector: DEFAULTS.inspector })} />
-          <Monitors tabs={tabs} clip={clip} max={room - MIN.monitor}
+          <Monitors tabs={tabs} still={recording} clip={clip} max={room - MIN.monitor}
             onChange={(v) => change({ clip: v / room })} onReset={() => change({ clip: DEFAULTS.clip })} />
         </div>
         <Splitter label="Height of the timeline" orientation="horizontal" value={upper} min={MIN.upper} max={upperMax}
           onChange={(v) => change({ upper: v / height })} onReset={() => change({ upper: DEFAULTS.upper })} />
-        <div className="lower" onPointerDownCapture={() => store.set({ activeMonitor: 'project' })}>
+        <div className="lower" inert={recording} onPointerDownCapture={() => store.set({ activeMonitor: 'project' })}>
           <div className="slot slot-grow"><ErrorBoundary name="The timeline"><Timeline /></ErrorBoundary></div>
           {showsScopes && (
             <>
@@ -103,6 +112,8 @@ export function App() {
 
 interface MonitorsProps {
   tabs: boolean;
+  /** They can be seen but not used. */
+  still: boolean;
   clip: number;
   max: number;
   onChange: (width: number) => void;
@@ -110,10 +121,10 @@ interface MonitorsProps {
 }
 
 /** Both monitors stay mounted in either form, so that a resize does not close and reopen the decoders. */
-function Monitors({ tabs, clip, max, onChange, onReset }: MonitorsProps) {
+function Monitors({ tabs, still, clip, max, onChange, onReset }: MonitorsProps) {
   const active = useEditor((s) => s.activeMonitor);
   return (
-    <div className={`monitors${tabs ? ' has-tabs' : ''}`}>
+    <div className={`monitors${tabs ? ' has-tabs' : ''}`} inert={still}>
       {tabs && (
         <div className="monitor-tabs" role="group" aria-label="Monitor">
           <button type="button" aria-pressed={active === 'clip'} onClick={() => store.set({ activeMonitor: 'clip' })}>Clip</button>

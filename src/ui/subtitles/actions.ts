@@ -5,7 +5,8 @@ import { subtitleAt } from '../../core/subtitles';
 import type { EditorState, ImportItem } from '../../core/contracts';
 import type { Id, Subtitle } from '../../core/types';
 import { attempt, toast, ui } from '../components/ui-state';
-import { download } from '../menu/project-files';
+import { download } from '../components/download';
+import { closeVoiceOver } from '../voice/recorder';
 
 /** What menus, keys and the panes do with subtitles. */
 
@@ -59,6 +60,8 @@ export const deleteSubtitle = (id: Id): void => store.edit('Delete subtitle', (p
 export function editStyle(): void {
   store.edit('Subtitle track', (p) => (p.subtitles ? p : ops.setSubtitleTrack(p, { hidden: false })));
   store.set({ selection: [] });
+  // The recorder has the place of the properties.
+  closeVoiceOver();
   ui.set({ subtitleStyle: true });
 }
 

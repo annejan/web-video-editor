@@ -32,7 +32,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [aac, about, av, colour, core, export, freeze, import, monitor, pitch, project, render, reverse, scopes, subtitles, subtitles-video, timeline, timeline-details]
+        part: [aac, about, av, colour, core, export, freeze, import, loudness, monitor, pitch, project, render, reverse, scopes, subtitles, subtitles-video, timeline, timeline-details, together, voice]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7

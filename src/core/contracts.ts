@@ -281,6 +281,19 @@ export interface Waveform {
 export interface MediaService {
   /** Never rejects for one bad file: it is reported in `errors`. */
   importFiles(items: ImportItem[], onProgress?: (done: number, total: number) => void): Promise<{ assets: Asset[]; errors: { name: string; message: string }[] }>;
+  /**
+   * Takes over a recording that the editor made. `stored` is its file in the browser's own file system, which is moved
+   * rather than copied. Rejects when it cannot be read. When there is no room for it, the asset has a problem() and
+   * goes on using `file`, which must then stay where it is.
+   *
+   * `enter` puts the asset into the project, and tells whether that project is stored now. The file is touched only
+   * after that: one that no stored project knows about counts as left over, and is deleted when the page starts again.
+   */
+  addRecording(file: File, stored: FileSystemFileHandle | null, enter: (asset: Asset) => Promise<boolean>): Promise<Asset>;
+  /** Gives a recorded asset its file back, and copies it. As with addRecording(), there is a problem() without room for it. */
+  keepRecording(asset: Asset, file: File): Promise<void>;
+  /** The file behind an asset, to save a copy of it. Null if it is not there. */
+  file(assetId: Id): Promise<File | null>;
   /** Opens the native picker where available, else an <input type=file>. Empty if cancelled. */
   pickFiles(): Promise<ImportItem[]>;
   /** From a drop event. Call synchronously in the handler. */
@@ -422,6 +435,17 @@ export interface Player {
   /** Hands over what the monitor shows, see Compositor.watch(). Draws the current frame again to begin with. */
   watch(listener: PictureListener | null): void;
   getState(): PlayerState;
+  /**
+   * Timeline seconds that are `heard` and seen at this moment, finer than the frame, and those `sent` to the sound output
+   * so far. The first has the output's delay in it, which browsers guess anew all the time; the second is even, and
+   * tells how fast the output runs. Null while nothing plays.
+   */
+  position(): { heard: number; sent: number } | null;
+  /**
+   * For recording along with the project: until it is called with null, playback goes on past the last clip, also of an
+   * empty timeline, and gives no sound if `silent`.
+   */
+  setRecording(mode: { silent: boolean } | null): void;
   subscribe(fn: () => void): () => void;
   /** Current output peaks 0..1, for the meters. */
   levels(): [number, number];
@@ -455,19 +479,37 @@ export interface ExportOptions {
   range?: { from: number; to: number };
   /** In the picture (default), as a track that players can switch on, or left out. */
   subtitles?: 'picture' | 'track' | 'none';
+  /**
+   * Brings the whole mix to a loudness, in LUFS, with one and the same volume for all of it: less than wanted where
+   * its peaks would go over −1 dBTP. `measured` saves measuring the same part again.
+   */
+  normalise?: { target: number; measured?: MixLoudness };
+}
+
+/** Integrated loudness in LUFS and true peak in dBTP; −Infinity for silence. */
+export interface MixLoudness {
+  integrated: number;
+  truePeak: number;
 }
 
 export interface ExportProgress {
-  phase: 'preparing' | 'rendering' | 'finalising';
+  phase: 'preparing' | 'measuring' | 'rendering' | 'finalising';
   frame: number;
   totalFrames: number;
   /** Encoded frames per second. */
   speed: number;
 }
 
+export interface ExportResult {
+  file: File | null;
+  bytes: number;
+  /** Only with `normalise`: what the mix was, and what it is in the file. */
+  loudness?: { before: MixLoudness; after: MixLoudness };
+}
+
 export interface ExportJob {
   /** Rejects with an AbortError after cancel(). `file` is null when it was written straight to the user's chosen file. */
-  done: Promise<{ file: File | null; bytes: number }>;
+  done: Promise<ExportResult>;
   cancel(): void;
 }
 
@@ -482,6 +524,7 @@ export interface ExportCapabilities {
 }
 // export function exportCapabilities(width: number, height: number): Promise<ExportCapabilities>
 // export function startExport(project: Project, options: ExportOptions, sink: FileSystemFileHandle | null, onProgress: (p: ExportProgress) => void): ExportJob
+// export function measureExport(project, options, onProgress: (share: number) => void, signal): Promise<MixLoudness>
 //   sink null: writes to a temporary OPFS file (falls back to memory) and returns it as `file`.
 
 /* ---------- persist/index.ts ---------- */

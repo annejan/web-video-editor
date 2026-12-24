@@ -37,6 +37,7 @@ never leaves the user's computer.
 | `src/scopes` | waveform, vectorscope and histogram of a picture, in a worker |
 | `src/audio` | the mix as a Web Audio graph, the same for preview and export |
 | `src/playback` | clock and transport for the project and clip monitors |
+| `src/record` | microphone, the file of a recording as it is made, its place on the timeline |
 | `src/export` | renders the timeline to a file |
 | `src/export/aac` | AAC-LC encoder in a worker, for browsers without one |
 | `src/persist` | autosave, project list, project files |
@@ -100,6 +101,27 @@ through `store.edit`.
   Matroska it has an old codec name that FFmpeg does not know, and from MP4 neither of them shows it.
 - Text is divided by ourselves (`src/render/text-wrap.ts`), because a canvas does not do it: at spaces, between the
   signs of Chinese, Japanese and Thai, and in the middle of a word only when it does not fit on a line.
+- A recording is captured with `MediaStreamTrackProcessor` where the page has one (Chrome), because it says when each block
+  was picked up. Elsewhere an AudioWorklet from our own origin (`src/record/collector.worklet.ts`) collects the samples and
+  the time is worked out from the audio clock, which is less exact. That context has nothing to do with playback, so it
+  never touches `outputLatency` in Firefox.
+- A worker writes the samples to `recordings/<id>.wav` in OPFS as they come, 24 bits, with a note next to it about the
+  project and the place. Nothing piles up in memory. A Web Lock says that a recording is still being made; a file without
+  one belongs to a page that was closed or crashed, and is offered at the next start. When all is well the project is
+  stored with the new clip, and only then the file is moved to where the other local copies are: a copy there that no
+  stored project knows is deleted. If the project cannot be stored, the recording stays where it is and is offered again.
+- The place of a recording (`src/record/alignment.ts`): each second gives the median distance from the microphone's sample
+  count to the page's clock, and from that clock to the position of playback. Playback begins with the last second of the
+  count-in being recorded already, and the clip starts at the frame where playback did, not at the start of the file.
+- The microphone and the sound output have clocks of their own. Their difference is the median slope of those distances,
+  measured against what was sent to the output, not what is heard: the browser's guess of the delay in between wanders by
+  some milliseconds. If the difference adds up to 8 ms or more, the file is resampled when the recording ends.
+- An asset that was recorded has `recorded: true`. That only changes messages: nobody has the file elsewhere.
+- Loudness (`src/audio/loudness.ts`) has the filters of BS.1770 worked out for any sample rate, and true peak with four
+  times oversampling. The filter for that has the same window as ffmpeg's resampler, so the peaks can be compared with
+  its. The tests compare with `ebur128` for loudness; `loudnorm` resamples first and reads up to some tenths less.
+- Normalising an export is one gain for the whole mix, from a first pass over the sound. It never limits or compresses:
+  if the peaks are in the way, it stays softer and says so.
 
 ### What happens to subtitles when clips move
 

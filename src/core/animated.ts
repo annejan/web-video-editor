@@ -44,6 +44,11 @@ export function evalAnimated(a: Animated, frame: number): number {
   return from.value + (to.value - from.value) * ease(from.easing, (frame - from.frame) / (to.frame - from.frame));
 }
 
+/** The same course with every value multiplied. */
+export const scaleAnimated = (a: Animated, factor: number): Animated => ({
+  value: a.value * factor, keyframes: a.keyframes.map((k) => ({ ...k, value: k.value * factor })),
+});
+
 /** Adds or changes the keyframe at `frame` if there are keyframes, else sets the constant value. */
 export function setAnimated(a: Animated, frame: number, value: number): Animated {
   if (!Number.isFinite(value)) return a;

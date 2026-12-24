@@ -4,7 +4,7 @@ import { readStored, writeStored } from './stored';
 
 /** State of the interface itself. Not part of the project, not undoable, and gone after a reload unless it says otherwise. */
 
-export type DialogName = 'export' | 'projects' | 'settings' | 'shortcuts' | 'about';
+export type DialogName = 'export' | 'projects' | 'settings' | 'shortcuts' | 'about' | 'duck';
 
 export interface Toast {
   id: number;
@@ -43,12 +43,17 @@ export interface UiState {
   subtitleStyle: boolean;
   /** The panel with the scopes is open. Remembered. */
   scopes: boolean;
+  /** The voice-over recorder is shown, in the place of the properties. */
+  voiceOver: boolean;
+  /** Share of the loudness measurement that is done, 0..1. Null when none is going on. */
+  measuring: number | null;
 }
 
 let state: UiState = {
   dialog: null, question: null, toasts: [], range: { in: null, out: null }, binSelection: [], importing: null, titleToEdit: null,
   subtitleRow: false, subtitleList: false, subtitleToEdit: null, subtitleStyle: false,
   scopes: readStored('scopes.open', false, (v) => typeof v === 'boolean'),
+  voiceOver: false, measuring: null,
 };
 const listeners = new Set<() => void>();
 

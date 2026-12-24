@@ -11,6 +11,8 @@ import type { ShortcutId } from '../keys';
 import { activeTransport, monitorAsset, seekFrame, shuttle } from '../monitor/transport';
 import { clampZoom } from '../timeline/view';
 import { addSubtitle } from '../subtitles/actions';
+import { recordingTakesKey, voiceOverKey } from '../voice/actions';
+import { closeVoiceOver } from '../voice/recorder';
 import { place } from './place';
 import { saveToFile } from './project-files';
 import { freezeAtPlayhead, reverseSelection } from './time-actions';
@@ -92,6 +94,7 @@ export const SHORTCUT_ACTIONS: Record<ShortcutId, () => void> = {
   'mark-out': () => activeTransport().markOut(),
   insert: () => placeFromMonitor('insert'),
   overwrite: () => placeFromMonitor('overwrite'),
+  'voice-over': voiceOverKey,
   marker: () => store.edit('Add marker', (p) => ops.addMarker(p, store.getState().playhead)),
 
   'tool-select': setTool('select'),
@@ -142,7 +145,9 @@ export const SHORTCUT_ACTIONS: Record<ShortcutId, () => void> = {
   shortcuts: () => openDialog('shortcuts'),
 };
 
-export const runShortcut = (id: ShortcutId): void => SHORTCUT_ACTIONS[id]();
+export function runShortcut(id: ShortcutId): void {
+  if (!recordingTakesKey(id)) SHORTCUT_ACTIONS[id]();
+}
 
 /* ---------- not on a key ---------- */
 
@@ -150,6 +155,8 @@ export const runShortcut = (id: ShortcutId): void => SHORTCUT_ACTIONS[id]();
 export function editTitle(id: Id): void {
   if (findClip(store.getState().project, id)?.clip.kind !== 'title') return;
   if (!store.getState().selection.includes(id)) store.set({ selection: [id] });
+  // The recorder has the place of the properties.
+  closeVoiceOver();
   ui.set({ titleToEdit: id });
 }
 

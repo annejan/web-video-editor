@@ -13,6 +13,8 @@ import { showScopes, toast, useUi } from '../components/ui-state';
 import { tip } from '../keys';
 import { player } from '../services';
 import { useEditor } from '../useEditor';
+import { openVoiceOver } from '../voice/recorder';
+import { RecordingSign } from '../voice/RecordingSign';
 import { Meters } from './Meters';
 import './monitor.css';
 import { ScrubBar } from './ScrubBar';
@@ -64,6 +66,7 @@ export function ProjectMonitor() {
           <div className="picture" ref={(el) => el?.style.setProperty('--ratio', String(width / height))}>
             <canvas ref={canvas} aria-label="Picture at the playhead" role="img" />
             <TransformOverlay />
+            <RecordingSign />
           </div>
         </div>
         <Meters />
@@ -72,10 +75,13 @@ export function ProjectMonitor() {
       <div className="monitor-foot">
         <Position />
         <TransportButtons transport={projectTransport} playing={playing} rate={rate} />
-        <div className="marks" role="group" aria-label="Marked part of the timeline">
-          <IconButton icon="mark-in" label="Mark in" tip={tip('mark-in', 'Mark the start of a part to export')} onClick={projectTransport.markIn} />
-          <IconButton icon="mark-out" label="Mark out" tip={tip('mark-out', 'Mark the end of a part to export')} onClick={projectTransport.markOut} />
-          <ClearRange />
+        <div className="marks">
+          <IconButton icon="microphone" label="Voice-over" tip={tip('voice-over', 'Record a voice-over')} onClick={openVoiceOver} />
+          <div className="marks" role="group" aria-label="Marked part of the timeline">
+            <IconButton icon="mark-in" label="Mark in" tip={tip('mark-in', 'Mark the start of a part to export')} onClick={projectTransport.markIn} />
+            <IconButton icon="mark-out" label="Mark out" tip={tip('mark-out', 'Mark the end of a part to export')} onClick={projectTransport.markOut} />
+            <ClearRange />
+          </div>
         </div>
       </div>
     </section>

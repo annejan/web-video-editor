@@ -45,6 +45,8 @@ export function createPlayer({ store, media, createCompositor }: PlayerDeps): Pl
     },
     watch: (listener) => transport.watch(listener),
     getState: () => transport.getState(),
+    position: () => transport.position(),
+    setRecording: (mode) => transport.setRecording(mode),
     subscribe: (fn) => transport.subscribe(fn),
     levels: () => transport.levels(),
     setVolume: (volume) => transport.setVolume(volume),

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { ExportCapabilities, ExportJob, ExportProgress } from '../../core/contracts';
+import type { ExportCapabilities, ExportJob, ExportOptions, ExportProgress } from '../../core/contracts';
 import { projectDuration } from '../../core/evaluate';
 import { store } from '../../core/store';
 import { formatTimecode, framesToSeconds, fpsValue } from '../../core/time';
@@ -8,10 +8,11 @@ import { Dialog } from '../components/Dialog';
 import { formatBytes, formatDuration } from '../components/format';
 import { closeDialog, isAbort, toastError, useUi } from '../components/ui-state';
 import { Icon } from '../icons';
-import { download } from '../menu/project-files';
+import { download } from '../components/download';
 import { player } from '../services';
 import { useEditor } from '../useEditor';
 import { allowed, audioBitrate, type ExportForm, fromPreset, inShape, mimeOf, type Preset, PRESETS, toOptions, videoBitrate } from './export-presets';
+import { describeResult, ExportLoudness, useMixLoudness } from './ExportLoudness';
 import { ExportProgressView, type Finished } from './ExportProgress';
 import { ExportSettings } from './ExportSettings';
 import { ExportSubtitles, useSubtitleChoice } from './ExportSubtitles';
@@ -36,6 +37,7 @@ export function ExportDialog() {
   const [form, setForm] = useState<ExportForm | null>(null);
   const [onlyMarked, setOnlyMarked] = useState(marks.in !== null || marks.out !== null);
   const [stage, setStage] = useState<Stage>({ at: 'form' });
+  const [loudness, setLoudness] = useState<number | null>(null);
   const job = useRef<ExportJob | null>(null);
   const subtitles = useSubtitleChoice(form, caps);
 
@@ -47,6 +49,7 @@ export function ExportDialog() {
   }, [marks, duration]);
   const range = onlyMarked ? marked : null;
   const frames = range ? range.to - range.from : duration;
+  const mix = useMixLoudness(project, form, range);
 
   // What can be encoded depends on the size: hardware encoders and codec levels have limits.
   const width = form?.width ?? project.settings.width;
@@ -94,7 +97,9 @@ export function ExportDialog() {
   const start = async () => {
     if (!form) return;
     const suggestedName = exportName(project, form.container);
-    const options = { ...toOptions(form, project, range), ...(form.video ? subtitles.options : {}) };
+    const options: ExportOptions = { ...toOptions(form, project, range), ...(form.video ? subtitles.options : {}) };
+    if (options.audio && loudness !== null) options.normalise = { target: loudness, ...(mix.measured ? { measured: mix.measured } : {}) };
+    mix.cancel();
     let sink: FileSystemFileHandle | null = null;
     const picker = (window as PickerWindow).showSaveFilePicker;
     if (picker) {
@@ -122,9 +127,15 @@ export function ExportDialog() {
     });
     job.current = current;
     try {
-      const { file, bytes } = await current.done;
+      const { file, bytes, loudness: levels } = await current.done;
       const name = file?.name ?? sink?.name ?? suggestedName;
-      setStage({ at: 'done', result: { file, bytes, name, seconds: (performance.now() - started) / 1000, subtitles: subtitles.makeFile(name, range ?? { from: 0, to: duration }) } });
+      setStage({
+        at: 'done',
+        result: {
+          file, bytes, name, seconds: (performance.now() - started) / 1000, loudness: levels,
+          subtitles: subtitles.makeFile(name, range ?? { from: 0, to: duration }),
+        },
+      });
     } catch (error) {
       if (isAbort(error)) setStage({ at: 'form' });
       else {
@@ -183,7 +194,8 @@ export function ExportDialog() {
           <div className="export-settings">
             {form && caps && (
               <ExportSettings form={form} caps={caps} settings={project.settings} onChange={edit}
-                marked={marked} onlyMarked={onlyMarked} onOnlyMarked={setOnlyMarked}>
+                marked={marked} onlyMarked={onlyMarked} onOnlyMarked={setOnlyMarked}
+                sound={<ExportLoudness target={loudness} onTarget={setLoudness} mix={mix} />}>
                 <ExportSubtitles state={subtitles} withPicture={form.video !== null} />
               </ExportSettings>
             )}
@@ -198,6 +210,7 @@ export function ExportDialog() {
         <div className="export-done" role="status">
           <p><strong>{stage.result.file ? 'The video is ready.' : `Saved as ${stage.result.name}.`}</strong></p>
           <p>{formatBytes(stage.result.bytes)}, made in {formatDuration(stage.result.seconds)}.</p>
+          {stage.result.loudness && <p>{describeResult(stage.result.loudness)}</p>}
         </div>
       )}
       {stage.at === 'failed' && <div className="export-done" role="alert"><p><strong>The export did not succeed.</strong></p><p className="selectable">{stage.message}</p></div>}

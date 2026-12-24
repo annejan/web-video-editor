@@ -1,7 +1,8 @@
 import { useEffect, useSyncExternalStore } from 'react';
 import { media } from '../../media';
-import { attempt } from '../components/ui-state';
+import { attempt, toast } from '../components/ui-state';
 import { isProjectFile, openProjectFile } from '../menu/project-files';
+import { recorder } from '../voice/recorder';
 import { importItems } from './import';
 
 let dragging = false;
@@ -40,6 +41,10 @@ export function useWindowDrop(): void {
       setDragging(false);
       if (e.defaultPrevented || !e.dataTransfer || !hasFiles(e)) return;
       e.preventDefault();
+      if (recorder.busy) {
+        toast('Stop the recording first.', 'error');
+        return;
+      }
       const [first] = e.dataTransfer.files;
       if (first && e.dataTransfer.files.length === 1 && isProjectFile(first)) {
         openProjectFile(first);
