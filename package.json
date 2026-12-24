@@ -1,6 +1,6 @@
 {
   "name": "web-video-editor",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "A multi-track video editor that runs completely in the browser",
   "license": "MIT",
   "author": "Anne Jan Brouwer",

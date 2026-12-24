@@ -5,6 +5,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-24
+
 ### Added
 
 - The version is shown under Help > About, with links to this list, the source of exactly that version, and the licences of
@@ -26,5 +28,6 @@ The first public version.
 - Export to MP4, WebM, MOV, MKV or sound only.
 - Projects are saved in the browser, and to a file on request.
 
-[Unreleased]: https://github.com/annejan/web-video-editor/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/annejan/web-video-editor/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/annejan/web-video-editor/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/annejan/web-video-editor/releases/tag/v0.1.0
