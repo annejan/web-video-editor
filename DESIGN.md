@@ -128,8 +128,8 @@ through `store.edit`.
 
 - A proxy is a copy of a video with every picture a key frame and at most 960 pixels on the long side. Any picture then
   costs one small picture to decode: forwards, backwards or after a jump. Measured on a laptop, 4K with a key frame every
-  250 pictures, before and after: 239 of 446 pictures dropped when reversed, and none; 0.55 s to a picture after a jump, and
-  0.005 s.
+  250 pictures, before and after: 239 to 326 of 446 pictures dropped when reversed, and none; 0.6 s to a picture after a
+  jump, and 0.006 s.
 - **Only a preview gets one.** `FrameSource.get()` reads the original unless the request says `preview`, and only
   `src/playback/picture.ts` says that. So exports, thumbnails and whatever comes later use the original without having to
   think of it. Sound never comes from a proxy, which has none.
