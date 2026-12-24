@@ -1,0 +1,66 @@
+import { expect, test as base } from '@playwright/test';
+import { Firefox } from './browser';
+import { Editor } from './editor';
+import { Tab } from './tab';
+
+interface Fixtures {
+  editor: Editor;
+  /** Opens the editor in another tab, with the same storage. */
+  another: () => Promise<Editor>;
+  /** Console errors that a test expects. Anything else fails it. */
+  allowedErrors: RegExp[];
+}
+
+export const test = base.extend<Fixtures & { open: () => Promise<Editor> }, { firefox: Firefox }>({
+  firefox: [async ({}, use) => {
+    const firefox = await Firefox.launch();
+    await firefox.send('session.subscribe', {
+      events: ['log.entryAdded', 'input.fileDialogOpened', 'network.beforeRequestSent', 'network.responseCompleted'],
+    });
+    await firefox.send('script.addPreloadScript', {
+      functionDeclaration: `() => document.addEventListener('securitypolicyviolation', (e) =>
+        console.error('Content Security Policy: ' + e.violatedDirective + ' ' + e.blockedURI))`,
+    });
+    await use(firefox);
+    await firefox.close();
+  }, { scope: 'worker', timeout: 60_000 }],
+
+  allowedErrors: async ({}, use) => { await use([]); },
+
+  /** Every test has storage of its own, and none of its tabs may report an error or ask for anything elsewhere. */
+  open: async ({ firefox, baseURL, allowedErrors }, use, info) => {
+    const { userContext } = await firefox.send('browser.createUserContext') as { userContext: string };
+    const { origin } = new URL(baseURL!);
+    const tabs: Tab[] = [];
+    const problems: string[] = [];
+    const stop = [
+      firefox.on('log.entryAdded', ({ level, text }) => { if (level === 'error') problems.push(`console: ${String(text)}`); }),
+      firefox.on('network.beforeRequestSent', ({ context, request }) => {
+        const { url } = request as { url: string };
+        // What Firefox itself asks for has no tab.
+        if (context && !url.startsWith(origin) && !/^(blob|about):/.test(url)) problems.push(`request to ${url}`);
+      }),
+      firefox.on('network.responseCompleted', ({ context, response }) => {
+        const { status, url } = response as { status: number; url: string };
+        if (context && status >= 400) problems.push(`${status} for ${url}`);
+      }),
+    ];
+    await use(async () => {
+      const tab = await Tab.open(firefox, userContext);
+      tabs.push(tab);
+      const editor = new Editor(tab, baseURL!);
+      await editor.open();
+      return editor;
+    });
+    if (info.status !== info.expectedStatus) {
+      for (const tab of tabs) await info.attach('screen', { body: await tab.screenshot(), contentType: 'image/png' }).catch(() => {});
+    }
+    for (const fn of stop) fn();
+    await firefox.send('browser.removeUserContext', { userContext });
+    expect(problems.filter((p) => !allowedErrors.some((a) => a.test(p))), 'errors, policy violations and requests elsewhere').toEqual([]);
+  },
+  editor: async ({ open }, use) => { await use(await open()); },
+  another: async ({ open }, use) => { await use(open); },
+});
+
+export { expect };
