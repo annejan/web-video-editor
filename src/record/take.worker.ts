@@ -1,0 +1,157 @@
+/**
+ * Writes a recording to the browser's own file system while it is made. Only a worker can write into a file in place;
+ * whatever a page writes is lost when it does not come to closing the file.
+ */
+import { correctSpeed } from './correct-speed';
+import { correctedName, FOLDER, noteName, soundName, type TakeNote, type TakeOrder, type TakeReply } from './take-protocol';
+import { decodeSamples, encodeSamples, HEADER_BYTES, SAMPLE_BYTES, wavHeader } from './wav';
+
+/** TypeScript describes these for workers only, and this project is compiled for pages. */
+interface SyncFile {
+  read(into: Uint8Array, options: { at: number }): number;
+  write(data: Uint8Array, options: { at: number }): number;
+  truncate(size: number): void;
+  flush(): void;
+  close(): void;
+}
+
+const scope = globalThis as unknown as {
+  onmessage: ((event: MessageEvent<TakeOrder>) => void) | null;
+  postMessage(message: TakeReply): void;
+};
+
+/** Samples between writes, and between the moments at which the system is told to put them on the disk for good. */
+const WRITE_EVERY = 12_000;
+const FLUSH_EVERY = 100_000;
+
+async function openFile(name: string): Promise<SyncFile> {
+  const root = await navigator.storage.getDirectory();
+  const folder = await root.getDirectoryHandle(FOLDER, { create: true });
+  const handle = await folder.getFileHandle(name, { create: true });
+  const file = await (handle as unknown as { createSyncAccessHandle(): Promise<SyncFile> }).createSyncAccessHandle();
+  file.truncate(0);
+  return file;
+}
+
+/** A disk that is full may take a part of it only, without an error. */
+function put(file: SyncFile, data: Uint8Array, at: number): void {
+  if (file.write(data, { at }) < data.length) throw new DOMException('The storage is full.', 'QuotaExceededError');
+}
+
+class Take {
+  private waiting: Float32Array[] = [];
+  private waitingSamples = 0;
+  private written = 0;
+  private flushed = 0;
+
+  private constructor(private readonly id: string, private readonly sampleRate: number, private readonly sound: SyncFile, private readonly notes: SyncFile) {}
+
+  static async open(id: string, sampleRate: number, note: TakeNote): Promise<Take> {
+    const take = new Take(id, sampleRate, await openFile(soundName(id)), await openFile(noteName(id)));
+    put(take.sound, wavHeader(sampleRate, null), 0);
+    take.note(note);
+    return take;
+  }
+
+  note(note: TakeNote): void {
+    const data = new TextEncoder().encode(JSON.stringify(note));
+    put(this.notes, data, 0);
+    this.notes.truncate(data.length);
+    this.notes.flush();
+  }
+
+  add(samples: Float32Array): void {
+    this.waiting.push(samples);
+    this.waitingSamples += samples.length;
+    if (this.waitingSamples >= WRITE_EVERY) this.write();
+  }
+
+  /** Returns whether there is a corrected copy. */
+  async finish(drift: number): Promise<{ samples: number; corrected: boolean }> {
+    try {
+      try {
+        this.write();
+      } catch (error) {
+        console.warn('The last part of the recording could not be stored.', error);
+      }
+      complete(this.sound, this.sampleRate, this.written);
+      this.notes.close();
+      if (drift === 0) return { samples: this.written, corrected: false };
+      try {
+        return { samples: await this.correct(drift), corrected: true };
+      } catch (error) {
+        // Not enough room for a second file. Then it stays some milliseconds off.
+        console.warn('The speed of the recording could not be corrected.', error);
+        return { samples: this.written, corrected: false };
+      }
+    } finally {
+      this.sound.close();
+    }
+  }
+
+  private write(): void {
+    if (this.waitingSamples === 0) return;
+    for (const samples of this.waiting) {
+      put(this.sound, encodeSamples(samples), HEADER_BYTES + this.written * SAMPLE_BYTES);
+      this.written += samples.length;
+    }
+    this.waiting = [];
+    this.waitingSamples = 0;
+    if (this.written - this.flushed < FLUSH_EVERY) return;
+    this.sound.flush();
+    this.flushed = this.written;
+  }
+
+  private async correct(drift: number): Promise<number> {
+    const target = await openFile(correctedName(this.id));
+    let done = 0;
+    try {
+      put(target, wavHeader(this.sampleRate, null), 0);
+      const total = correctSpeed(this.written, drift, (from, to) => {
+        const bytes = new Uint8Array((to - from) * SAMPLE_BYTES);
+        this.sound.read(bytes, { at: HEADER_BYTES + from * SAMPLE_BYTES });
+        return decodeSamples(bytes);
+      }, (samples) => {
+        put(target, encodeSamples(samples), HEADER_BYTES + done * SAMPLE_BYTES);
+        done += samples.length;
+      });
+      complete(target, this.sampleRate, total);
+      return total;
+    } finally {
+      target.close();
+    }
+  }
+}
+
+function complete(file: SyncFile, sampleRate: number, samples: number): void {
+  const end = HEADER_BYTES + samples * SAMPLE_BYTES;
+  // The parts of a WAV file have an even length.
+  if (end % 2) put(file, new Uint8Array(1), end);
+  file.truncate(end + (end % 2));
+  put(file, wavHeader(sampleRate, samples), 0);
+  file.flush();
+}
+
+let take: Take | null = null;
+let orders: Promise<void> = Promise.resolve();
+
+async function carryOut(order: TakeOrder): Promise<void> {
+  if (order.type === 'open') {
+    take = await Take.open(order.id, order.sampleRate, order.note);
+    scope.postMessage({ type: 'ready' });
+  } else if (order.type === 'samples') {
+    take?.add(order.samples);
+  } else if (order.type === 'note') {
+    take?.note(order.note);
+  } else if (take) {
+    scope.postMessage({ type: 'finished', ...await take.finish(order.drift) });
+  }
+}
+
+scope.onmessage = ({ data }) => {
+  // One after the other: opening and finishing take their time.
+  orders = orders.then(() => carryOut(data)).catch((error: unknown) => {
+    const { name, message } = error instanceof Error ? error : new Error(String(error));
+    scope.postMessage({ type: 'failed', full: name === 'QuotaExceededError', message });
+  });
+};
