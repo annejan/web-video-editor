@@ -37,6 +37,15 @@ export function setUpProxies(): void {
     toast(`${what} ready.`, 'info', ui.getState().proxies ? undefined : 'The preview does not use proxies: switch that on in the View menu.');
     made = [];
   };
+  let { project } = store.getState();
+  store.subscribe(() => {
+    const before = project;
+    ({ project } = store.getState());
+    if (project.assets === before.assets || project.id !== before.id) return;
+    // Removed, or its import was undone.
+    const gone = proxies.jobs().filter(({ asset: { id } }) => before.assets[id] && !project.assets[id]);
+    if (gone.length > 0) proxies.cancel(gone.map(({ asset }) => asset.id));
+  });
 }
 
 /** Entries for the menu of a file in the bin, or of several that are selected. */
@@ -47,12 +56,14 @@ export function proxyMenu(assets: readonly Asset[]): MenuEntry[] {
   const inHand = videos.filter(({ id }) => jobs.some((job) => job.asset.id === id));
   const having = videos.filter(({ id }) => media.proxy(id));
   const without = videos.filter((asset) => !inHand.includes(asset) && !having.includes(asset));
-  const missing = without.some(({ id }) => media.status(id) !== 'ready');
+  // Those that are not found or not open yet are left out.
+  const ready = without.filter(({ id }) => media.status(id) === 'ready');
+  const next = ready.length > 0 ? ready : without;
   const name = (n: number): string => (assets.length === 1 ? 'proxy' : n === 1 ? 'one proxy' : `${n} proxies`);
   const size = (bytes: number): string => `(${formatBytes(bytes)})`;
   return [
     ...(without.length > 0 ? [{
-      label: `Make ${name(without.length)} (about ${formatBytes(expectedSize(without))})`, disabled: missing, run: () => proxies.make(without),
+      label: `Make ${name(next.length)} (about ${formatBytes(expectedSize(next))})`, disabled: ready.length === 0, run: () => proxies.make(ready),
     }] : []),
     ...(inHand.length > 0 ? [{ label: `Stop making ${name(inHand.length)}`, run: () => proxies.cancel(inHand.map(({ id }) => id)) }] : []),
     ...(having.length > 0 ? [{
@@ -81,6 +92,6 @@ export async function offerProxies(assets: readonly Asset[]): Promise<void> {
     one ? `${first!.name} is heavy for this computer, so the preview may stutter.` : `${wanted.length} files are heavy for this computer, so the preview may stutter.`,
     'info',
     `A proxy is a small copy for the preview. ${one ? 'It takes' : 'Together they take'} about ${formatBytes(expectedSize(wanted))} in this browser. The export always uses the original.`,
-    { label: one ? 'Make proxy' : `Make ${wanted.length} proxies`, run: () => proxies.make(wanted) },
+    { label: one ? 'Make proxy' : `Make ${wanted.length} proxies`, run: () => proxies.make(wanted.filter(({ id }) => store.getState().project.assets[id])) },
   );
 }
