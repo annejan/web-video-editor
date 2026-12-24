@@ -322,6 +322,17 @@ export interface MediaService {
   waveform(assetId: Id): Waveform | null;
   createFrameSource(): FrameSource;
   openAudio(assetId: Id): Promise<AudioReader | null>;
+  /** The small copy of a video for the preview; null if it has none that is complete. proxy/index.ts makes them. */
+  proxy(assetId: Id): ProxyFacts | null;
+  removeProxy(assetId: Id): Promise<void>;
+  /** The general switch: whether previews use proxies at all. On to begin with. */
+  useProxies(on: boolean): void;
+  /** Whether requests with `preview` get this asset's pictures from its proxy. */
+  usesProxy(assetId: Id): boolean;
+}
+
+export interface ProxyFacts {
+  bytes: number;
 }
 
 export interface DecodedFrame {
@@ -335,6 +346,8 @@ export interface DecodedFrame {
   timestamp: number;
   /** Not the picture that was asked for, but one close by: decoding cannot keep up with `Pace.live`. */
   standIn?: boolean;
+  /** The right picture, but from the proxy. `width` and `height` are those of the original all the same. */
+  proxy?: boolean;
 }
 
 /** What the requests on a stream will be like, so that the right pictures are decoded ahead. */
@@ -356,12 +369,15 @@ export interface FrameSource {
    * stays valid until a later get() on the same streamKey has given its frame, release() or dispose(). Never close it.
    * Overlapping get() calls on one streamKey run in order; with `latestOnly`, waiting ones that were overtaken give null.
    * Aborting `hurry` ends a long wait: the source then gives the nearest picture it has come across so far.
+   *
+   * With `preview` the picture may come from the asset's proxy. Without it, it is always that of the original. The two do
+   * not wait for each other: a picture of the original that is under way when a preview is asked for is given up.
    */
   get(req: {
-    assetId: Id; streamKey: string; time: number; latestOnly?: boolean; hurry?: AbortSignal; pace?: Pace;
+    assetId: Id; streamKey: string; time: number; latestOnly?: boolean; hurry?: AbortSignal; pace?: Pace; preview?: boolean;
   }): Promise<DecodedFrame | null>;
   /** Opens a stream ahead of a cut so that its first get() is immediate. */
-  prepare(req: { assetId: Id; streamKey: string; time: number; pace?: Pace }): void;
+  prepare(req: { assetId: Id; streamKey: string; time: number; pace?: Pace; preview?: boolean }): void;
   /** Closes every stream whose key is not listed. */
   retain(streamKeys: ReadonlySet<string>): void;
   dispose(): void;

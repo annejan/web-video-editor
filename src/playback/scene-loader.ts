@@ -33,6 +33,8 @@ export interface LoadOptions {
   patience?: number;
   /** Once aborted, pictures from close by will do. */
   hurry?: AbortSignal;
+  /** The pictures may come from proxies. */
+  preview?: boolean;
   /** Hears of layers that have no picture; without it they are left out silently. */
   onMissing?: (assetId: string, sourceTime: number, error: unknown) => void;
 }
@@ -50,11 +52,9 @@ export class SceneLoader {
 
   /** The pictures stay valid until the next load(). */
   async load(project: Project, frame: number, options: LoadOptions = {}): Promise<LoadedScene> {
-    const { lookAhead = 0, rate = 1, live, latestOnly = false, patience, hurry, onMissing } = options;
+    const { lookAhead = 0, rate = 1, live, latestOnly = false, patience, hurry, preview = false, onMissing } = options;
     const scene = evaluateScene(project, frame);
-    const streams = streamKeys(project);
-    const layers = layersOf(scene.nodes).flatMap(({ key, content }) =>
-      (content.kind === 'media' ? [{ key, streamKey: streams.get(key) ?? key, content }] : []));
+    const layers = mediaLayers(project, scene);
     const keep = new Set(layers.map((l) => l.streamKey));
     const upcoming = new Map<string, DecodedFrame>();
     const fps = fpsValue(project.settings.fps);
@@ -66,7 +66,7 @@ export class SceneLoader {
         if (opened) upcoming.set(assetId, opened);
         if (!keep.has(key) && !this.open.has(key)) {
           if (still) void this.openStill(key, assetId, time);
-          else this.source.prepare({ assetId, streamKey: key, time, pace: paceOf(step) });
+          else this.source.prepare({ assetId, streamKey: key, time, pace: paceOf(step), preview });
         }
         keep.add(key);
       }
@@ -83,7 +83,7 @@ export class SceneLoader {
       let reason: unknown = null;
       try {
         const wanted = this.source.get({
-          assetId, streamKey, time: sourceTime, latestOnly, ...(hurry && { hurry }),
+          assetId, streamKey, time: sourceTime, latestOnly, preview, ...(hurry && { hurry }),
           // Without a look-ahead nobody knows what comes next.
           ...(lookAhead !== 0 && step !== undefined && { pace: paceOf(step) }),
         });
@@ -116,6 +116,21 @@ export class SceneLoader {
     return { scene, frames, upcoming, late };
   }
 
+  /**
+   * The pictures of a scene from load() with those of the originals in the place of proxies. Null if there is nothing to
+   * replace, or not all of them could be had, for example because the next load() came first.
+   */
+  async sharpen(project: Project, { scene, frames }: Pick<LoadedScene, 'scene' | 'frames'>): Promise<ReadonlyMap<string, DecodedFrame> | null> {
+    const small = mediaLayers(project, scene).filter(({ key }) => frames.get(key)?.proxy);
+    if (small.length === 0) return null;
+    const sharp = await Promise.all(small.map(async ({ key, streamKey, content: { assetId, sourceTime } }) => {
+      const picture = await this.source.get({ assetId, streamKey, time: sourceTime }).catch(() => null);
+      return picture && ([key, picture] as const);
+    }));
+    const all = sharp.filter((entry) => entry !== null);
+    return all.length === small.length ? new Map([...frames, ...all]) : null;
+  }
+
   private async openStill(key: string, assetId: string, time: number): Promise<void> {
     // What is wrong with the file is reported when its clip is to be shown.
     const picture = await this.source.get({ assetId, streamKey: key, time }).catch(() => null);
@@ -126,5 +141,11 @@ export class SceneLoader {
     this.source.dispose();
   }
 }
+
+const mediaLayers = (project: Project, scene: Scene) => {
+  const streams = streamKeys(project);
+  return layersOf(scene.nodes).flatMap(({ key, content }) =>
+    (content.kind === 'media' ? [{ key, streamKey: streams.get(key) ?? key, content }] : []));
+};
 
 const timeout = (ms: number): Promise<'late'> => new Promise((resolve) => setTimeout(resolve, ms, 'late'));

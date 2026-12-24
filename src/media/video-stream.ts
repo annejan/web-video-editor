@@ -2,10 +2,11 @@ import { type VideoSample, VideoSampleSink } from 'mediabunny';
 import type { DecodedFrame, Pace } from '../core/contracts';
 import { BackwardRun } from './backward-run';
 import { DecodeRun, type RunLimits } from './decode-run';
+import { toDecodedFrame } from './decoded-frame';
 import {
   admitDecoder, claimBackwards, type DecoderOwner, pictureAllowance, releaseDecoder,
 } from './decoder-pool';
-import type { OpenMedia } from './open-media';
+import type { OpenMedia } from './open-file';
 import { drawable } from './transparency';
 
 /**
@@ -123,6 +124,12 @@ export class VideoStream implements DecoderOwner {
       this.suspend();
       throw error;
     }
+  }
+
+  /** Whether the picture that was handed out last is the one shown at `time`. */
+  holds(time: number): boolean {
+    const t = time + TIME_TOLERANCE;
+    return this.held !== null && t >= this.held.from && t < this.held.until;
   }
 
   get backwards(): boolean {
@@ -281,6 +288,11 @@ export class VideoStream implements DecoderOwner {
     this.hardware = !sample.format?.startsWith('I4');
   }
 
+  /** A proxy takes the place of the original, so it counts as having its size. */
+  private forPicture(frame: DecodedFrame): DecodedFrame {
+    return this.media.standsFor ? { ...frame, ...this.media.standsFor, proxy: true } : frame;
+  }
+
   /** `until` is the time stamp of the sample itself if it is not the right one for `t`, only one from close by. */
   private async hand(sample: VideoSample, t: number, until: number): Promise<void> {
     const from = sample.timestamp > t ? -Infinity : sample.timestamp;
@@ -297,7 +309,7 @@ export class VideoStream implements DecoderOwner {
       if (source !== sample) source.close();
       return;
     }
-    const frame = toDecodedFrame(source, timestamp);
+    const frame = this.forPicture(toDecodedFrame(source, timestamp));
     if (source !== sample) source.close();
     closeFrame(this.held?.frame);
     this.held = { frame, from, until };
@@ -307,19 +319,4 @@ export class VideoStream implements DecoderOwner {
 function closeFrame(frame: DecodedFrame | undefined): void {
   const image = frame?.image;
   if (image && 'close' in image) image.close();
-}
-
-function toDecodedFrame(sample: VideoSample, timestamp: number): DecodedFrame {
-  const width = sample.displayWidth;
-  const height = sample.displayHeight;
-  if (!sample.flip) {
-    // Shares the decoder's memory; nothing is copied.
-    return { image: sample.toVideoFrame(), width, height, rotation: sample.rotation, timestamp };
-  }
-  // Mirrored pictures are rare (some front cameras) and DecodedFrame cannot express them, so they are drawn upright.
-  const canvas = new OffscreenCanvas(Math.max(1, Math.round(width)), Math.max(1, Math.round(height)));
-  const context = canvas.getContext('2d');
-  if (!context) throw new Error('No canvas is available to turn the picture upright.');
-  sample.draw(context, 0, 0, canvas.width, canvas.height);
-  return { image: canvas, width, height, rotation: 0, timestamp };
 }

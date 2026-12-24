@@ -1,5 +1,6 @@
 import type { EditorStore, MediaService, Player } from '../core/contracts';
 import { ops } from '../core/ops';
+import { claimPriority } from '../core/priority';
 import type { Asset, Id, Project } from '../core/types';
 import { Alignment, placeRecording, type Placement } from './alignment';
 import { type Microphone, listMicrophones, microphoneProblem, type MicrophoneChoice, openMicrophone } from './microphone';
@@ -95,6 +96,7 @@ export class Recorder {
   /** Goes up when whatever is being started should not go on. */
   private turn = 0;
   private peak = 0;
+  private endPriority: (() => void) | null = null;
 
   constructor(private readonly deps: RecorderDeps) {}
 
@@ -378,6 +380,12 @@ export class Recorder {
 
   private set(patch: Partial<RecorderState>): void {
     this.state = { ...this.state, ...patch };
+    if (this.busy) {
+      this.endPriority ??= claimPriority();
+    } else {
+      this.endPriority?.();
+      this.endPriority = null;
+    }
     for (const fn of [...this.listeners]) fn();
   }
 }

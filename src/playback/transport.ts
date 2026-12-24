@@ -1,12 +1,13 @@
 import type { MediaService, PictureListener, PlayerState } from '../core/contracts';
 import { projectDuration } from '../core/evaluate';
+import { claimPriority } from '../core/priority';
 import { fpsValue, framesToSeconds } from '../core/time';
 import type { Project } from '../core/types';
 import { AudioPlayback } from './audio-playback';
 import { Clock } from './clock';
 import { Picture, type PictureDeps } from './picture';
 
-export type TransportMedia = Pick<MediaService, 'createFrameSource' | 'openAudio' | 'status' | 'subscribe'>;
+export type TransportMedia = Pick<MediaService, 'createFrameSource' | 'openAudio' | 'status' | 'subscribe' | 'usesProxy'>;
 
 /**
  * Seconds before a cut at which the next clip's decoder is opened. Many files have a key frame only every 250 pictures,
@@ -28,6 +29,8 @@ export class Transport {
   private readonly audio: AudioPlayback;
   private readonly unsubscribeMedia: () => void;
   private assetStates = '';
+  /** Which assets have a proxy in use. */
+  private proxies = '';
   private clock: Clock | null = null;
   /** Goes up at every start, stop and jump, so that a start still waiting for data notices it is out of date. */
   private session = 0;
@@ -37,6 +40,8 @@ export class Transport {
   private lastTick = 0;
   private lastDrawn: number | null = null;
   private lastRequested: number | null = null;
+  /** Gives back the priority over work in the background. Only while it plays. */
+  private endPriority: (() => void) | null = null;
   /** Playback does not stop at the last clip. */
   private endless = false;
 
@@ -50,6 +55,7 @@ export class Transport {
     this.picture = new Picture({ media, createCompositor }, (frame, late) => this.drawn(frame, late));
     this.audio = new AudioPlayback(media);
     this.assetStates = this.describeAssets();
+    this.proxies = this.describeProxies();
     this.unsubscribeMedia = media.subscribe(() => this.mediaChanged());
   }
 
@@ -99,6 +105,7 @@ export class Transport {
     const old = this.project;
     this.project = project;
     this.assetStates = this.describeAssets();
+    this.proxies = this.describeProxies();
     if (project.id !== old.id) {
       this.pause();
       this.emit();
@@ -162,6 +169,7 @@ export class Transport {
   dispose(): void {
     this.session++;
     this.stopLoop();
+    this.releasePriority();
     clearTimeout(this.resting);
     this.unsubscribeMedia();
     this.listeners.clear();
@@ -290,7 +298,14 @@ export class Transport {
 
   private update(patch: Partial<PlayerState>): void {
     this.state = { ...this.state, ...patch };
+    if (this.state.playing) this.endPriority ??= claimPriority();
+    else this.releasePriority();
     this.emit();
+  }
+
+  private releasePriority(): void {
+    this.endPriority?.();
+    this.endPriority = null;
   }
 
   private emit(): void {
@@ -301,12 +316,18 @@ export class Transport {
     return Object.keys(this.project.assets).map((id) => this.media.status(id)).join();
   }
 
+  private describeProxies(): string {
+    return Object.keys(this.project.assets).filter((id) => this.media.usesProxy(id)).join();
+  }
+
   /** The media module also reports thumbnails and waveforms, which do not concern the picture. */
   private mediaChanged(): void {
     const states = this.describeAssets();
-    if (states === this.assetStates) return;
+    const proxies = this.describeProxies();
+    if (states === this.assetStates && proxies === this.proxies) return;
+    if (states !== this.assetStates) this.audio.retry();
     this.assetStates = states;
-    this.audio.retry();
+    this.proxies = proxies;
     this.refresh();
   }
 }

@@ -1,5 +1,6 @@
 import type { ExportJob, ExportOptions, ExportProgress, ExportResult, MixLoudness } from '../core/contracts';
 import { measureMix } from '../audio';
+import { claimPriority } from '../core/priority';
 import type { Project } from '../core/types';
 import { assetOfFile, media } from '../media';
 import { createCompositor } from '../render';
@@ -48,6 +49,7 @@ async function run(
   onProgress: (p: ExportProgress) => void, signal: AbortSignal, deps: ExportDeps,
 ): Promise<ExportResult> {
   let options = requested;
+  const endPriority = claimPriority();
   try {
     if (sink) await checkTarget(project, sink);
     const plan = await planExport(project, requested);
@@ -70,5 +72,7 @@ async function run(
   } catch (error) {
     if (signal.aborted) throw abortError();
     throw toExportError(error, options, sink !== null);
+  } finally {
+    endPriority();
   }
 }

@@ -6,6 +6,8 @@ import { createFrameSource } from './frame-source';
 import { forget, relink, requestPermissions, restore } from './locate';
 import { itemsFromDrop, pickFiles } from './picker';
 import { importFiles } from './probe';
+import { proxyFacts, removeProxy, useProxies, usesProxy } from './proxies';
+import { pruneProxies } from './proxy-files';
 import { addRecording, keepRecording } from './recordings';
 import { fileOf, getEntry, problemOf, subscribe } from './registry';
 import { pruneStored } from './storage';
@@ -23,7 +25,7 @@ export const media: MediaService = {
   requestPermissions,
   relink,
   async forget(assetId) {
-    await Promise.all([forget(assetId), forgetWaveform(assetId)]);
+    await Promise.all([forget(assetId), forgetWaveform(assetId), removeProxy(assetId)]);
   },
   status: (assetId) => getEntry(assetId)?.status ?? 'missing',
   problem: problemOf,
@@ -33,12 +35,18 @@ export const media: MediaService = {
   waveform,
   createFrameSource,
   openAudio,
+  proxy: proxyFacts,
+  removeProxy,
+  useProxies,
+  usesProxy,
 };
 
 /**
  * Frees the browser storage of files that no project uses any more. `keep` must hold the asset ids of ALL stored
  * projects, not only of the open one.
  */
-export const pruneStoredMedia = (keep: ReadonlySet<Id>): Promise<void> => pruneStored(keep);
+export async function pruneStoredMedia(keep: ReadonlySet<Id>): Promise<void> {
+  await Promise.all([pruneStored(keep), pruneProxies(keep)]);
+}
 
 export { assetOfFile } from './same-file';
