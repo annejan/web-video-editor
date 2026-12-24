@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { BlockCache } from '../../src/audio/stretch/block-cache';
 import { createStream } from '../../src/audio/stretch-stream';
 import type { AudioReader, AudioSegment } from '../../src/core/contracts';
 import { evaluateAudio } from '../../src/core/evaluate';
@@ -37,8 +38,10 @@ const segment = (a: Partial<AudioSegment>): AudioSegment => ({
 });
 
 /** What playback does: small blocks, one after the other. */
-async function play(reader: AudioReader, part: AudioSegment, from = -Infinity, to = Infinity, block = 19200): Promise<Float32Array> {
-  const stream = createStream(reader, part, RATE);
+async function play(
+  reader: AudioReader, part: AudioSegment, from = -Infinity, to = Infinity, block = 19200, cache = new BlockCache(),
+): Promise<Float32Array> {
+  const stream = createStream(reader, part, RATE, cache);
   const first = Math.max(from, stream.first);
   const last = Math.min(to, stream.end);
   const out = new Float32Array(last - first);
@@ -108,7 +111,7 @@ describe('a stream that keeps the pitch', { timeout: 30_000 }, () => {
 
   it('decodes only what it needs, and once', async () => {
     const reader = new FakeReader([sine(440, 120), sine(440, 120)]);
-    const stream = createStream(reader, segment({ end: 80 }), RATE);
+    const stream = createStream(reader, segment({ end: 80 }), RATE, new BlockCache());
     const [left, right] = await stream.render(0, 4800);
     expect(left).toEqual(right);
     // One block of 3.5 s at speed 1.5, and what surrounds it.
@@ -122,10 +125,28 @@ describe('a stream that keeps the pitch', { timeout: 30_000 }, () => {
     expect(roughness(out.subarray(RATE, 17 * RATE))).toBeLessThan(1.5 * roughness(sine(440, 1)));
   });
 
+  it('makes a block once for clips from the same recording, also when the first one is closed halfway', async () => {
+    const data = material(12);
+    const cache = new BlockCache();
+    const wanted = await play(new FakeReader([data]), segment({ end: 2 }));
+    const first = createStream(new FakeReader([data]), segment({}), RATE, cache);
+    const pending = first.render(0, 480);
+    const reader = new FakeReader([data]);
+    const other = play(reader, segment({ end: 2 }), -Infinity, Infinity, 19200, cache);
+    first.dispose();
+    await pending;
+    expect(difference(await other, wanted)).toBe(0);
+    expect(reader.pieces).toBeGreaterThan(0);
+
+    const third = new FakeReader([data]);
+    expect(difference(await play(third, segment({ end: 2 }), -Infinity, Infinity, 19200, cache), wanted)).toBe(0);
+    expect(third.pieces).toBe(0);
+  });
+
   it('is silent past the end of the file and after dispose()', async () => {
     const out = await play(new FakeReader([sine(440, 3)]), segment({ end: 5, speed: 1.5 }));
     expect(peak(out.subarray(2.1 * RATE))).toBeLessThan(1e-6);
-    const stream = createStream(new FakeReader([sine(440, 30)]), segment({}), RATE);
+    const stream = createStream(new FakeReader([sine(440, 30)]), segment({}), RATE, new BlockCache());
     const pending = stream.render(0, 480);
     stream.dispose();
     expect(peak((await pending)[0]!)).toBe(0);

@@ -1,4 +1,4 @@
-import { chainShape, compressorLatency, createStream, Mix, type SampleStream, SegmentChain } from '../audio';
+import { BlockCache, chainShape, compressorLatency, createStream, Mix, type SampleStream, SegmentChain } from '../audio';
 import type { AudioReader, AudioSegment, MediaService } from '../core/contracts';
 import { evaluateAudio } from '../core/evaluate';
 import type { Project } from '../core/types';
@@ -42,6 +42,7 @@ export class AudioPlayback {
   private mix: Mix | null = null;
   private volume = 1;
   private voices = new Map<string, Voice>();
+  private readonly stretched = new BlockCache();
   /** context sample = timeline sample + shift */
   private shift = 0;
   private project: Project | null = null;
@@ -117,8 +118,9 @@ export class AudioPlayback {
     this.changed = true;
   }
 
-  /** Opens files again that could not be read before. */
+  /** Opens files again that could not be read before, or that were replaced. */
   retry(): void {
+    this.stretched.clear();
     for (const voice of this.voices.values()) {
       if (voice.done && !voice.reader) voice.done = false;
     }
@@ -256,7 +258,7 @@ export class AudioPlayback {
           return null;
         }
         voice.reader = reader;
-        voice.stream = createStream(reader, voice.segment, rate);
+        voice.stream = createStream(reader, voice.segment, rate, this.stretched);
       }
       const { stream } = voice;
       const to = Math.min(stream.end, from + Math.round(BLOCK * rate));
