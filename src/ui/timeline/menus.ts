@@ -6,6 +6,7 @@ import { findClip } from '../components/clips';
 import { ui } from '../components/ui-state';
 import { keyLabel } from '../keys';
 import { addTitle, changeSpeed, editTitle, hasClipboard, linkSelection, place, runShortcut, unlinkSelection } from '../menu/actions';
+import { normaliseClips, soundsOf, TARGETS } from '../normalise';
 import type { MenuEntry } from './ContextMenu';
 import { setTrackHeights, saveTrackHeights } from './layout';
 import { withLinks } from './selection';
@@ -88,6 +89,10 @@ export function clipMenu(clip: Clip, track: Track, frame: number): MenuEntry[] {
         label: `${speed * 100}%`, checked: Math.abs((media?.speed ?? 1) - speed) < 0.001,
         run: () => changeSpeed(clip.id, speed),
       })),
+    },
+    {
+      label: 'Normalise', disabled: soundsOf(project, selection).length === 0,
+      items: TARGETS.map(({ value, label }) => ({ label, run: () => void normaliseClips(selection, value) })),
     },
     'separator',
     { label: 'Open in the clip monitor', disabled: media === null, run: () => openInClipMonitor(clip) },

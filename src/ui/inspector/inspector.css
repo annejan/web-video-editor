@@ -34,6 +34,7 @@
 
 .several { padding: 16px 12px; }
 .several-buttons { display: flex; gap: 6px; margin-top: 10px; }
+.several-sound { margin-top: 12px; }
 
 @container (max-width: 285px) {
   .param { grid-template-columns: 66px minmax(30px, 1fr) 70px 20px; gap: 0 4px; }

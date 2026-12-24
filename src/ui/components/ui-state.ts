@@ -34,11 +34,13 @@ export interface UiState {
   titleToEdit: Id | null;
   /** The voice-over recorder is shown, in the place of the properties. */
   voiceOver: boolean;
+  /** Share of the loudness measurement that is done, 0..1. Null when none is going on. */
+  measuring: number | null;
 }
 
 let state: UiState = {
   dialog: null, question: null, toasts: [], range: { in: null, out: null }, binSelection: [], importing: null, titleToEdit: null,
-  voiceOver: false,
+  voiceOver: false, measuring: null,
 };
 const listeners = new Set<() => void>();
 

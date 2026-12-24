@@ -12,6 +12,7 @@ import { download } from '../components/download';
 import { player } from '../services';
 import { useEditor } from '../useEditor';
 import { allowed, audioBitrate, type ExportForm, fromPreset, inShape, mimeOf, type Preset, PRESETS, toOptions, videoBitrate } from './export-presets';
+import { describeResult, ExportLoudness, useMixLoudness } from './ExportLoudness';
 import { ExportProgressView, type Finished } from './ExportProgress';
 import { ExportSettings } from './ExportSettings';
 
@@ -35,6 +36,7 @@ export function ExportDialog() {
   const [form, setForm] = useState<ExportForm | null>(null);
   const [onlyMarked, setOnlyMarked] = useState(marks.in !== null || marks.out !== null);
   const [stage, setStage] = useState<Stage>({ at: 'form' });
+  const [loudness, setLoudness] = useState<number | null>(null);
   const job = useRef<ExportJob | null>(null);
 
   const marked = useMemo(() => {
@@ -45,6 +47,7 @@ export function ExportDialog() {
   }, [marks, duration]);
   const range = onlyMarked ? marked : null;
   const frames = range ? range.to - range.from : duration;
+  const mix = useMixLoudness(project, form, range);
 
   // What can be encoded depends on the size: hardware encoders and codec levels have limits.
   const width = form?.width ?? project.settings.width;
@@ -93,6 +96,8 @@ export function ExportDialog() {
     if (!form) return;
     const suggestedName = exportName(project, form.container);
     const options = toOptions(form, project, range);
+    if (options.audio && loudness !== null) options.normalise = { target: loudness, ...(mix.measured ? { measured: mix.measured } : {}) };
+    mix.cancel();
     let sink: FileSystemFileHandle | null = null;
     const picker = (window as PickerWindow).showSaveFilePicker;
     if (picker) {
@@ -120,8 +125,8 @@ export function ExportDialog() {
     });
     job.current = current;
     try {
-      const { file, bytes } = await current.done;
-      setStage({ at: 'done', result: { file, bytes, name: file?.name ?? sink?.name ?? suggestedName, seconds: (performance.now() - started) / 1000 } });
+      const { file, bytes, loudness: levels } = await current.done;
+      setStage({ at: 'done', result: { file, bytes, name: file?.name ?? sink?.name ?? suggestedName, seconds: (performance.now() - started) / 1000, loudness: levels } });
     } catch (error) {
       if (isAbort(error)) setStage({ at: 'form' });
       else {
@@ -179,7 +184,9 @@ export function ExportDialog() {
           <div className="export-settings">
             {form && caps && (
               <ExportSettings form={form} caps={caps} settings={project.settings} onChange={edit}
-                marked={marked} onlyMarked={onlyMarked} onOnlyMarked={setOnlyMarked} />
+                marked={marked} onlyMarked={onlyMarked} onOnlyMarked={setOnlyMarked}>
+                <ExportLoudness target={loudness} onTarget={setLoudness} mix={mix} />
+              </ExportSettings>
             )}
             {!form && !failed && !caps && <p className="hint">Asking the browser what it can make…</p>}
             {(failed || (caps && !form)) && <p className="export-problem">This browser cannot encode video or sound. Use a current Chrome, Edge or Firefox.</p>}
@@ -192,6 +199,7 @@ export function ExportDialog() {
         <div className="export-done" role="status">
           <p><strong>{stage.result.file ? 'The video is ready.' : `Saved as ${stage.result.name}.`}</strong></p>
           <p>{formatBytes(stage.result.bytes)}, made in {formatDuration(stage.result.seconds)}.</p>
+          {stage.result.loudness && <p>{describeResult(stage.result.loudness)}</p>}
         </div>
       )}
       {stage.at === 'failed' && <div className="export-done" role="alert"><p><strong>The export did not succeed.</strong></p><p className="selectable">{stage.message}</p></div>}

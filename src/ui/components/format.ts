@@ -10,6 +10,14 @@ export function formatDuration(seconds: number): string {
   return h ? `${h}:${pad(m)}:${pad(total % 60)}` : `${m}:${pad(total % 60)}`;
 }
 
+const signed = (value: number, digits = 1): string => value.toFixed(digits).replace('-', '−');
+
+/** −16.0 LUFS. */
+export const formatLoudness = (lufs: number): string => (Number.isFinite(lufs) ? `${signed(lufs)} LUFS` : 'silence');
+
+/** −1.0 dB, of a true peak. */
+export const formatPeak = (decibels: number): string => (Number.isFinite(decibels) ? `${signed(decibels)} dB` : 'silence');
+
 export function formatBytes(bytes: number): string {
   const units = ['B', 'kB', 'MB', 'GB', 'TB'];
   let value = bytes;

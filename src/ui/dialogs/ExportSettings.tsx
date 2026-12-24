@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import type { ExportCapabilities } from '../../core/contracts';
 import { formatTimecode, fpsValue } from '../../core/time';
 import type { ProjectSettings } from '../../core/types';
@@ -15,11 +16,13 @@ interface ExportSettingsProps {
   marked: { from: number; to: number } | null;
   onlyMarked: boolean;
   onOnlyMarked: (on: boolean) => void;
+  /** More about the sound, when there is any. */
+  children: ReactNode;
 }
 
 const SIDES = [2160, 1440, 1080, 720, 480, 360];
 
-export function ExportSettings({ form, caps, settings, onChange, marked, onlyMarked, onOnlyMarked }: ExportSettingsProps) {
+export function ExportSettings({ form, caps, settings, onChange, marked, onlyMarked, onOnlyMarked, children }: ExportSettingsProps) {
   const container = caps.containers.find((c) => c.container === form.container);
   const sizes = [
     { key: 'project', label: `Project size, ${settings.width} × ${settings.height}`, width: settings.width, height: settings.height },
@@ -65,6 +68,7 @@ export function ExportSettings({ form, caps, settings, onChange, marked, onlyMar
       {form.audio === 'opus' && (form.container === 'mp4' || form.container === 'mov') && (
         <p className="hint export-note">An {form.container.toUpperCase()} file with Opus plays in browsers and most players, but not in QuickTime and on some televisions.{container?.audio.includes('aac') ? ' AAC plays everywhere.' : ''}</p>
       )}
+      {form.audio && children}
       {form.video && (
         <>
           <Row label="Size">
