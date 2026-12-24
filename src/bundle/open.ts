@@ -1,6 +1,6 @@
 import type { Asset, Id, Project } from '../core/types';
 import { Delivery, findFile, freeStorage, hasRoom } from '../media';
-import { formatBytes, isQuotaError, isUnreadable } from '../media/errors';
+import { formatBytes, isQuotaError, isUnreadable, MediaError } from '../media/errors';
 import { type BundledFile, MAX_PROJECT_BYTES, readProject } from '../persist';
 import { Crc32 } from './crc32';
 import { safeName } from './names';
@@ -64,7 +64,7 @@ export interface OpenProgress {
 }
 
 export interface UnpackOptions {
-  /** This very project is in this browser already. */
+  /** This very project is in this browser already, with the same content. */
   isHere: boolean;
   signal: AbortSignal;
   onProgress: (progress: OpenProgress) => void;
@@ -89,10 +89,16 @@ interface Part {
  * same is used from there, and one that differs, or cannot be compared, gets an id of its own beside it. When it fails or
  * is cancelled nothing is left behind.
  */
-export async function unpackBundle({ archive, project, members }: Bundle, options: UnpackOptions): Promise<Unpacked> {
+export async function unpackBundle(bundle: Bundle, options: UnpackOptions): Promise<Unpacked> {
+  // Two tabs may open the same bundle. The second one waits, and then finds the files of the first one.
+  if (!navigator.locks) return unpack(bundle, options);
+  return navigator.locks.request('vidr-unpack', { signal: options.signal }, () => unpack(bundle, options));
+}
+
+async function unpack({ archive, project, members }: Bundle, options: UnpackOptions): Promise<Unpacked> {
   const { signal } = options;
   const parts = Object.values(project.assets).flatMap((asset): Part[] => (members.has(asset.id) ? [{ asset, entry: members.get(asset.id)! }] : []));
-  const { fresh, renamed } = options.isHere ? { fresh: await missingOf(parts), renamed: new Map<Id, Id>() } : await compare(archive, parts, options);
+  const { fresh, renamed } = await compare(parts, options);
   const total = fresh.reduce((sum, { entry }) => sum + entry.size, 0);
   if (!(await hasRoom(total))) {
     const free = await freeStorage();
@@ -115,42 +121,42 @@ export async function unpackBundle({ archive, project, members }: Bundle, option
   return { project: withAssetIds(project, renamed), copied: fresh.length, release: () => delivery.release() };
 }
 
-const WAY_OUT = 'Make room, or unpack the ZIP file yourself, open the project file that is in it, and choose Find files.';
+const UNPACK = 'unpack the ZIP file yourself, open the project file that is in it, and choose Find files.';
+const WAY_OUT = `Make room, or ${UNPACK}`;
 
 function explained(error: unknown, total: number): unknown {
   if (isQuotaError(error)) return new ZipError(`The disk is full, or the browser does not allow more: the files take ${formatBytes(total)}. ${WAY_OUT}`, { cause: error });
   if (isUnreadable(error)) return new ZipError('The ZIP file can no longer be read. It may have been moved, changed or deleted.', { cause: error });
+  if (error instanceof MediaError) return new ZipError(`${error.message} You can also ${UNPACK}`, { cause: error });
   return error;
 }
 
-/** For a project that is here already: it uses its own files, and only what it has lost comes from the bundle. */
-async function missingOf(parts: readonly Part[]): Promise<Part[]> {
-  const found = await Promise.all(parts.map(({ asset }) => findFile(asset.id)));
-  return parts.filter((_, i) => !found[i]!.file && !found[i]!.waiting);
-}
-
-/** Decides for each file whether the one that is here will do, and under which id a new one is stored. */
-async function compare(archive: Blob, parts: readonly Part[], { signal, onProgress }: UnpackOptions): Promise<{ fresh: Part[]; renamed: Map<Id, Id> }> {
+/**
+ * Decides for each file whether the one that is here will do, and under which id a new one is stored. A project that is
+ * here already goes on with its own files. What it has lost comes back under the same id, and what was changed on the disk
+ * since then is compared like the files of any other project.
+ */
+async function compare(parts: readonly Part[], { isHere, signal, onProgress }: UnpackOptions): Promise<{ fresh: Part[]; renamed: Map<Id, Id> }> {
   const fresh: Part[] = [];
   const renamed = new Map<Id, Id>();
-  const found = await Promise.all(parts.map(({ asset }) => findFile(asset.id)));
-  const same = (i: number): boolean => found[i]!.file?.size === parts[i]!.entry.size;
-  const total = parts.reduce((sum, { entry }, i) => sum + (same(i) ? entry.size : 0), 0);
+  const found = await Promise.all(parts.map(async (part) => ({ part, here: await findFile(part.asset.id) })));
+  const open = found.filter(({ part: { entry }, here: { file, waiting, changed } }) =>
+    !(isHere && (waiting || (file && !changed && file.size === entry.size))));
+  const comparable = ({ part, here }: typeof found[number]): boolean => here.stored && here.file?.size === part.entry.size;
+  const total = open.reduce((sum, item) => sum + (comparable(item) ? item.part.entry.size : 0), 0);
   let done = 0;
-  for (const [i, part] of parts.entries()) {
+  for (const item of open) {
     signal.throwIfAborted();
+    const { part, here: { file, known } } = item;
     const { asset, entry } = part;
-    const { file, known, stored } = found[i]!;
     const before = done;
-    if (file && same(i)) {
+    if (file && comparable(item)) {
       done += entry.size;
-      if (await checksum(file, signal, (bytes) => onProgress({ phase: 'comparing', name: asset.name, done: before + bytes, total })) === entry.crc) {
-        if (!stored) fresh.push(part);
-        continue;
-      }
+      if (await checksum(file, signal, (bytes) => onProgress({ phase: 'comparing', name: asset.name, done: before + bytes, total })) === entry.crc) continue;
     }
     fresh.push(part);
-    if (known || !/^[\w-]{1,100}$/.test(asset.id)) renamed.set(asset.id, crypto.randomUUID());
+    const lost = isHere && !file;
+    if ((known && !lost) || !/^[\w-]{1,100}$/.test(asset.id)) renamed.set(asset.id, crypto.randomUUID());
   }
   return { fresh, renamed };
 }
