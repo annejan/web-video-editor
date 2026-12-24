@@ -33,13 +33,15 @@ export const openFile = (editor: Editor, file: string): Promise<void> =>
   editor.chooseFiles(() => editor.menu('Project', 'Open from file…'), [file]);
 
 /** A browser that has never seen the editor. */
-export async function elsewhere(browser: Browser, baseURL: string): Promise<{ editor: Editor; close: () => Promise<void> }> {
+export async function elsewhere(browser: Browser, baseURL: string): Promise<{ editor: Editor; another: () => Promise<Editor>; close: () => Promise<void> }> {
   const context = await browser.newContext({ baseURL });
-  const page = await context.newPage();
-  await page.addInitScript(withoutPickers);
-  const editor = new Editor(page);
-  await editor.open();
-  return { editor, close: () => context.close() };
+  await context.addInitScript(withoutPickers);
+  const another = async (): Promise<Editor> => {
+    const editor = new Editor(await context.newPage());
+    await editor.open();
+    return editor;
+  };
+  return { editor: await another(), another, close: () => context.close() };
 }
 
 /** Every file that the browser has stored for the editor, by name, with its size. */
@@ -48,7 +50,11 @@ export const stored = (page: Page): Promise<Record<string, number>> => page.eval
   const walk = async (folder: FileSystemDirectoryHandle, path: string): Promise<void> => {
     for await (const [name, handle] of folder.entries()) {
       if (handle.kind === 'directory') await walk(handle as FileSystemDirectoryHandle, `${path}${name}/`);
-      else found[path + name] = (await (handle as FileSystemFileHandle).getFile()).size;
+      else {
+        // One that is being written may be gone, or have its real name, by now.
+        const file = await (handle as FileSystemFileHandle).getFile().catch(() => null);
+        if (file) found[path + name] = file.size;
+      }
     }
   };
   await walk(await navigator.storage.getDirectory(), '');
