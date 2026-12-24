@@ -6,11 +6,12 @@ import { Dialog } from '../components/Dialog';
 import { download } from '../components/download';
 import { formatBytes, formatDuration } from '../components/format';
 import { closeDialog, isAbort } from '../components/ui-state';
+import { useWorking } from '../components/working';
 import { Icon } from '../icons';
 import { player } from '../services';
 import { useEditor } from '../useEditor';
 import { markSaved } from '../voice/save';
-import { ByteProgress, useWorking } from './ByteProgress';
+import { ByteProgress } from './ByteProgress';
 import { FileProblems } from './FileProblems';
 import { pickPlace, reasonOf } from './place';
 

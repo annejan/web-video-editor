@@ -1,6 +1,7 @@
 import { readBundle, unpackBundle } from '../../bundle';
 import { sameProject } from '../../persist';
 import { attempt, type Opening, toast, ui } from '../components/ui-state';
+import { isWorking } from '../components/working';
 import { enter, isOpen, knownVersion, leaving } from '../menu/project-files';
 import { media } from '../../media';
 
@@ -11,18 +12,16 @@ const STEP = 100;
 
 export function openBundle(file: File): void {
   const failed = `${file.name} could not be opened.`;
-  if (ui.getState().opening) {
-    toast('Another project is being opened. Wait until that is done, or cancel it.', 'error');
-    return;
-  }
   attempt(failed, async () => {
     const bundle = await readBundle(file);
     leaving(() => attempt(failed, async () => {
+      // Another one may have been dropped while this one was looked into.
+      if (isWorking()) return;
       const { project } = bundle;
       const known = await knownVersion(project.id);
       const work = new AbortController();
       const opening: Opening = { name: file.name, progress: null, cancel: () => work.abort() };
-      ui.set({ opening });
+      ui.set({ opening, dialog: null });
       let shown = 0;
       try {
         const { project: ready, copied, release } = await unpackBundle(bundle, {

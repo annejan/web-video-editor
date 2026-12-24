@@ -10,6 +10,7 @@ import {
 import { download } from '../components/download';
 import { openBundle } from '../bundle/open';
 import { attempt, isAbort, toast, toastError, ui } from '../components/ui-state';
+import { isWorking } from '../components/working';
 import { clipPlayer, player } from '../services';
 import { recorder } from '../voice/recorder';
 import { remindOfRecordings } from '../voice/save';
@@ -91,7 +92,11 @@ export function openFromFile(): void {
   input.click();
 }
 
-export const openProjectFile = (file: File): void => (isBundle(file) ? openBundle(file) : openPlainFile(file));
+export function openProjectFile(file: File): void {
+  if (isWorking()) return;
+  if (isBundle(file)) openBundle(file);
+  else openPlainFile(file);
+}
 
 const openPlainFile = (file: File): void => attempt(`${file.name} could not be opened.`, async () => {
   const project = await fromFile(file);

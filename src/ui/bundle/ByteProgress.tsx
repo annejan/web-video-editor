@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { formatBytes, formatDuration } from '../components/format';
 import './bundle.css';
 
@@ -30,14 +30,4 @@ export function ByteProgress({ label, progress }: ByteProgressProps) {
       <p className="hint">Keep this tab open.</p>
     </div>
   );
-}
-
-/** While something long is going on the browser asks before it closes the page. */
-export function useWorking(working: boolean): void {
-  useEffect(() => {
-    if (!working) return;
-    const guard = (e: BeforeUnloadEvent) => e.preventDefault();
-    window.addEventListener('beforeunload', guard);
-    return () => window.removeEventListener('beforeunload', guard);
-  }, [working]);
 }

@@ -1,6 +1,7 @@
 import { Dialog } from '../components/Dialog';
 import type { Opening } from '../components/ui-state';
-import { ByteProgress, useWorking } from './ByteProgress';
+import { useWorking } from '../components/working';
+import { ByteProgress } from './ByteProgress';
 
 const PHASES = { comparing: 'Comparing with the files in this browser', copying: 'Copying into this browser' } as const;
 
