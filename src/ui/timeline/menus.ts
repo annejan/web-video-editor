@@ -6,6 +6,7 @@ import { findClip } from '../components/clips';
 import { ui } from '../components/ui-state';
 import { keyLabel } from '../keys';
 import { addTitle, changeSpeed, editTitle, hasClipboard, linkSelection, place, runShortcut, unlinkSelection } from '../menu/actions';
+import { addSubtitle } from '../subtitles/actions';
 import type { MenuEntry } from './ContextMenu';
 import { setTrackHeights, saveTrackHeights } from './layout';
 import { withLinks } from './selection';
@@ -108,6 +109,7 @@ export function gapMenu(track: Track | null, frame: number): MenuEntry[] {
     'separator',
     { label: 'Add title here', run: () => addTitle(picture ? track.id : null, frame) },
     { label: 'Add colour here', run: () => { place('Add colour', (p) => ops.placeColor(p, { trackId: picture ? track.id : null, start: frame })); } },
+    { label: 'Add subtitle here', run: () => addSubtitle(frame) },
     { label: 'Add marker here', run: () => store.edit('Add marker', (p) => ops.addMarker(p, frame)) },
     'separator',
     { label: 'Select all on this track', disabled: locked || !track?.clips.length, run: () => track && selectTrack(track.id) },

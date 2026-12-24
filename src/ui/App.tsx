@@ -6,11 +6,13 @@ import { ErrorBoundary } from './components/ErrorBoundary';
 import { Splitter } from './components/Splitter';
 import { useStored } from './components/stored';
 import { Toasts } from './components/Toasts';
+import { useUi } from './components/ui-state';
 import { Dialogs } from './dialogs/Dialogs';
 import { Inspector } from './inspector/Inspector';
 import { MenuBar } from './menu/MenuBar';
 import { ClipMonitor } from './monitor/ClipMonitor';
 import { ProjectMonitor } from './monitor/ProjectMonitor';
+import { SubtitleList } from './subtitles/SubtitleList';
 import { Timeline } from './timeline/Timeline';
 import { useEditor } from './useEditor';
 
@@ -46,6 +48,7 @@ export function App() {
   const [layout, setLayout] = useStored<Layout>('layout', DEFAULTS, isLayout);
   const width = useWindowWidth();
   const height = useWindowHeight() - MENU;
+  const listed = useUi((s) => s.subtitleList);
   const change = (patch: Partial<Layout>) => setLayout({ ...layout, ...patch });
 
   const binMax = width - MIN.inspector - MIN.monitor - 3 * BAR;
@@ -64,7 +67,7 @@ export function App() {
       <MenuBar />
       <main className="work">
         <div className="upper" style={{ height: upper }}>
-          <div className="slot" style={{ width: bin }}><ErrorBoundary name="The bin"><Bin /></ErrorBoundary></div>
+          <div className="slot" style={{ width: bin }}><ErrorBoundary name="The bin">{listed ? <SubtitleList /> : <Bin />}</ErrorBoundary></div>
           <Splitter label="Width of the bin" orientation="vertical" value={bin} min={MIN.bin} max={binMax}
             onChange={(v) => change({ bin: v })} onReset={() => change({ bin: DEFAULTS.bin })} />
           <div className="slot" style={{ width: inspector }}><ErrorBoundary name="The properties"><Inspector /></ErrorBoundary></div>

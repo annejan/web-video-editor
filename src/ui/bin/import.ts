@@ -6,6 +6,7 @@ import type { Asset, Id, Track } from '../../core/types';
 import { media } from '../../media';
 import { nearestRate } from '../components/rates';
 import { attempt, toast, ui } from '../components/ui-state';
+import { takeSubtitles } from '../subtitles/actions';
 
 const plural = (n: number, one: string, many = `${one}s`): string => `${n} ${n === 1 ? one : many}`;
 
@@ -16,7 +17,8 @@ const sameFile = (asset: Asset, file: File): boolean =>
  * Adds files to the bin and returns the assets for them, also those that were there already. Files that a
  * missing asset is waiting for are connected to it in place of being added twice.
  */
-export async function importItems(items: ImportItem[]): Promise<Id[]> {
+export async function importItems(files: ImportItem[]): Promise<Id[]> {
+  const items = takeSubtitles(files);
   if (!items.length) return [];
   const before = Object.values(store.getState().project.assets);
   const lost = before.filter((a) => media.status(a.id) === 'missing' || media.status(a.id) === 'needs-permission');

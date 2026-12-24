@@ -56,7 +56,7 @@ export function onLanePointerDown(e: PointerEvent): void {
     return;
   }
   if (tool === 'spacer') {
-    spacerGesture(ev, trackUnder(e.clientY));
+    spacerGesture(ev, trackUnder(e.clientY)?.id ?? null);
     return;
   }
   if (!placed) {

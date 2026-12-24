@@ -1,5 +1,6 @@
 import { ops } from '../../core/ops';
 import { store } from '../../core/store';
+import { SUBTITLES } from '../../core/subtitles';
 import { formatTimecode } from '../../core/time';
 import type { Clip, Id, Project, Track } from '../../core/types';
 import { withPartners } from '../components/clips';
@@ -41,9 +42,13 @@ export function moveGesture(ev: PointerEvent, anchor: PlacedClip, moving: Id[], 
   const heldLinks = new Set(group.filter(isHeld).map((m) => m.clip.linkId));
   const members = group.filter((m) => !m.track.locked && !heldLinks.has(m.clip.linkId));
   const held = whyHeld(group);
-  const moved = ids(members);
+  const chosen = new Set(moving);
+  // Subtitles have no links and no other track: they only add their times.
+  const subtitles = project.subtitles && !project.subtitles.locked ? project.subtitles.items.filter((s) => chosen.has(s.id)) : [];
+  const moved = [...ids(members), ...subtitles.map((s) => s.id)];
   const ghosts = new Set(moved);
-  const edges = members.flatMap(({ clip }) => [clip.start, clip.start + clip.duration]);
+  const spans = [...members.map((m) => m.clip), ...subtitles];
+  const edges = spans.flatMap((s) => [s.start, s.start + s.duration]);
   const snap = createSnapper(project, moved);
   const layout = layoutTracks(project.tracks, trackHeights.get());
   const sameKind = project.tracks.filter((t) => t.kind === anchor.track.kind);
@@ -51,7 +56,7 @@ export function moveGesture(ev: PointerEvent, anchor: PlacedClip, moving: Id[], 
   const ranks = members.filter((m) => m.track.kind === anchor.track.kind).map((m) => rankOf(project, m.track));
   const lowest = -Math.min(...ranks);
   const highest = sameKind.length - 1 - Math.max(...ranks);
-  const earliest = Math.min(...members.map((m) => m.clip.start));
+  const earliest = Math.min(...spans.map((s) => s.start));
   let trackDelta = 0;
   let result = project;
 
@@ -196,25 +201,35 @@ export function slipGesture(ev: PointerEvent, { clip }: PlacedClip, onClick: () 
   });
 }
 
-/** Moves everything after the pointer; Ctrl limits it to one track. */
-export function spacerGesture(ev: PointerEvent, track: Track | null): void {
+/** What the spacer shifts, by track. */
+function spacerRows(project: Project): { id: Id; spans: readonly { id: Id; start: number; duration: number }[] }[] {
+  const { subtitles } = project;
+  return [
+    ...(subtitles && !subtitles.locked ? [{ id: SUBTITLES, spans: subtitles.items }] : []),
+    ...project.tracks.filter((t) => !t.locked).map((t) => ({ id: t.id, spans: t.clips })),
+  ];
+}
+
+/** Moves everything after the pointer; Ctrl limits it to the track that was pressed. */
+export function spacerGesture(ev: PointerEvent, trackId: Id | null): void {
   const { project } = store.getState();
   const pressed = Math.max(0, Math.floor(view.frameAt(ev.clientX)));
   // Pressing on a clip takes that clip along.
-  const under = track?.clips.find((c) => pressed >= c.start && pressed < c.start + c.duration);
+  const rows = spacerRows(project);
+  const pressedRow = trackId === SUBTITLES ? project.subtitles?.items : project.tracks.find((t) => t.id === trackId)?.clips;
+  const under = pressedRow?.find((c) => pressed >= c.start && pressed < c.start + c.duration);
   const frame = under ? under.start : pressed;
   let result = project;
 
   const setup = (single: boolean) => {
-    const tracks = project.tracks.filter((t) => !t.locked && (!single || t.id === track?.id));
-    const later = tracks.flatMap((t) => t.clips.filter((c) => c.start >= frame));
+    const later = rows.filter((r) => !single || r.id === trackId).flatMap((r) => r.spans.filter((c) => c.start >= frame));
     return {
       ids: new Set(later.map((c) => c.id)),
       first: later.reduce((min, c) => Math.min(min, c.start), Infinity),
       snap: createSnapper(project, later.map((c) => c.id)),
     };
   };
-  const both = { all: setup(false), one: track ? setup(true) : null };
+  const both = { all: setup(false), one: trackId ? setup(true) : null };
 
   beginDrag(ev, {
     autoScroll: 'x',
@@ -225,9 +240,10 @@ export function spacerGesture(ev: PointerEvent, track: Track | null): void {
       if (group.ids.size === 0) return;
       const snapped = group.snap([group.first], p.delta);
       const delta = Math.round(snapped.delta);
-      result = ops.insertSpace(project, { frame, delta, ...(single && track ? { trackId: track.id } : {}) });
+      result = ops.insertSpace(project, { frame, delta, ...(single && trackId ? { trackId } : {}) });
       const sample = [...group.ids][0]!;
-      const actual = (clipOf(result, sample)?.start ?? 0) - (clipOf(project, sample)?.start ?? 0);
+      const startIn = (p: Project) => spacerRows(p).flatMap((r) => r.spans).find((s) => s.id === sample)?.start ?? 0;
+      const actual = startIn(result) - startIn(project);
       setLive({
         gesture: 'spacer', preview: result, ghosts: group.ids, snap: actual === delta ? snapped.snappedTo : null,
         hint: hintAt(p, `Space ${signedTimecode(actual, project.settings.fps)}`),

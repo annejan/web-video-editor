@@ -4,6 +4,8 @@ import { useSelectedGroup } from '../components/clips';
 import { useUi } from '../components/ui-state';
 import { Icon } from '../icons';
 import { linkSelection, SHORTCUT_ACTIONS, unlinkSelection } from '../menu/actions';
+import { selectedSubtitle } from '../subtitles/actions';
+import { SubtitleInspector, SubtitleLook, useOnlySubtitles } from '../subtitles/SubtitleInspector';
 import { useEditor } from '../useEditor';
 import { CommonFields, PictureFields, SoundFields, TransitionFields } from './ClipFields';
 import { EffectStack } from './EffectStack';
@@ -18,14 +20,20 @@ export function Inspector() {
   const group = useSelectedGroup();
   const count = useEditor((s) => s.selection.length);
   const clip = (group?.video ?? group?.audio)?.clip;
+  const subtitle = useEditor(selectedSubtitle);
   return (
     <section className="pane inspector" aria-label="Properties">
       <header className="pane-head">
         <h2>Properties</h2>
-        <span className="pane-title">{clip ? KINDS[clip.kind] : count ? '' : 'Project'}</span>
+        <span className="pane-title">{clip ? KINDS[clip.kind] : subtitle ? 'Subtitle' : count ? '' : 'Project'}</span>
       </header>
-      <div className="inspector-body" key={clip?.id ?? 'none'}>
-        {clip ? <ClipInspector /> : count ? <Several count={count} /> : <Section id="project" title="Project"><ProjectSettings /></Section>}
+      <div className="inspector-body" key={clip?.id ?? subtitle?.id ?? 'none'}>
+        {clip ? <ClipInspector /> : subtitle ? <SubtitleInspector subtitle={subtitle} /> : count ? <Several count={count} /> : (
+          <>
+            <Section id="project" title="Project"><ProjectSettings /></Section>
+            <SubtitleLook />
+          </>
+        )}
       </div>
     </section>
   );
@@ -77,6 +85,17 @@ function SourceButton({ clip }: { clip: Extract<Clip, { kind: 'media' }> }) {
 }
 
 function Several({ count }: { count: number }) {
+  if (useOnlySubtitles()) {
+    return (
+      <>
+        <div className="several">
+          <p>{count} subtitles selected</p>
+          <div className="several-buttons"><button type="button" className="button" onClick={SHORTCUT_ACTIONS.delete}>Delete</button></div>
+        </div>
+        <SubtitleLook />
+      </>
+    );
+  }
   return (
     <div className="several">
       <p>{count} clips selected</p>

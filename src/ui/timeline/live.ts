@@ -11,8 +11,8 @@ export interface Live {
   ghosts: ReadonlySet<Id>;
   /** Frame that an edge has snapped to. */
   snap: number | null;
-  /** Rubber band: frames across, pixels of the track area down. */
-  band: { from: number; to: number; top: number; bottom: number } | null;
+  /** Rubber band: frames across, pixels of the track area down, and whether it covers the subtitle track. */
+  band: { from: number; to: number; top: number; bottom: number; subtitles: boolean } | null;
   /** Beside the pointer, client coordinates. */
   hint: { x: number; y: number; text: string } | null;
   /** Where the razor would cut; trackId null = all tracks. */

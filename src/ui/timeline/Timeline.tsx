@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useSyncExternalStore } from 'react';
-import { projectDuration } from '../../core/evaluate';
+import { contentEnd } from '../../core/evaluate';
 import type { Id } from '../../core/types';
 import { media } from '../../media';
+import { useUi } from '../components/ui-state';
+import { isRowShown, SubtitleRow } from '../subtitles/SubtitleRow';
 import { useEditor } from '../useEditor';
 import { store } from '../../core/store';
 import { useClipFocus } from './clip-focus';
@@ -39,35 +41,37 @@ export function Timeline() {
   const root = useRef<HTMLDivElement>(null);
 
   const project = preview ?? committed;
-  const { tracks, assets, settings } = project;
+  const { tracks, assets, settings, subtitles } = project;
+  const withSubtitles = isRowShown(subtitles, useUi((s) => s.subtitleRow));
   const layout = useMemo(() => layoutTracks(tracks, heights), [tracks, heights]);
   const selection = useMemo(() => new Set(selected), [selected]);
   const trackIds = useMemo(() => tracks.map((t) => t.id), [tracks]);
   const { stops, onFocus, moveFocus } = useClipFocus(project);
 
   useSize(lanes, body);
-  useStripScroll(lanes, drawn.origin);
+  useStripScroll(root, drawn.origin);
   useWheel(root);
 
   useLayoutEffect(() => {
-    view.setContent(Math.max(1, projectDuration(project)));
+    view.setContent(Math.max(1, contentEnd(project)));
   }, [project]);
 
   // A project just opened is shown whole.
   const projectId = committed.id;
   useEffect(() => {
-    if (projectDuration(store.getState().project) > 0) view.fit();
+    if (contentEnd(store.getState().project) > 0) view.fit();
     else view.scrollTo(0);
   }, [projectId]);
 
   const movedFrom = trackMove ? trackIds.indexOf(trackMove.id) : -1;
-  const classes = `tl is-tool-${tool}${gesture ? ` is-busy is-${gesture}` : ''}`;
+  const classes = `tl is-tool-${tool}${withSubtitles ? ' has-subtitles' : ''}${gesture ? ` is-busy is-${gesture}` : ''}`;
 
   return (
     <div ref={root} className={classes} data-testid="timeline" role="region" aria-label="Timeline">
       <Toolbar />
       <div className="tl-corner" />
       <Ruler />
+      {withSubtitles && <SubtitleRow track={subtitles} window={drawn} fps={settings.fps} selection={selection} ghosts={ghosts} />}
       <div
         ref={body} className="tl-body" tabIndex={-1}
         onDragOver={onDragOver} onDragLeave={onDragLeave} onDrop={onDrop}
@@ -165,10 +169,10 @@ function useSize(lanes: React.RefObject<HTMLDivElement | null>, body: React.RefO
  * Scrolling moves the strips by a transform. React only draws again when the view nears the end of what is drawn;
  * the origin it has drawn for is used until then, so that both change in the same picture.
  */
-function useStripScroll(lanes: React.RefObject<HTMLDivElement | null>, origin: number): void {
+function useStripScroll(root: React.RefObject<HTMLDivElement | null>, origin: number): void {
   const drawnFor = useRef(origin);
   const place = useCallback(() => {
-    const el = lanes.current;
+    const el = root.current;
     if (!el) return;
     const shift = drawnFor.current - view.scroll;
     for (const strip of el.querySelectorAll<HTMLElement>('.tl-strip')) strip.style.transform = `translate3d(${shift}px, 0, 0)`;
@@ -179,7 +183,7 @@ function useStripScroll(lanes: React.RefObject<HTMLDivElement | null>, origin: n
       const move = hidden > 0 && room > 0 ? `translateX(${Math.min(hidden, room)}px)` : '';
       if (label.style.transform !== move) label.style.transform = move;
     }
-  }, [lanes]);
+  }, [root]);
   // After every render: clips may be new, or have another place.
   useLayoutEffect(() => {
     drawnFor.current = origin;
@@ -193,7 +197,7 @@ function useWheel(root: React.RefObject<HTMLDivElement | null>): void {
     const el = root.current;
     if (!el) return;
     const onWheel = (e: WheelEvent) => {
-      if (!(e.target instanceof Element) || !e.target.closest('.tl-body, .tl-ruler, .tl-scrollbar')) return;
+      if (!(e.target instanceof Element) || !e.target.closest('.tl-body, .tl-ruler, .tl-scrollbar, .tl-subtitles')) return;
       const unit = e.deltaMode === WheelEvent.DOM_DELTA_LINE ? 32 : e.deltaMode === WheelEvent.DOM_DELTA_PAGE ? view.width : 1;
       const dx = e.deltaX * unit;
       const dy = e.deltaY * unit;

@@ -10,6 +10,7 @@ import type { Streams } from '../bin/drag';
 import { clipIndex } from '../components/clips';
 import type { PlacedClip } from '../components/clips';
 import { attempt, toast, ui } from '../components/ui-state';
+import { takeSubtitles } from '../subtitles/actions';
 import { layoutTracks, nearestTrackIndex, trackHeights } from './layout';
 import { setLive } from './live';
 import { createSnapper } from './snapping';
@@ -61,6 +62,10 @@ function streamsOf(dt: DataTransfer): Streams {
 
 export function showFileMark(e: DragEvent, pointer: Pointer): void {
   const { project, trackId, start, mode } = targetAt(pointer);
+  if (/subrip|vtt/.test(e.dataTransfer.items[0]?.type ?? '')) {
+    setLive({ gesture: 'drop', dropMark: null, hint: { x: pointer.x, y: pointer.y, text: 'Import subtitles' } });
+    return;
+  }
   setLive({
     gesture: 'drop', dropMark: { frame: start, trackId: landingTrack(project, streamsOf(e.dataTransfer), trackId) },
     hint: { x: pointer.x, y: pointer.y, text: `Import and ${mode} at ${formatTimecode(start, project.settings.fps)}` },
@@ -71,7 +76,8 @@ export function showFileMark(e: DragEvent, pointer: Pointer): void {
 export function dropFiles(e: DragEvent, pointer: Pointer): void {
   const target = targetAt(pointer);
   const items = media.itemsFromDrop(e.dataTransfer);
-  attempt('The files could not be imported.', async () => importAndPlace(await items, target));
+  attempt('The files could not be imported.', async () =>
+    importAndPlace(takeSubtitles(await items), target));
 }
 
 async function importAndPlace(items: ImportItem[], target: Target): Promise<void> {

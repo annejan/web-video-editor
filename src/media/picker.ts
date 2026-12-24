@@ -5,6 +5,8 @@ import { handleFromItem, openFilePicker } from './file-access';
 const VIDEO = ['.mp4', '.m4v', '.mov', '.mkv', '.webm', '.ts', '.mts', '.m2ts', '.3gp', '.3g2'];
 const AUDIO = ['.mp3', '.wav', '.ogg', '.oga', '.opus', '.flac', '.m4a', '.m4b', '.aac', '.mka', '.weba'];
 const IMAGES = ['.png', '.jpg', '.jpeg', '.jfif', '.webp', '.avif', '.gif', '.bmp'];
+/** Not media: whoever asked for the files takes these out. */
+const SUBTITLES = ['.srt', '.vtt'];
 const KNOWN = new Set([...VIDEO, ...AUDIO, ...IMAGES]);
 const MAX_FOLDER_DEPTH = 8;
 
@@ -15,7 +17,7 @@ export async function pickFiles(): Promise<ImportItem[]> {
       const handles = await picker({
         multiple: true,
         id: 'media',
-        types: [{ description: 'Video, audio and pictures', accept: { 'video/*': VIDEO, 'audio/*': AUDIO, 'image/*': IMAGES } }],
+        types: [{ description: 'Video, audio, pictures and subtitles', accept: { 'video/*': VIDEO, 'audio/*': AUDIO, 'image/*': IMAGES, 'text/vtt': SUBTITLES } }],
       });
       return await itemsFromHandles(handles);
     } catch (error) {
@@ -31,7 +33,7 @@ function pickWithInput(): Promise<ImportItem[]> {
     const input = document.createElement('input');
     input.type = 'file';
     input.multiple = true;
-    input.accept = ['video/*', 'audio/*', 'image/*', ...KNOWN].join(',');
+    input.accept = ['video/*', 'audio/*', 'image/*', ...KNOWN, ...SUBTITLES].join(',');
     input.style.display = 'none';
     const finish = (): void => {
       resolve([...(input.files ?? [])].map((file) => ({ file })));
