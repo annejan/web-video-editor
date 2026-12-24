@@ -6,11 +6,13 @@ import { ErrorBoundary } from './components/ErrorBoundary';
 import { Splitter } from './components/Splitter';
 import { useStored } from './components/stored';
 import { Toasts } from './components/Toasts';
+import { useUi } from './components/ui-state';
 import { Dialogs } from './dialogs/Dialogs';
 import { Inspector } from './inspector/Inspector';
 import { MenuBar } from './menu/MenuBar';
 import { ClipMonitor } from './monitor/ClipMonitor';
 import { ProjectMonitor } from './monitor/ProjectMonitor';
+import { Scopes } from './scopes/Scopes';
 import { Timeline } from './timeline/Timeline';
 import { useEditor } from './useEditor';
 
@@ -27,7 +29,8 @@ interface Layout {
 const DEFAULTS: Layout = { bin: 280, inspector: 300, clip: 0.46, upper: 0.54 };
 const BAR = 5;
 const MENU = 36;
-const MIN = { bin: 190, inspector: 250, monitor: 300, upper: 230, timeline: 150 };
+const MIN = { bin: 190, inspector: 250, monitor: 300, upper: 230, timeline: 150, timelineWidth: 420, scopes: 230 };
+const SCOPES_WIDTH = 340;
 
 const isLayout = (v: unknown): boolean =>
   typeof v === 'object' && v !== null && Object.keys(DEFAULTS).every((k) => Number.isFinite((v as Record<string, unknown>)[k]));
@@ -58,6 +61,10 @@ export function App() {
   const clip = between(room * layout.clip, MIN.monitor, room - MIN.monitor);
   const upperMax = height - MIN.timeline - BAR;
   const upper = between(height * layout.upper, MIN.upper, upperMax);
+  const showsScopes = useUi((s) => s.scopes);
+  const [scopesWidth, setScopesWidth] = useStored<number>('scopes.width', SCOPES_WIDTH, (v) => Number.isFinite(v));
+  const scopesMax = width - MIN.timelineWidth - BAR;
+  const scopes = between(scopesWidth, MIN.scopes, scopesMax);
 
   return (
     <div className="app">
@@ -76,7 +83,14 @@ export function App() {
         <Splitter label="Height of the timeline" orientation="horizontal" value={upper} min={MIN.upper} max={upperMax}
           onChange={(v) => change({ upper: v / height })} onReset={() => change({ upper: DEFAULTS.upper })} />
         <div className="lower" onPointerDownCapture={() => store.set({ activeMonitor: 'project' })}>
-          <ErrorBoundary name="The timeline"><Timeline /></ErrorBoundary>
+          <div className="slot slot-grow"><ErrorBoundary name="The timeline"><Timeline /></ErrorBoundary></div>
+          {showsScopes && (
+            <>
+              <Splitter label="Width of the scopes" orientation="vertical" reversed value={scopes} min={MIN.scopes} max={scopesMax}
+                onChange={setScopesWidth} onReset={() => setScopesWidth(SCOPES_WIDTH)} />
+              <div className="slot" style={{ width: scopes }}><ErrorBoundary name="The scopes"><Scopes /></ErrorBoundary></div>
+            </>
+          )}
         </div>
       </main>
       <Dialogs />

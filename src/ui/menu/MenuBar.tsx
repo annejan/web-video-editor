@@ -4,7 +4,7 @@ import { unsavedProjects } from '../../persist';
 import { pickAndImport } from '../bin/import';
 import { IconButton } from '../components/Button';
 import { Menu, type MenuEntry } from '../components/Menu';
-import { openDialog } from '../components/ui-state';
+import { openDialog, showScopes, useUi } from '../components/ui-state';
 import { Icon, Logo } from '../icons';
 import { keyLabel, type ShortcutId, tip } from '../keys';
 import { useEditor } from '../useEditor';
@@ -27,6 +27,7 @@ export function MenuBar() {
   const several = useEditor((s) => s.selection.length > 1);
   const empty = useEditor((s) => projectDuration(s.project) === 0);
   const snapping = useEditor((s) => s.snapping);
+  const scopes = useUi((s) => s.scopes);
 
   const show = (menu: MenuName) => {
     const box = buttons.current.get(menu)?.getBoundingClientRect();
@@ -82,6 +83,7 @@ export function MenuBar() {
       item('zoom-fit', 'Fit the whole timeline'),
       'separator',
       { label: 'Snapping', keys: keyLabel('snapping'), checked: snapping, run: () => runShortcut('snapping') },
+      { label: 'Scopes', checked: scopes, run: () => showScopes(!scopes) },
     ],
     Help: [
       item('shortcuts', 'Keyboard shortcuts'),
