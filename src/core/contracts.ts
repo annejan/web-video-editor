@@ -539,5 +539,11 @@ export interface ExportCapabilities {
 // export function storedFile(id: Id): Promise<File | null>           // what is stored, also when it is damaged
 // export function deleteProject(id: Id): Promise<void>               // ProjectBusyError when another tab has it open
 // export function sameProject(a: Project, b: Project): boolean
-// export function toFile(project: Project): File                     // <name>.vidr.json
+// export function toFile(project: Project, files?): File             // <name>.vidr.json; `files` tells where its media are in a bundle
 // export function fromFile(file: File): Promise<Project>             // validates everything; throws with a readable message
+
+/* ---------- bundle/index.ts: a project and its media in one ZIP file ---------- */
+// export function checkFiles(project: Project): Promise<CheckedFile[]>  // which files can be read now, and which were changed
+// export function saveBundle(request: SaveRequest): Promise<{ file: File | null; bytes: number }>   // rejects with an AbortError after request.signal
+// export function readBundle(archive: Blob): Promise<Bundle>         // checks everything but the content of the media; ZipError
+// export function unpackBundle(bundle: Bundle, options): Promise<Unpacked>   // the media go into the browser's storage: all of them or none
