@@ -4,6 +4,7 @@ import { MixRenderer } from '../audio';
 import type { Compositor, ExportOptions, ExportProgress, MediaService } from '../core/contracts';
 import { fpsValue, framesToSeconds } from '../core/time';
 import type { Project } from '../core/types';
+import { tagVp9KeyFrame, VP9_BT709 } from '../media/colour-tags';
 import { type LoadedScene, SceneLoader } from '../playback/scene-loader';
 import { damagedParts, describeDamage } from './damage';
 import { ContextLostError, ExportError } from './errors';
@@ -11,7 +12,7 @@ import { CONTAINERS } from './formats';
 import type { OutputFile } from './output-file';
 import { SpeedMeter, yieldToPage } from './pacing';
 import type { ExportPlan } from './preflight';
-import { markVp9ColorSpace, outputColorSpace, YuvConverter } from './yuv-converter';
+import { outputColorSpace, YuvConverter } from './yuv-converter';
 
 export interface ExportDeps {
   media: Pick<MediaService, 'status' | 'problem' | 'damage' | 'createFrameSource' | 'openAudio'>;
@@ -147,11 +148,11 @@ class VideoPart {
       keyFrameInterval: KEY_FRAME_SECONDS,
       latencyMode: 'quality',
       alpha: 'discard',
-      // Some encoders leave out part of the colour description, and players then guess. The muxer reads the packet and
-      // its description after this call.
+      // Some encoders leave out part of the colour description, and players then guess. Many of those believe a VP9 frame
+      // rather than the file around it. The muxer reads the packet and its description after this call.
       onEncodedPacket(packet, meta) {
         if (meta?.decoderConfig) meta.decoderConfig.colorSpace = colorSpace;
-        if (config.codec === 'vp9' && packet.type === 'key') markVp9ColorSpace(packet.data);
+        if (config.codec === 'vp9' && packet.type === 'key') tagVp9KeyFrame(packet.data, VP9_BT709);
       },
     });
   }
