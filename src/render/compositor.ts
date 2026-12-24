@@ -7,6 +7,7 @@ import { cropTo, drawPicture, type Picture, placePicture, releasePicture, resamp
 import { type Area, chooseRegion, type Region, visibleArea } from './region';
 import { BLEND_INDEX, PRESENT_FRAGMENT, TRANSITION_FRAGMENT, TRANSITION_INDEX } from './shaders';
 import { SourceTextures } from './sources';
+import { subtitleLayer } from './subtitles';
 
 type Frames = ReadonlyMap<string, DecodedFrame>;
 
@@ -115,7 +116,7 @@ class WebGLCompositor implements Compositor {
 
   private drawNode(r: Resources, frame: Target, scene: Scene, node: SceneNode, frames: Frames): void {
     if (node.kind === 'layer') {
-      this.drawLayer(r, frame, scene, node.layer, frames, node.layer.blend);
+      this.drawLayer(r, frame, scene, subtitleLayer(node.layer, scene), frames, node.layer.blend);
       return;
     }
     // Both pictures are finished in full-frame targets first, so that moved and turned clips take part as they look.
