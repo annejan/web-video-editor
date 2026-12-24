@@ -192,6 +192,15 @@ function transition(value: unknown, path: string, clipDuration: number): Transit
   };
 }
 
+/** Whether a clip plays backwards or stands still: both only where they mean something, and never both at once. */
+function direction(o: Json, path: string, kind: Track['kind'], source: Asset): { reversed?: true; frozen?: true } {
+  const reversed = o.reversed !== undefined && flag(o.reversed, `${path}.reversed`);
+  const frozen = o.frozen !== undefined && flag(o.frozen, `${path}.frozen`);
+  if (frozen && kind === 'audio') fail(path, 'is a freeze frame on an audio track');
+  if (source.kind === 'image') return {};
+  return frozen ? { frozen: true } : reversed ? { reversed: true } : {};
+}
+
 function clip(value: unknown, path: string, kind: Track['kind'], assets: Record<Id, Asset>): Clip {
   const o = object(value, path);
   const t = object(o.transform, `${path}.transform`);
@@ -237,6 +246,7 @@ function clip(value: unknown, path: string, kind: Track['kind'], assets: Record<
     speed,
     // Older projects do not have it.
     ...(o.keepPitch === undefined ? {} : { keepPitch: flag(o.keepPitch, `${path}.keepPitch`) }),
+    ...direction(o, path, kind, source),
     volume: animated(o.volume, `${path}.volume`),
     pan: animated(o.pan, `${path}.pan`),
   };

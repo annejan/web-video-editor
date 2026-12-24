@@ -9,24 +9,14 @@ import { openDialog, toast, ui } from '../components/ui-state';
 import type { ShortcutId } from '../keys';
 import { activeTransport, monitorAsset, seekFrame, shuttle } from '../monitor/transport';
 import { clampZoom } from '../timeline/view';
+import { place } from './place';
 import { saveToFile } from './project-files';
+import { freezeAtPlayhead, reverseSelection } from './time-actions';
 
 /** Everything the menus, keys and buttons can do. Decides nothing about editing itself: that is in `ops`. */
 
 let clipboard: ClipboardData | null = null;
 export const hasClipboard = (): boolean => clipboard !== null;
-
-/** Runs an operation that makes clips as one undo step and selects them. */
-export function place(label: string, fn: (p: Project) => { project: Project; clipIds: Id[] }): Id[] {
-  let made: Id[] = [];
-  store.edit(label, (p) => {
-    const { project, clipIds } = fn(p);
-    made = clipIds;
-    return project;
-  });
-  if (made.length) store.set({ selection: made });
-  return made;
-}
 
 function endOf(ids: Id[]): number | null {
   const wanted = new Set(ids);
@@ -131,6 +121,8 @@ export const SHORTCUT_ACTIONS: Record<ShortcutId, () => void> = {
       return split === p ? ops.splitAt(p, { frame: playhead }) : split;
     });
   },
+  'reverse-clip': reverseSelection,
+  'freeze-frame': freezeAtPlayhead,
 
   'zoom-in': zoomBy(1.25),
   'zoom-out': zoomBy(1 / 1.25),

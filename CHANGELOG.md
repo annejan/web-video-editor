@@ -5,6 +5,17 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Clips can play backwards, picture and sound, at any speed: press R, choose Reverse in the Edit menu or the clip's own
+  menu, or use the switch beside the speed. Files with few key frames work too.
+- Freeze frame: press Shift+F to hold the picture at the playhead for two seconds, or any other length. The clip's own
+  menu can also hold its first or last picture, to make a clip last longer than its file.
+
+### Changed
+
+- Playing the project backwards with J is smoother for files with few key frames.
+
 ## [0.3.0] - 2026-12-24
 
 ### Added

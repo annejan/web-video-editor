@@ -57,6 +57,27 @@ through `store.edit`.
 - Sound that keeps its pitch (`src/audio/stretch`) is computed in blocks of 3.5 s on a grid that starts at the beginning
   of the file. A block depends only on the source around it. That makes a seek, a split clip, the preview and the export
   give the same samples. Blocks are made in a worker from our own origin, or in small slices in the page without one.
+- `reversed` and `frozen` are optional flags of a media clip, so older projects read as before. `sourceIn` is always the
+  moment in the source where the clip's first frame begins: a reversed clip goes back from there, a freeze frame stays
+  there. So trimming the end, splitting and changing the speed never have to change it. All that reads the source goes
+  through `sourceStep`, `pictureTime` and `sourceRange` in `src/core/ops/query.ts`; do not work with `speed` alone.
+- A reversed clip shows exactly the pictures that it shows forwards. Fades, keyframes, effects and transitions keep their
+  place on the timeline. In a linked group whose clips start or end at different moments, the clips also swap places
+  around the middle of the group, which keeps picture and sound together.
+- A freeze frame refers to a moment in the file, not to a stored picture. Putting one in works like "insert": it splits
+  the clips on all unlocked tracks and moves everything later, so that picture, sound and music stay in time after it. The
+  sound is silent meanwhile. A locked track stays as it is. "Hold the first or last picture" is the same at the edge of a
+  clip.
+- Pictures backwards (`src/media/backward-run.ts`): a film is cut into passages of about 50 pictures in 1080p, as many
+  as fit in 60% of the memory allowed for a stream (256 MB), and 85% in an export. Each is decoded from the key frame before it, and what comes
+  before the passage is closed at once. While one is shown, the next two are decoded side by side. A passage that has to
+  drop pictures, because there are more of them than expected or because another stream wants memory, leaves a gap that is
+  decoded on its own; starting afresh would make playback stand still. When playback asks for
+  more than the decoder can give, passages become longer and keep every second, third… picture: an even, lower rate
+  instead of stops. The export never leaves out any. Decoders in software are preferred here, because those in hardware
+  lend out only a few pictures at a time.
+- Sound backwards (`src/audio/reversed-stream.ts`): pieces of 4 s on a grid that belongs to the file, each decoded with a
+  run-up. Its samples are those of the clip played forwards, in the other order; with kept pitch as well.
 - Every read of a file puts its sound at the same sample. Matroska and WebM round times to a millisecond, so the reader
   moves packets to a common grid (`src/media/frame-grid.ts`).
 - Text, comments and interface are in plain British English.

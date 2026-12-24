@@ -12,7 +12,7 @@ const changeClip = (p: Project, id: Id, fn: (clip: Clip) => Clip): Project =>
   mapClips(p, (clip, track) => (clip.id === id && !track.locked ? fn(clip) : clip));
 
 /**
- * For what does not move the clip: appearance, sound, fades, name. Place, length, source range, speed and link have
+ * For what does not move the clip: appearance, sound, fades, name. Place, length, source range, speed, direction and link have
  * their own operations and are left as they were. Fades are kept inside the clip; the one that was changed gives way.
  */
 export const updateClip: Ops['updateClip'] = (p, id, fn) => changeClip(p, id, (old) => {
@@ -20,9 +20,16 @@ export const updateClip: Ops['updateClip'] = (p, id, fn) => changeClip(p, id, (o
   if (changed === old || changed.kind !== old.kind) return old;
   const kept = {
     id: old.id, start: old.start, duration: old.duration, linkId: old.linkId,
-    ...(old.kind === 'media' ? { assetId: old.assetId, sourceIn: old.sourceIn, speed: old.speed } : {}),
+    ...(old.kind === 'media' ? {
+      assetId: old.assetId, sourceIn: old.sourceIn, speed: old.speed, reversed: old.reversed, frozen: old.frozen,
+    } : {}),
   };
   const next = { ...changed, ...kept } as Clip;
+  // An absent flag stays absent.
+  if (next.kind === 'media') {
+    if (next.reversed === undefined) delete next.reversed;
+    if (next.frozen === undefined) delete next.frozen;
+  }
   const onlyIn = next.fadeIn !== old.fadeIn && next.fadeOut === old.fadeOut;
   return fitExtras(onlyIn ? { ...next, fadeIn: clamp(whole(next.fadeIn), 0, old.duration - old.fadeOut) } : next);
 });

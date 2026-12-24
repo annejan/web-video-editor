@@ -165,7 +165,7 @@ export class Transport {
     this.update({ playing: true, rate });
     this.move(frame);
     const picture = Promise.race([
-      this.picture.request(this.project, frame, this.lookAhead(rate), true),
+      this.picture.request(this.project, frame, this.lookAhead(rate), rate, true),
       new Promise<void>((resolve) => setTimeout(resolve, FIRST_PICTURE_TIMEOUT)),
     ]);
     // Browsers allow sound only from within a click or key press, so this comes before any await.
@@ -231,7 +231,7 @@ export class Transport {
     // A listener may have stopped playback.
     if (!this.clock || frame === this.lastRequested || document.hidden) return;
     this.lastRequested = frame;
-    void this.picture.request(this.project, frame, this.lookAhead(rate));
+    void this.picture.request(this.project, frame, this.lookAhead(rate), rate);
   }
 
   private lookAhead(rate: number): number {
@@ -251,7 +251,7 @@ export class Transport {
   private showStill(): void {
     void this.picture.request(this.project, this.state.frame);
     clearTimeout(this.resting);
-    this.resting = setTimeout(() => void this.picture.request(this.project, this.state.frame, this.lookAhead(1), false), REST);
+    this.resting = setTimeout(() => void this.picture.request(this.project, this.state.frame, this.lookAhead(1), 0, false), REST);
   }
 
   private drawn(frame: number, late: boolean): void {

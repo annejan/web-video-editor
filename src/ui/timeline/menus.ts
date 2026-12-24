@@ -1,11 +1,13 @@
-import { ops } from '../../core/ops';
+import { isStill, ops, sourceRange } from '../../core/ops';
 import { store } from '../../core/store';
 import { fpsValue } from '../../core/time';
 import type { Clip, Id, Project, Track, TrackKind } from '../../core/types';
 import { findClip } from '../components/clips';
 import { ui } from '../components/ui-state';
 import { keyLabel } from '../keys';
-import { addTitle, changeSpeed, editTitle, hasClipboard, linkSelection, place, runShortcut, unlinkSelection } from '../menu/actions';
+import { addTitle, changeSpeed, editTitle, hasClipboard, linkSelection, runShortcut, unlinkSelection } from '../menu/actions';
+import { place } from '../menu/place';
+import { holdPicture, setReversed } from '../menu/time-actions';
 import type { MenuEntry } from './ContextMenu';
 import { setTrackHeights, saveTrackHeights } from './layout';
 import { withLinks } from './selection';
@@ -24,12 +26,13 @@ function pasteAt(frame: number): void {
 export function openInClipMonitor(clip: Clip): void {
   if (clip.kind !== 'media') return editTitle(clip.id);
   const { project } = store.getState();
-  const length = (clip.duration / fpsValue(project.settings.fps)) * clip.speed;
-  const still = project.assets[clip.assetId]?.kind === 'image';
+  const { from, to } = sourceRange(clip, project.settings.fps);
+  const image = project.assets[clip.assetId]?.kind === 'image';
   store.set({
     activeMonitor: 'clip',
-    clipMonitor: still ? { assetId: clip.assetId, in: null, out: null }
-      : { assetId: clip.assetId, in: clip.sourceIn, out: clip.sourceIn + length },
+    // Of a freeze frame only the place is marked.
+    clipMonitor: image ? { assetId: clip.assetId, in: null, out: null }
+      : { assetId: clip.assetId, in: from, out: clip.frozen ? null : to },
   });
 }
 
@@ -59,10 +62,10 @@ function linkEntry(project: Project, selection: readonly Id[], clip: Clip): Menu
 }
 
 export function clipMenu(clip: Clip, track: Track, frame: number): MenuEntry[] {
-  const { project, selection } = store.getState();
+  const { project, selection, playhead } = store.getState();
   const { locked } = track;
   const media = clip.kind === 'media' ? clip : null;
-  const still = media !== null && project.assets[media.assetId]?.kind === 'image';
+  const still = isStill(project, clip);
   const inside = frame > clip.start && frame < clip.start + clip.duration;
   return [
     {
@@ -88,6 +91,21 @@ export function clipMenu(clip: Clip, track: Track, frame: number): MenuEntry[] {
         label: `${speed * 100}%`, checked: Math.abs((media?.speed ?? 1) - speed) < 0.001,
         run: () => changeSpeed(clip.id, speed),
       })),
+    },
+    {
+      label: 'Reverse', keys: keyLabel('reverse-clip'), disabled: locked || still, checked: media?.reversed === true,
+      run: () => setReversed([clip.id], !media?.reversed),
+    },
+    {
+      label: 'Freeze frame', disabled: locked || still || track.kind !== 'video',
+      items: [
+        {
+          label: 'At the playhead', keys: keyLabel('freeze-frame'), disabled: playhead < clip.start || playhead >= clip.start + clip.duration,
+          run: () => runShortcut('freeze-frame'),
+        },
+        { label: 'Hold the first picture', run: () => holdPicture(clip.id, 'first') },
+        { label: 'Hold the last picture', run: () => holdPicture(clip.id, 'last') },
+      ],
     },
     'separator',
     { label: 'Open in the clip monitor', disabled: media === null, run: () => openInClipMonitor(clip) },

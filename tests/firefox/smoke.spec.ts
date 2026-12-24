@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { colourName } from '../e2e/fixture';
 import { mediaPath, Pictures, probe, type Rgb, Sound } from '../e2e/media';
+import { FLAC, makeNumbered, numbersIn, run } from '../e2e/numbered';
 import type { Editor } from './editor';
 import { middle } from './editor';
 import { expect, test } from './fixture';
@@ -306,4 +307,23 @@ test('exports MP4', async ({ editor }) => {
   });
   expect(Math.abs(facts.duration - 5)).toBeLessThan(0.05);
   await checkExport(file);
+});
+
+test('exports a reversed clip with a freeze frame picture by picture', async ({ editor }) => {
+  const source = test.info().outputPath('numbered.mkv');
+  makeNumbered(source, 5, FLAC);
+  await editor.tab.chooseFiles(() => editor.button('Import', 'Project bin'), [source]);
+  await editor.button(/^Use 640 × 360, 30 fps/);
+  await editor.insert('numbered.mkv');
+  await editor.select(1, 60);
+  await editor.tab.press('r');
+  await editor.seek(100);
+  await editor.tab.press('Shift+F');
+  expect(await editor.layout()).toEqual([['V1', 0, 100], ['V1', 100, 60], ['V1', 160, 50], ['A1', 0, 100], ['A1', 160, 50]]);
+  const file = await exportAs(editor, /^WebM/);
+  expect(await numbersIn(file)).toEqual([...run(149, 100, -1), ...run(49, 60, 0), ...run(49, 50, -1)]);
+  const sound = await Sound.read(file);
+  // The tone in the source rises, so here it falls.
+  expect(sound.tone(0.1, 0.4)).toBeGreaterThan(sound.tone(2.8, 3.1) + 150);
+  expect(sound.level(3.6, 5.1)).toBeLessThan(0.003);
 });

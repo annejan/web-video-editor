@@ -92,10 +92,10 @@ function tailOf(clip: Clip, next: Clip | undefined): number {
 function segment(project: Project, track: Track, clip: MediaClip, next: Clip | undefined): AudioSegment | null {
   const { fps } = project.settings;
   const asset = project.assets[clip.assetId];
-  if (!asset || !hasSound(asset)) return null;
+  if (!asset || !hasSound(asset) || clip.frozen) return null;
   const frame = framesToSeconds(1, fps);
   const tail = tailOf(clip, next);
-  const available = (asset.duration - clip.sourceIn) / (frame * clip.speed);
+  const available = (clip.reversed ? clip.sourceIn : asset.duration - clip.sourceIn) / (frame * clip.speed);
   const length = Math.min(clip.duration + tail, available);
   if (!(length > 0)) return null;
 
@@ -113,6 +113,7 @@ function segment(project: Project, track: Track, clip: MediaClip, next: Clip | u
     end: (clip.start + length) * frame,
     sourceIn: clip.sourceIn,
     speed: clip.speed,
+    ...(clip.reversed && { reversed: true }),
     keepPitch: clip.keepPitch === true && clip.speed !== 1 && canKeepPitch(clip.speed),
     gain: sample(factors, length, clip.start, frame),
     pan: sample([keyframeFactor(clip.pan, -1, 1)], length, clip.start, frame),
