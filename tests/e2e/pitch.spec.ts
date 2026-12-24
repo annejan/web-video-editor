@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process';
+import { readFileSync, writeFileSync } from 'node:fs';
 import type { Page } from '@playwright/test';
 import { type Editor, expect, test } from './fixture';
 import { Pictures, probe, Sound } from './media';
@@ -137,4 +138,51 @@ test('playback uses the same samples as the export, also when it starts in the m
   const worst = (part: number[], at: number) => part.reduce((most, v, i) => (at + i < exported.length ? Math.max(most, Math.abs(v - exported[at + i]!)) : most), 0);
   expect(worst(first.samples, 0)).toBeLessThan(1e-6);
   expect(worst(later.samples, (145 / FPS) * 48000)).toBeLessThan(1e-6);
+});
+
+test('the parts of a split clip from a WebM file fit together', async ({ editor, page }, info) => {
+  // The times in WebM are rounded to a millisecond, 48 samples.
+  const file = info.outputPath('low.webm');
+  execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-f', 'lavfi', '-i', "aevalsrc='0.4*sin(2*PI*220*t)':s=48000:d=30", '-c:a', 'libopus', '-b:a', '192k', file]);
+  await editor.chooseFiles(() => editor.bin.getByRole('button', { name: 'Import' }).click(), [file]);
+  await editor.place('low.webm', 2, 0);
+  await editor.select(2);
+  await setSpeed(editor, 150);
+  for (const frame of [105, 242, 433]) {
+    await editor.seek(frame);
+    await page.getByTestId('tl-split').click();
+  }
+  expect(await editor.layout()).toHaveLength(4);
+  const { samples } = await Sound.read(await exportFile(page, /^Sound only/, (name) => info.outputPath(name), 'WAV, sound only'));
+  const smooth = 0.4 * ((2 * Math.PI * 220) / 48000) ** 2;
+  const breaks: number[] = [];
+  for (let i = 24000; i < samples.length - 24000; i++) {
+    if (Math.abs(samples[i]! - 2 * samples[i - 1]! + samples[i - 2]!) > 4 * smooth) breaks.push(i / 48000);
+  }
+  expect(samples.length).toBeGreaterThan(19 * 48000);
+  expect(breaks).toEqual([]);
+});
+
+test('a clip that begins right after a damaged spot is heard from its start', async ({ editor, page }, info) => {
+  const file = info.outputPath('damaged.m4a');
+  execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'sine=440:d=12:r=48000', '-c:a', 'aac', file]);
+  const list = execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'packet=pts_time,pos,size', '-of', 'json', file]);
+  const { packets } = JSON.parse(list.toString()) as { packets: Record<'pts_time' | 'pos' | 'size', string>[] };
+  const data = readFileSync(file);
+  for (const { pts_time: time, pos, size } of packets) {
+    if (Number(time) >= 1 && Number(time) < 4.5) data.fill(0xff, Number(pos), Number(pos) + Number(size));
+  }
+  writeFileSync(file, data);
+  await editor.chooseFiles(() => editor.bin.getByRole('button', { name: 'Import' }).click(), [file]);
+  await editor.place('damaged.m4a', 2, 0);
+  await editor.seek(Math.round(4.6 * 25));
+  await page.getByTestId('tl-split').click();
+  await editor.select(2);
+  await page.keyboard.press('Shift+Delete');
+  await editor.select(2);
+  await setSpeed(editor, 200);
+  const sound = await Sound.read(await exportFile(page, /^Sound only/, (name) => info.outputPath(name), 'WAV, sound only'));
+  const level = sound.level(2.5, 3);
+  expect(level).toBeGreaterThan(0.05);
+  for (let at = 0.05; at < 2.5; at += 0.1) expect(sound.level(at, at + 0.1) / level, `level at ${at}`).toBeGreaterThan(0.8);
 });
