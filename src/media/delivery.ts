@@ -1,5 +1,6 @@
 import type { Asset, Id } from '../core/types';
 import { idbTransaction } from '../persist/db';
+import { createFile } from './delivery-file';
 import { MediaError } from './errors';
 import { attachFile, getEntry } from './registry';
 import { askForPersistence, delivered, mediaFolder, openStoredCopy, removeCopy, type StoredFile } from './storage';
@@ -19,17 +20,15 @@ export class Delivery {
     void askForPersistence();
     delivered.add(asset.id);
     this.ids.push(asset.id);
-    const target = await folder.getFileHandle(asset.id, { create: true });
-    if (typeof target.createWritable !== 'function') throw new MediaError('This browser does not let the page store files.');
-    const writable = await target.createWritable();
+    const file = await createFile(folder, asset.id);
     try {
-      for await (const piece of content) await writable.write(piece);
-      await writable.close();
+      for await (const piece of content) await file.write(piece);
     } catch (error) {
-      await writable.abort().catch(() => {});
+      await file.close().catch(() => {});
       throw error;
     }
-    if ((await target.getFile()).size !== size) throw new MediaError(`“${asset.name}” could not be stored completely.`);
+    await file.close();
+    if ((await (await folder.getFileHandle(asset.id)).getFile()).size !== size) throw new MediaError(`“${asset.name}” could not be stored completely.`);
     this.records.push({
       assetId: asset.id, name: asset.name, size, lastModified: asset.lastModified, kind: 'copy',
       // The import writes this for a picture of which the browser did not know the type.
