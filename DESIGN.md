@@ -70,7 +70,9 @@ through `store.edit`.
   clip.
 - Pictures backwards (`src/media/backward-run.ts`): a film is cut into passages of about 50 pictures in 1080p, as many
   as fit in 60% of the memory allowed for a stream (256 MB), and 85% in an export. Each is decoded from the key frame before it, and what comes
-  before the passage is closed at once. While one is shown, the next two are decoded side by side. When playback asks for
+  before the passage is closed at once. While one is shown, the next two are decoded side by side. A passage that has to
+  drop pictures, because there are more of them than expected or because another stream wants memory, leaves a gap that is
+  decoded on its own; starting afresh would make playback stand still. When playback asks for
   more than the decoder can give, passages become longer and keep every second, third… picture: an even, lower rate
   instead of stops. The export never leaves out any. Decoders in software are preferred here, because those in hardware
   lend out only a few pictures at a time.
