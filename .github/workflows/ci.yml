@@ -31,7 +31,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [av, core, export, import, monitor, project, render, timeline, timeline-details]
+        part: [aac, av, core, export, import, monitor, project, render, timeline, timeline-details]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
