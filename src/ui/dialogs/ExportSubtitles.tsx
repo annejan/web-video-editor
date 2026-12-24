@@ -26,8 +26,8 @@ export function useSubtitleChoice(form: ExportForm | null, caps: ExportCapabilit
     some, inTrack, choice: { ...choice, how }, setChoice,
     options: some && how !== 'picture' ? { subtitles: how } : {},
     /** With the name of the video, so that players find it by themselves. */
-    makeFile: (videoName: string, range: { from: number; to: number } | null): File | null =>
-      (some && choice.file ? subtitleFile(videoName.replace(/\.[^.]+$/, ''), 'srt', range ?? undefined) : null),
+    makeFile: (videoName: string, range: { from: number; to: number }): File | null =>
+      (some && choice.file ? subtitleFile(videoName.replace(/\.[^.]+$/, ''), 'srt', range) : null),
   };
 }
 

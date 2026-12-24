@@ -124,7 +124,7 @@ export function ExportDialog() {
     try {
       const { file, bytes } = await current.done;
       const name = file?.name ?? sink?.name ?? suggestedName;
-      setStage({ at: 'done', result: { file, bytes, name, seconds: (performance.now() - started) / 1000, subtitles: subtitles.makeFile(name, range) } });
+      setStage({ at: 'done', result: { file, bytes, name, seconds: (performance.now() - started) / 1000, subtitles: subtitles.makeFile(name, range ?? { from: 0, to: duration }) } });
     } catch (error) {
       if (isAbort(error)) setStage({ at: 'form' });
       else {
@@ -183,9 +183,10 @@ export function ExportDialog() {
           <div className="export-settings">
             {form && caps && (
               <ExportSettings form={form} caps={caps} settings={project.settings} onChange={edit}
-                marked={marked} onlyMarked={onlyMarked} onOnlyMarked={setOnlyMarked} />
+                marked={marked} onlyMarked={onlyMarked} onOnlyMarked={setOnlyMarked}>
+                <ExportSubtitles state={subtitles} withPicture={form.video !== null} />
+              </ExportSettings>
             )}
-            {form && caps && <ExportSubtitles state={subtitles} withPicture={form.video !== null} />}
             {!form && !failed && !caps && <p className="hint">Asking the browser what it can make…</p>}
             {(failed || (caps && !form)) && <p className="export-problem">This browser cannot encode video or sound. Use a current Chrome, Edge or Firefox.</p>}
             {duration === 0 && <p className="export-problem">The timeline is empty: there is nothing to export yet.</p>}

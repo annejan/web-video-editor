@@ -75,8 +75,9 @@ export function SubtitleList() {
         <h2>Subtitles</h2>
         <span className="pane-count">{items.length || ''}</span>
         {fast.length > 0 && (
-          <button type="button" className="button button-small subtitle-fast" onClick={nextFast} title={`More than ${MAX_READING_SPEED} characters per second is hard to follow. Click for the next one.`}>
-            <Icon name="warning" size={13} /> {fast.length} too fast
+          <button type="button" className="button button-small subtitle-fast" onClick={nextFast} aria-label={`${fast.length} too fast, go to the next`}
+            title={`More than ${MAX_READING_SPEED} characters per second is hard to follow. ${fast.length === 1 ? 'One subtitle has' : `${fast.length} subtitles have`} more. Click for the next.`}>
+            <Icon name="warning" size={13} /> {fast.length}
           </button>
         )}
         <IconButton icon="plus" label="Add a subtitle at the playhead" disabled={locked} onClick={() => addSubtitle()} />
