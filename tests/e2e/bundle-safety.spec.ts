@@ -3,7 +3,7 @@ import path from 'node:path';
 import type { Page } from '@playwright/test';
 import { elsewhere, media, openFile, saveBundle, sha256, shell, stored } from './bundle';
 import { type Editor, expect, test } from './fixture';
-import { mediaPath } from './media';
+import { mediaPath, mediaSize } from './media';
 
 /** What may go wrong while a project with its files is saved or opened, and must not cost the user anything. */
 
@@ -21,7 +21,7 @@ const autosaved = (page: Page): Promise<void> => page.waitForTimeout(1200);
 
 async function smallBundle(editor: Editor, to: string): Promise<string> {
   await editor.import('rgb.mp4', 'tone.wav');
-  await expect.poll(async () => Object.values(await stored(editor.page)).sort()).toEqual([288_078, 65_145]);
+  await expect.poll(async () => Object.values(await stored(editor.page)).sort()).toEqual([mediaSize('tone.wav'), mediaSize('rgb.mp4')]);
   return saveBundle(editor, to);
 }
 

@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
@@ -10,6 +10,9 @@ const run = promisify(execFile);
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 
 export const mediaPath = (name: string): string => path.join(root, 'tests/media', name);
+
+/** Bytes. Not the same everywhere: each version of ffmpeg writes a little more or less into a file. */
+export const mediaSize = (name: string): number => statSync(mediaPath(name)).size;
 
 export type Rgb = [number, number, number];
 

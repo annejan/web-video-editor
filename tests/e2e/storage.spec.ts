@@ -3,7 +3,7 @@ import { chmod, mkdir, writeFile } from 'node:fs/promises';
 import { chromium, type Page } from '@playwright/test';
 import { stored } from './bundle';
 import { Editor, expect, test, withoutPickers } from './fixture';
-import { mediaPath } from './media';
+import { mediaPath, mediaSize } from './media';
 import { installMicrophone, recordedClips } from './microphone';
 import { ffmpeg, importFile } from './proxy';
 
@@ -58,7 +58,7 @@ test('copies of files leave some room', async ({ editor, page }, info) => {
 
 test('a copy that was cut short is deleted at the next start, also when its file is still missing in the project', async ({ editor, page }) => {
   await editor.import('tone.wav', 'rgb.mp4');
-  await expect.poll(async () => Object.values(await stored(page)).sort()).toEqual([288_078, 65_145]);
+  await expect.poll(async () => Object.values(await stored(page)).sort()).toEqual([mediaSize('tone.wav'), mediaSize('rgb.mp4')]);
   await autosaved(page);
   // The record is what a copy gets last.
   await page.evaluate(() => new Promise<void>((resolve, reject) => {
@@ -75,7 +75,7 @@ test('a copy that was cut short is deleted at the next start, also when its file
   await page.reload();
   await expect(editor.timeline).toBeVisible();
   // It cleans up ten seconds after the start.
-  await expect.poll(async () => Object.values(await stored(page)), { timeout: 20_000 }).toEqual([65_145]);
+  await expect.poll(async () => Object.values(await stored(page)), { timeout: 20_000 }).toEqual([mediaSize('rgb.mp4')]);
   expect(await page.evaluate(() => Object.keys(window.__vidr.store.getState().project.assets).map((id) => window.__vidr.media.status(id)).sort())).toEqual(['missing', 'ready']);
 });
 

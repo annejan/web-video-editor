@@ -13,6 +13,9 @@ import {
 const card = (file: string, seconds = 8, ...more: string[]): void =>
   ffmpeg('-f', 'lavfi', '-i', `testsrc2=s=1280x720:r=30:d=${seconds}`, '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', ...more, file);
 
+/** Looked for often, because it may not last, and for long, because a computer without a graphics card takes its time. */
+const SOON = { intervals: [50], timeout: 30_000 };
+
 const switchProxies = async (editor: Editor): Promise<void> => {
   await editor.page.getByRole('menubar').getByText('View', { exact: true }).click();
   await editor.page.getByRole('menuitemcheckbox', { name: 'Preview with proxies' }).click();
@@ -139,8 +142,8 @@ test('several at once, by keyboard, one after the other; stopped and removed aga
   await expect(making(editor).getByRole('progressbar', { name: 'Proxy of one.mp4' })).toBeVisible();
   // Never two at the same time.
   await expect.poll(async () => (await jobs(editor))[0]?.name, { intervals: [50], timeout: 60_000 }).toBe('two.mp4');
-  await expect.poll(async () => (await jobs(editor)).map(({ name, state }) => `${name} ${state}`), { intervals: [50] }).toEqual(['two.mp4 making', 'three.mp4 queued']);
-  await expect.poll(async () => (await jobs(editor))[0]!.share, { intervals: [50] }).toBeGreaterThan(0);
+  await expect.poll(async () => (await jobs(editor)).map(({ name, state }) => `${name} ${state}`), SOON).toEqual(['two.mp4 making', 'three.mp4 queued']);
+  await expect.poll(async () => (await jobs(editor))[0]!.share, SOON).toBeGreaterThan(0);
   await making(editor).getByRole('button', { name: 'Stop making proxies' }).press('Enter');
   await expect(making(editor)).toHaveCount(0);
   await expect(mark(editor, 'one.mp4')).toBeVisible();
@@ -173,26 +176,26 @@ test('it waits while the project plays, records or is exported', async ({ page }
   await importFile(editor, info.outputPath('long.mp4'));
   await editor.asset('long.mp4').click({ button: 'right' });
   await page.getByRole('menuitem', { name: /^Make proxy/ }).click();
-  await expect.poll(async () => (await jobs(editor))[0]?.share ?? 0, { intervals: [50] }).toBeGreaterThan(0);
+  await expect.poll(async () => (await jobs(editor))[0]?.share ?? 0, SOON).toBeGreaterThan(0);
   await page.evaluate(() => window.__vidr.player.play(1));
-  await expect.poll(async () => (await jobs(editor))[0]?.state, { intervals: [50] }).toBe('paused');
+  await expect.poll(async () => (await jobs(editor))[0]?.state, SOON).toBe('paused');
   await expect(making(editor)).toContainText('waits while the editor is in use');
   await page.waitForTimeout(300);
   const { share } = (await jobs(editor))[0]!;
   await page.waitForTimeout(1500);
   expect((await jobs(editor))[0]).toMatchObject({ state: 'paused', share });
   await page.evaluate(() => window.__vidr.player.pause());
-  await expect.poll(async () => (await jobs(editor))[0]?.state, { intervals: [50] }).toBe('making');
+  await expect.poll(async () => (await jobs(editor))[0]?.state, SOON).toBe('making');
 
   await exportFile(page, info.outputPath('out.mp4'));
   // The export has just ended, and there is a second of rest.
   expect((await jobs(editor))[0]?.state).toBe('paused');
-  await expect.poll(async () => (await jobs(editor))[0]?.state, { intervals: [50] }).toBe('making');
+  await expect.poll(async () => (await jobs(editor))[0]?.state, SOON).toBe('making');
 
   await editor.menu('Add', 'Voice-over…');
   const recorder = page.getByRole('region', { name: 'Voice-over' });
   await recorder.getByRole('button', { name: 'Record', exact: true }).click();
-  await expect.poll(async () => (await jobs(editor))[0]?.state, { intervals: [50] }).toBe('paused');
+  await expect.poll(async () => (await jobs(editor))[0]?.state, SOON).toBe('paused');
   await expect(recorder.getByRole('timer', { name: 'Recorded' })).toBeVisible();
   expect((await jobs(editor))[0]?.state).toBe('paused');
   await page.keyboard.press('Escape');
@@ -290,7 +293,7 @@ test('a full disk is told about, before and during the work, and leaves nothing 
   await expect(message).toContainText('not enough browser storage free');
   await message.getByRole('button', { name: 'Dismiss message' }).click();
   await start();
-  await expect.poll(async () => (await jobs(editor))[0]?.state, { intervals: [50] }).toBe('making');
+  await expect.poll(async () => (await jobs(editor))[0]?.state, SOON).toBe('making');
   await limit(100_000);
   await expect(message).toContainText('not enough browser storage free', { timeout: 60_000 });
   await limit(null);
@@ -339,7 +342,7 @@ test.describe('when the tab crashes', () => {
     }))).toBe(1);
     await editor.asset('film.mp4').click({ button: 'right' });
     await page.getByRole('menuitem', { name: /^Make proxy/ }).click();
-    await expect.poll(async () => (await jobs(editor))[0]?.share ?? 0, { intervals: [50] }).toBeGreaterThan(0.05);
+    await expect.poll(async () => (await jobs(editor))[0]?.share ?? 0, SOON).toBeGreaterThan(0.05);
     expect((await storedProxies(page)).length).toBe(1);
     const cdp = await context.newCDPSession(page);
     cdp.send('Page.crash').catch(() => {});
@@ -400,14 +403,14 @@ test('it gives way to another tab when its own has been hidden for long', async 
   await other.place('rgb.mp4', 1, 0);
   await editor.asset('film.mp4').click({ button: 'right' });
   await page.getByRole('menuitem', { name: /^Make proxy/ }).click();
-  await expect.poll(async () => (await jobs(editor))[0]?.share ?? 0, { intervals: [50] }).toBeGreaterThan(0);
+  await expect.poll(async () => (await jobs(editor))[0]?.share ?? 0, SOON).toBeGreaterThan(0);
   await second.evaluate(() => window.__vidr.player.play(1));
   await page.waitForTimeout(500);
   const { share } = (await jobs(editor))[0]!;
   await page.waitForTimeout(1000);
   expect((await jobs(editor))[0]!.share).toBe(share);
   await second.evaluate(() => window.__vidr.player.pause());
-  await expect.poll(async () => (await jobs(editor))[0]!.share, { intervals: [50] }).toBeGreaterThan(share);
+  await expect.poll(async () => (await jobs(editor))[0]!.share, SOON).toBeGreaterThan(share);
 });
 
 test('undoing an import stops its proxy', async ({ editor, page }, info) => {
@@ -431,10 +434,10 @@ test.describe('when the graphics card fails', () => {
       await importFile(editor, info.outputPath('film.mp4'));
       await editor.asset('film.mp4').click({ button: 'right' });
       await page.getByRole('menuitem', { name: /^Make proxy/ }).click();
-      await expect.poll(async () => (await jobs(editor))[0]?.share ?? 0, { intervals: [50] }).toBeGreaterThan(0.1);
+      await expect.poll(async () => (await jobs(editor))[0]?.share ?? 0, SOON).toBeGreaterThan(0.1);
       if (paused) {
         await page.evaluate(() => window.__vidr.player.play(1));
-        await expect.poll(async () => (await jobs(editor))[0]?.state, { intervals: [50] }).toBe('paused');
+        await expect.poll(async () => (await jobs(editor))[0]?.state, SOON).toBe('paused');
       }
       const cdp = await context.newCDPSession(page);
       await cdp.send('Browser.crashGpuProcess').catch(() => undefined);

@@ -3,7 +3,7 @@ import path from 'node:path';
 import type { Page } from '@playwright/test';
 import { contents, elsewhere, media, openFile, saveBundle, sha256, shell, stored } from './bundle';
 import { Editor, expect, test } from './fixture';
-import { mediaPath, Sound } from './media';
+import { mediaPath, mediaSize, Sound } from './media';
 import { installMicrophone, recordedClips } from './microphone';
 
 const SWAP = ['LUT_3D_SIZE 2', '0 0 0', '0 0 1', '0 1 0', '0 1 1', '1 0 0', '1 0 1', '1 1 0', '1 1 1'].join('\n');
@@ -175,7 +175,7 @@ test('writes straight to the file that was chosen, and leaves nothing of one tha
   await editor.importRgb();
   await editor.import('tone.wav');
   // The import goes on copying the files after it has shown them.
-  await expect.poll(async () => Object.values(await stored(page)).sort()).toEqual([288_078, 65_145]);
+  await expect.poll(async () => Object.values(await stored(page)).sort()).toEqual([mediaSize('tone.wav'), mediaSize('rgb.mp4')]);
   const before = await stored(page);
   await withPlace(page, true);
   await editor.menu('Project', 'Save with all files…');
@@ -233,10 +233,10 @@ test('only the files on the timeline, by choice', async ({ editor, page, browser
   await editor.import('tone.wav', 'picture.png');
   await editor.place('rgb.mp4', 1, 0);
   const archive = await saveBundle(editor, info.outputPath('used.vidr.zip'), async (box) => {
-    await expect(box.getByRole('radio', { name: /^Only files on the timeline \(1 file, 65\.1 kB\)/ })).toBeVisible();
+    await expect(box.getByRole('radio', { name: /^Only files on the timeline \(1 file, 65\.\d kB\)/ })).toBeVisible();
     await box.getByRole('radio', { name: /^Only files/ }).check();
     await expect(box.getByText('The other files are not in the bin of the saved project either.')).toBeVisible();
-    await expect(box.getByText('1 file, 65.1 kB', { exact: true })).toBeVisible();
+    await expect(box.getByText(/^1 file, 65\.\d kB$/)).toBeVisible();
   });
   expect((await contents(archive)).map((f) => f.name)).toEqual([expect.stringMatching(/json$/), 'media/rgb.mp4']);
   const there = await elsewhere(browser, baseURL!);
