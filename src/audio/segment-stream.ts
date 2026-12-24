@@ -13,6 +13,21 @@ interface Block {
   channels: Float32Array[];
 }
 
+/**
+ * The samples of one audio segment on the timeline's own sample grid: sample n of the timeline is at
+ * n / sampleRate seconds.
+ */
+export interface SampleStream {
+  /** First timeline sample of the segment, and the one after its last. */
+  readonly first: number;
+  readonly end: number;
+  /** Timeline samples [from, to), one array per channel (1 or 2). */
+  render(from: number, to: number): Promise<Float32Array<ArrayBuffer>[]>;
+  /** Nothing before this timeline sample will be asked for again. */
+  release(before: number): void;
+  dispose(): void;
+}
+
 /** Mono stays mono; everything above two channels is folded down to stereo with the usual weights. */
 function toMonoOrStereo(buffer: AudioBuffer): Float32Array[] {
   const count = buffer.numberOfChannels;
@@ -46,11 +61,10 @@ function toMonoOrStereo(buffer: AudioBuffer): Float32Array[] {
 }
 
 /**
- * The samples of one audio segment on the timeline's own sample grid: sample n of the timeline is at
- * n / sampleRate seconds. Reads the source once, front to back; asking for something already released starts
- * a new read.
+ * A segment whose pitch changes along with its speed. Reads the source once, front to back; asking for something
+ * already released starts a new read.
  */
-export class SegmentStream {
+export class SegmentStream implements SampleStream {
   private iterator: AsyncIterator<{ buffer: AudioBuffer; timestamp: number }> | null = null;
   private abort: AbortController | null = null;
   private blocks: Block[] = [];
@@ -67,11 +81,9 @@ export class SegmentStream {
     private readonly sampleRate: number,
   ) {}
 
-  /** First timeline sample of the segment, and the one after its last. */
   get first(): number { return Math.round(this.segment.start * this.sampleRate); }
   get end(): number { return Math.round(this.segment.end * this.sampleRate); }
 
-  /** Timeline samples [from, to), one array per channel (1 or 2). */
   async render(from: number, to: number): Promise<Float32Array<ArrayBuffer>[]> {
     if (!this.iterator || (this.sourceRate > 0 && this.sourceIndex(from) - this.margin() < this.floor)) await this.open(from);
     const needed = Math.ceil(this.sourceIndex(to)) + this.margin();
@@ -97,7 +109,6 @@ export class SegmentStream {
     return out;
   }
 
-  /** Nothing before this timeline sample will be asked for again. */
   release(before: number): void {
     if (this.sourceRate === 0) return;
     const index = Math.floor(this.sourceIndex(before)) - this.margin();

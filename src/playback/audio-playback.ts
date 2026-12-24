@@ -1,4 +1,4 @@
-import { chainShape, compressorLatency, Mix, SegmentChain, SegmentStream } from '../audio';
+import { chainShape, compressorLatency, createStream, Mix, type SampleStream, SegmentChain } from '../audio';
 import type { AudioReader, AudioSegment, MediaService } from '../core/contracts';
 import { evaluateAudio } from '../core/evaluate';
 import type { Project } from '../core/types';
@@ -18,7 +18,7 @@ interface Voice {
   shape: string;
   settings: string;
   reader: AudioReader | null;
-  stream: SegmentStream | null;
+  stream: SampleStream | null;
   chain: SegmentChain | null;
   /** Next timeline sample to schedule. */
   next: number;
@@ -256,7 +256,7 @@ export class AudioPlayback {
           return null;
         }
         voice.reader = reader;
-        voice.stream = new SegmentStream(reader, voice.segment, rate);
+        voice.stream = createStream(reader, voice.segment, rate);
       }
       const { stream } = voice;
       const to = Math.min(stream.end, from + Math.round(BLOCK * rate));
