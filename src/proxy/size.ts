@@ -18,10 +18,11 @@ export function proxySize({ width, height }: Size): Size {
   return { width: even(width), height: even(height) };
 }
 
-const pixelRate = ({ width, height }: Size, fps: number): number => width * height * Math.min(MOST_RATE, fps || 30);
+const pixelRate = ({ width, height }: Size, fps: number): number => width * height * (fps || 30);
 
-export const proxyBitrate = (size: Size, fps: number): number => Math.max(100_000, Math.round(pixelRate(size, fps) * BITS_PER_PIXEL));
+export const proxyBitrate = (size: Size, fps: number): number =>
+  Math.max(100_000, Math.round(pixelRate(size, Math.min(MOST_RATE, fps)) * BITS_PER_PIXEL));
 
-/** Bytes that the proxy of a film will take, about. */
+/** Bytes that the proxy of a film will take, about. Encoders give each picture as much, however many there are in a second. */
 export const expectedBytes = (original: Size, fps: number, seconds: number): number =>
   Math.round((pixelRate(proxySize(original), fps) * REAL_BITS_PER_PIXEL * seconds) / 8);

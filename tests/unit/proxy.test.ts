@@ -14,11 +14,13 @@ describe('the size of a proxy', () => {
     [{ width: 8000, height: 3 }, { width: 960, height: 2 }],
   ])('of %o is %o', (original, size) => expect(proxySize(original)).toEqual(size));
 
-  it('is told beforehand from the length, and does not explode with slow motion', () => {
+  it('is told beforehand from the length and the number of pictures', () => {
     const uhd = { width: 3840, height: 2160 };
     // Measured: 30.5 MB for twenty seconds of a very busy picture.
     expect(expectedBytes(uhd, 30, 20) / 1e6).toBeCloseTo(27, 0);
-    expect(expectedBytes(uhd, 240, 20)).toBe(expectedBytes(uhd, 60, 20));
+    // Measured: 49.3 MB for four seconds, in which there are as many pictures as in 32 at the usual rate.
+    expect(expectedBytes(uhd, 240, 4) / 1e6).toBeCloseTo(43.5, 0);
+    expect(proxyBitrate(uhd, 240)).toBe(proxyBitrate(uhd, 60));
     expect(expectedBytes(uhd, 0, 20)).toBe(expectedBytes(uhd, 30, 20));
     expect(proxyBitrate({ width: 16, height: 16 }, 1)).toBe(100_000);
   });
