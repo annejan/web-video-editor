@@ -47,6 +47,8 @@ export class MixRenderer {
     private readonly sampleRate: number,
     from: number,
     to: number,
+    /** Without the limiter, what is louder than full scale stays so. */
+    private readonly limited = true,
   ) {
     this.first = Math.round(from * sampleRate);
     this.length = Math.round(to * sampleRate) - this.first;
@@ -91,9 +93,9 @@ export class MixRenderer {
     const active = this.segments.filter((s) => s.end * rate > begin && s.start * rate < to);
     if (active.length === 0) return [new Float32Array(to - from), new Float32Array(to - from)];
 
-    const latency = Math.round(compressorLatency(rate) * rate);
+    const latency = this.limited ? Math.round(compressorLatency(rate) * rate) : 0;
     const ctx = new OfflineAudioContext(2, to - begin + latency, rate);
-    const mix = new Mix(ctx, ctx.destination);
+    const mix = new Mix(ctx, ctx.destination, this.limited);
     for (const track of this.project.tracks) {
       if (track.kind === 'audio') mix.setTrackVolume(track.id, track.volume, false);
     }

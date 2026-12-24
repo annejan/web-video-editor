@@ -50,6 +50,8 @@ function abortable<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
 export async function renderTimeline(
   project: Project, plan: ExportPlan, file: OutputFile, onProgress: (p: ExportProgress) => void, signal: AbortSignal,
   deps: ExportDeps,
+  /** Factor for the finished mix. */
+  gain = 1,
 ): Promise<string> {
   const { options, from, to } = plan;
   const { fps } = project.settings;
@@ -66,7 +68,7 @@ export async function renderTimeline(
   const stop = new AbortController();
   const combined = AbortSignal.any([signal, stop.signal]);
   const video = options.video ? new VideoPart(project, plan, options.video, deps) : null;
-  const audio = options.audio ? new AudioPart(project, plan, options.audio, deps) : null;
+  const audio = options.audio ? new AudioPart(project, plan, options.audio, deps, gain) : null;
   if (video) output.addVideoTrack(video.source, { frameRate: fpsValue(fps) });
   if (audio) output.addAudioTrack(audio.source);
 
@@ -252,7 +254,7 @@ class AudioPart {
 
   constructor(
     private readonly project: Project, private readonly plan: ExportPlan, config: NonNullable<ExportOptions['audio']>,
-    private readonly deps: ExportDeps,
+    private readonly deps: ExportDeps, private readonly gain: number,
   ) {
     const { fps } = project.settings;
     this.mix = new MixRenderer(
@@ -282,6 +284,7 @@ class AudioPart {
       const data = new Float32Array(count * 2);
       data.set(left.subarray(at, at + count));
       data.set(right.subarray(at, at + count), count);
+      if (this.gain !== 1) for (let i = 0; i < data.length; i++) data[i]! *= this.gain;
       const sample = new AudioSample({
         data, format: 'f32-planar', numberOfChannels: 2, sampleRate, timestamp: (start + at) / sampleRate,
       });

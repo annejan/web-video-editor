@@ -382,19 +382,37 @@ export interface ExportOptions {
   audio: { codec: 'aac' | 'opus' | 'mp3' | 'pcm-s16'; bitrate: number } | null;
   /** Frames; default the whole timeline. */
   range?: { from: number; to: number };
+  /**
+   * Brings the whole mix to a loudness, in LUFS, with one and the same volume for all of it: less than wanted where
+   * its peaks would go over −1 dBTP. `measured` saves measuring the same part again.
+   */
+  normalise?: { target: number; measured?: MixLoudness };
+}
+
+/** Integrated loudness in LUFS and true peak in dBTP; −Infinity for silence. */
+export interface MixLoudness {
+  integrated: number;
+  truePeak: number;
 }
 
 export interface ExportProgress {
-  phase: 'preparing' | 'rendering' | 'finalising';
+  phase: 'preparing' | 'measuring' | 'rendering' | 'finalising';
   frame: number;
   totalFrames: number;
   /** Encoded frames per second. */
   speed: number;
 }
 
+export interface ExportResult {
+  file: File | null;
+  bytes: number;
+  /** Only with `normalise`: what the mix was, and what it is in the file. */
+  loudness?: { before: MixLoudness; after: MixLoudness };
+}
+
 export interface ExportJob {
   /** Rejects with an AbortError after cancel(). `file` is null when it was written straight to the user's chosen file. */
-  done: Promise<{ file: File | null; bytes: number }>;
+  done: Promise<ExportResult>;
   cancel(): void;
 }
 
@@ -404,6 +422,7 @@ export interface ExportCapabilities {
 }
 // export function exportCapabilities(width: number, height: number): Promise<ExportCapabilities>
 // export function startExport(project: Project, options: ExportOptions, sink: FileSystemFileHandle | null, onProgress: (p: ExportProgress) => void): ExportJob
+// export function measureExport(project, options, onProgress: (share: number) => void, signal): Promise<MixLoudness>
 //   sink null: writes to a temporary OPFS file (falls back to memory) and returns it as `file`.
 
 /* ---------- persist/index.ts ---------- */
