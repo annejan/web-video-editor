@@ -24,8 +24,14 @@ export type StoredFile =
   | (RecordBase & { kind: 'copy'; type: string });
 
 const copies = new Map<Id, AbortController>();
-/** Assets whose files come out of a bundle, until a project has them: see delivery.ts. */
-export const delivered = new Set<Id>();
+/**
+ * Assets that got their files from this page. The clean-up leaves them alone: it reads all projects first, and a file that
+ * comes in meanwhile, or that waits for the rest of an import, is in none of them.
+ */
+const arrived = new Set<Id>();
+export const markArrived = (assetId: Id): void => void arrived.add(assetId);
+/** For the assets of a project that was deleted. */
+export const unmarkArrived = (assetIds: Iterable<Id>): void => { for (const id of assetIds) arrived.delete(id); };
 let copyQueue: Promise<void> = Promise.resolve();
 
 const describe = (assetId: Id, file: File): RecordBase =>
@@ -40,6 +46,7 @@ export const readRecord = async (assetId: Id): Promise<StoredFile | null> =>
  */
 export async function rememberFile(assetId: Id, file: File, handle: FileSystemFileHandle | null): Promise<string | null> {
   void askForPersistence();
+  markArrived(assetId);
   copies.get(assetId)?.abort();
   if (handle) {
     try {
@@ -77,6 +84,7 @@ type MovableHandle = FileSystemFileHandle & { move?(folder: FileSystemDirectoryH
  */
 export async function adoptFile(assetId: Id, file: File, stored: FileSystemFileHandle): Promise<File | null> {
   void askForPersistence();
+  markArrived(assetId);
   const { move } = stored as MovableHandle;
   const folder = move ? await mediaFolder(true) : null;
   if (!move || !folder) return null;
@@ -108,20 +116,30 @@ export async function openStoredCopy(record: StoredFile & { kind: 'copy' }): Pro
 
 export async function forgetStored(assetId: Id): Promise<void> {
   copies.get(assetId)?.abort();
+  arrived.delete(assetId);
   // The record goes first: without it a leftover file is only wasted space.
   await idbDelete(STORE, assetId);
   await removeCopy(assetId);
 }
 
-/**
- * Deletes records and copies of assets that no project uses any more, and copies that were cut short. Files being copied
- * right now are kept.
- */
-export async function pruneStored(keep: ReadonlySet<Id>): Promise<void> {
-  const busy = (id: Id): boolean => copies.has(id) || delivered.has(id);
-  const wanted = (id: Id): boolean => keep.has(id) || busy(id);
-  for (const record of (await idbGetAll(STORE)) as StoredFile[]) {
-    if (!wanted(record.assetId)) await forgetStored(record.assetId);
+export interface Unused {
+  /** Whether a project uses the asset, or may do so soon. */
+  isKept(assetId: Id): boolean;
+  /** Asked before each file is deleted, because all this can take long. False ends it. */
+  mayGoOn(): Promise<boolean>;
+}
+
+/** What nobody needs besides the assets in `keep`, which come from the stored projects. */
+export const unusedBut = (keep: ReadonlySet<Id>, mayGoOn: Unused['mayGoOn']): Unused =>
+  ({ isKept: (id) => keep.has(id) || arrived.has(id), mayGoOn });
+
+/** Deletes records and copies of assets that no project uses any more, and copies that were cut short. */
+export async function pruneStored({ isKept, mayGoOn }: Unused): Promise<void> {
+  for (const { assetId } of (await idbGetAll(STORE)) as StoredFile[]) {
+    if (isKept(assetId)) continue;
+    if (!(await mayGoOn())) return;
+    // It may have come back while that was asked.
+    if (!isKept(assetId)) await forgetStored(assetId);
   }
   await sweepSpareRoom();
   const folder = await mediaFolder(false);
@@ -129,9 +147,10 @@ export async function pruneStored(keep: ReadonlySet<Id>): Promise<void> {
   const names: string[] = [];
   for await (const name of folder.keys()) names.push(name);
   for (const name of names) {
-    // The record is written last. Its copy may have begun or ended while it was looked for.
-    const complete = busy(name) || (wanted(name) && (await readRecord(name)) !== null);
-    if (!complete && !busy(name)) await removeCopy(name);
+    // The record is written last, so a copy without one was cut short, unless this page is still making it.
+    if (arrived.has(name) || (isKept(name) && (await readRecord(name)) !== null)) continue;
+    if (!(await mayGoOn())) return;
+    if (!arrived.has(name)) await removeCopy(name);
   }
 }
 

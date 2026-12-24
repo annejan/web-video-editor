@@ -116,6 +116,36 @@ test('stopping during the count-in leaves nothing behind', async ({ page }) => {
   await expect.poll(() => stored(page)).toEqual({});
 });
 
+test('the clean-up after the start leaves alone what has just come in', async ({ editor, page }) => {
+  await editor.import('tone.wav');
+  // The project gets the files of an import when all of them have been read. This is one of which the others take long.
+  await page.evaluate(async () => {
+    const { store, media } = window.__vidr;
+    const file = (await media.file(Object.keys(store.getState().project.assets)[0]!))!;
+    await media.importFiles([{ file: new File([file.slice(0, 100_044)], 'first.wav') }]);
+    const folder = await (await navigator.storage.getDirectory()).getDirectoryHandle('media', { create: true });
+    await folder.getFileHandle('left-over', { create: true });
+  });
+  await expect.poll(async () => Object.values(await stored(page)).sort()).toEqual([0, 100_044, 288_078]);
+  // It runs ten seconds after the start.
+  await expect.poll(async () => Object.values(await stored(page)).sort(), { timeout: 20_000 }).toEqual([100_044, 288_078]);
+  await page.waitForTimeout(1000);
+  expect(Object.values(await stored(page)).sort()).toEqual([100_044, 288_078]);
+});
+
+test('the files of a project that is deleted go at once', async ({ editor, page }) => {
+  await editor.import('tone.wav');
+  await expect.poll(async () => Object.values(await stored(page))).toEqual([288_078]);
+  await autosaved(page);
+  await editor.menu('Project', 'New project');
+  await expect(editor.asset('tone.wav')).toHaveCount(0);
+  await editor.menu('Project', 'Open project…');
+  const list = page.getByRole('dialog', { name: 'Projects on this computer' });
+  await list.getByRole('button', { name: /^Delete / }).and(list.locator(':enabled')).click();
+  await list.getByRole('button', { name: 'Delete for good' }).click();
+  await expect.poll(async () => Object.values(await stored(page))).toEqual([]);
+});
+
 /** Runs Chrome with its profile on a disk of its own of 1000 MB, with 3 MB left. Linux only, where users may do that. */
 const SMALL_DISK = `#!/bin/sh
 export DISK="$(dirname "$0")/disk"

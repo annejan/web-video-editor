@@ -145,6 +145,9 @@ through `store.edit`.
 - **Every worker is started with `keepWorker` and ended with `endWorker`** (`src/core/keep-worker.ts`). Firefox stops a
   worker that nothing on the page refers to, also while it waits for the disk, and tells nobody. A promise that waits for
   its answer is no reference. With a slow disk none of 24 such workers answered, and all 24 that were kept did.
+- **The clean-up of stored files leaves alone what this page brought in** (`arrived` in `src/media/storage.ts`). It reads
+  all projects first, which takes long on a slow disk, and a file that comes in meanwhile is in none of them. Neither is a
+  file of an import that is still reading the others. Before each file it asks again whether another tab has opened.
 - **Whatever goes into the browser's own storage is written in place by a worker** (`createFile` in
   `src/media/delivery-file.ts`, and `StoreTarget` for proxies): copies of imported files, bundles, temporary files of an
   export. Only a browser that cannot do that writes from the page. When the disk gets full

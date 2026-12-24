@@ -10,7 +10,7 @@ import { proxyFacts, removeProxy, useProxies, usesProxy } from './proxies';
 import { pruneProxies } from './proxy-files';
 import { addRecording, keepRecording } from './recordings';
 import { fileOf, getEntry, problemOf, subscribe } from './registry';
-import { pruneStored } from './storage';
+import { pruneStored, unmarkArrived, unusedBut } from './storage';
 import { thumbnail } from './thumbnails';
 import { forgetWaveform, waveform } from './waveforms';
 
@@ -43,10 +43,13 @@ export const media: MediaService = {
 
 /**
  * Frees the browser storage of files that no project uses any more. `keep` must hold the asset ids of ALL stored
- * projects, not only of the open one.
+ * projects, not only of the open one. What this page brought in stays, but for the assets in `gone`: those of a project
+ * that was deleted. Stops as soon as `mayGoOn` says so.
  */
-export async function pruneStoredMedia(keep: ReadonlySet<Id>): Promise<void> {
-  await Promise.all([pruneStored(keep), pruneProxies(keep)]);
+export async function pruneStoredMedia(keep: ReadonlySet<Id>, gone: Iterable<Id>, mayGoOn: () => Promise<boolean>): Promise<void> {
+  unmarkArrived(gone);
+  const unused = unusedBut(keep, mayGoOn);
+  await Promise.all([pruneStored(unused), pruneProxies(unused)]);
 }
 
 export { assetOfFile } from './same-file';

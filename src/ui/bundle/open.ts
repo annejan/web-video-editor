@@ -24,7 +24,7 @@ export function openBundle(file: File): void {
       ui.set({ opening, dialog: null });
       let shown = 0;
       try {
-        const { project: ready, copied, release } = await unpackBundle(bundle, {
+        const { project: ready, copied } = await unpackBundle(bundle, {
           isHere: Boolean(known && sameProject(known, project)),
           signal: work.signal,
           onProgress(progress) {
@@ -34,16 +34,12 @@ export function openBundle(file: File): void {
             ui.set({ opening: { ...opening, progress } });
           },
         });
-        try {
-          if (isOpen(ready)) {
-            await media.restore(Object.values(ready.assets));
-            toast(copied === 0 ? `${ready.name} is open already.`
-              : `${ready.name} is open already. ${copied === 1 ? 'A file that was missing was' : `${copied} files that were missing were`} taken from ${file.name}.`);
-          } else {
-            await enter(ready);
-          }
-        } finally {
-          release();
+        if (isOpen(ready)) {
+          await media.restore(Object.values(ready.assets));
+          toast(copied === 0 ? `${ready.name} is open already.`
+            : `${ready.name} is open already. ${copied === 1 ? 'A file that was missing was' : `${copied} files that were missing were`} taken from ${file.name}.`);
+        } else {
+          await enter(ready);
         }
       } finally {
         ui.set({ opening: null });

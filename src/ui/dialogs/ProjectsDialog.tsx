@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { Id } from '../../core/types';
-import { deleteProject, listProjects } from '../../persist';
+import { deleteProject, listProjects, openProject } from '../../persist';
 import { pruneMedia } from '../bin/forget';
 import { IconButton } from '../components/Button';
 import { Dialog } from '../components/Dialog';
@@ -28,10 +28,11 @@ export function ProjectsDialog() {
   }, []);
 
   const remove = (id: Id) => attempt('The project could not be deleted.', async () => {
+    const assets = Object.keys((await openProject(id).catch(() => null))?.assets ?? {});
     await deleteProject(id);
     setDoomed(null);
     setProjects((list) => list?.filter((p) => p.id !== id) ?? null);
-    await pruneMedia();
+    await pruneMedia(assets);
   });
 
   return (

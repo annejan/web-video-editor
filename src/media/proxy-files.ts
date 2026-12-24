@@ -1,4 +1,5 @@
 import type { Id } from '../core/types';
+import type { Unused } from './storage';
 
 /**
  * Where proxies are kept: a folder of their own in the browser's file system, with for each one a video and a note about
@@ -85,7 +86,7 @@ export async function removeVideo(folder: FileSystemDirectoryHandle, name: strin
 }
 
 /** Deletes the proxies of assets that no project uses any more, and what a page left behind that closed while making one. */
-export async function pruneProxies(keep: ReadonlySet<Id>): Promise<void> {
+export async function pruneProxies({ isKept, mayGoOn }: Unused): Promise<void> {
   const folder = await proxyFolder(false);
   if (!folder) return;
   const clean = async (): Promise<void> => {
@@ -93,11 +94,15 @@ export async function pruneProxies(keep: ReadonlySet<Id>): Promise<void> {
     const names = await namesIn(folder);
     for (const name of names) {
       const assetId = name.slice(0, -'.json'.length);
-      if (!name.endsWith('.json') || !keep.has(assetId)) continue;
+      if (!name.endsWith('.json') || !isKept(assetId)) continue;
       const note = await readNote(folder, name);
       if (note && (await openVideo(folder, note))) wanted.add(name).add(note.name);
     }
-    for (const name of names) if (!wanted.has(name)) await removeVideo(folder, name);
+    for (const name of names) {
+      if (wanted.has(name)) continue;
+      if (!(await mayGoOn())) return;
+      await removeVideo(folder, name);
+    }
   };
   if (!navigator.locks) return clean();
   // One that is being made has no note yet.

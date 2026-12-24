@@ -3,7 +3,7 @@ import { idbTransaction } from '../persist/db';
 import { createFile } from './delivery-file';
 import { MediaError } from './errors';
 import { attachFile, getEntry } from './registry';
-import { askForPersistence, delivered, mediaFolder, openStoredCopy, removeCopy, type StoredFile } from './storage';
+import { askForPersistence, markArrived, mediaFolder, openStoredCopy, removeCopy, type StoredFile, unmarkArrived } from './storage';
 
 /**
  * Files that come together with a project and become the browser's own copies: all of them or none. Until `complete` has
@@ -18,7 +18,7 @@ export class Delivery {
     const folder = await mediaFolder(true);
     if (!folder) throw new MediaError('This browser, or this private window, does not let the page store files.');
     void askForPersistence();
-    delivered.add(asset.id);
+    markArrived(asset.id);
     this.ids.push(asset.id);
     const file = await createFile(folder, asset.id);
     try {
@@ -36,7 +36,7 @@ export class Delivery {
     });
   }
 
-  /** From now on the files are found by their assets. Call `release` once a project has these. */
+  /** From now on the files are found by their assets. */
   async complete(): Promise<void> {
     if (this.records.length === 0) return;
     await idbTransaction('handles', 'readwrite', (objects) => {
@@ -50,12 +50,8 @@ export class Delivery {
     }
   }
 
-  release(): void {
-    for (const id of this.ids) delivered.delete(id);
-  }
-
   async abandon(): Promise<void> {
     await Promise.all(this.ids.map(removeCopy));
-    this.release();
+    unmarkArrived(this.ids);
   }
 }

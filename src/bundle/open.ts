@@ -75,8 +75,6 @@ export interface Unpacked {
   project: Project;
   /** Files that were copied from the bundle. */
   copied: number;
-  /** Call when the project is open. */
-  release: () => void;
 }
 
 interface Part {
@@ -118,7 +116,7 @@ async function unpack({ archive, project, members }: Bundle, options: UnpackOpti
     await delivery.abandon();
     throw explained(error, total);
   }
-  return { project: withAssetIds(project, renamed), copied: fresh.length, release: () => delivery.release() };
+  return { project: withAssetIds(project, renamed), copied: fresh.length };
 }
 
 const UNPACK = 'unpack the ZIP file yourself, open the project file that is in it, and choose Find files.';

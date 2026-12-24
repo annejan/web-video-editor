@@ -30,6 +30,9 @@ versions follow [Semantic Versioning](https://semver.org/).
   browser: projects, voice-overs and copies of files. The editor now writes in a way that does not cause this.
 - The same could happen after a voice-over that filled the disk, or when copies of imported files left hardly any room. The
   editor now leaves some megabytes free.
+- Ten seconds after the start the editor deletes stored files that no project uses. Files that came in at that very moment
+  could be deleted as well, and were missing after a reload. What was just imported or recorded now stays.
+- When a project is deleted, the storage that its files take is free at once, not only after the next start.
 - Chrome refused to keep a copy of a file above 10 GB, even with enough room.
 - In Firefox with a slow disk, work in the background could stop without a message, such as storing a voice-over.
 

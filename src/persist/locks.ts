@@ -7,9 +7,13 @@ interface Claim {
   granted: Promise<boolean>;
   /** Set while this tab holds the project. */
   release?: () => void;
+  /** Settles when the browser has taken the lock back, or did not give it. */
+  ended?: Promise<unknown>;
 }
 
 const claims = new Map<Id, Claim>();
+/** Projects that this tab is letting go of. */
+const ending = new Set<Promise<unknown>>();
 
 /**
  * Takes a project for this tab until `releaseProject`; the browser does that when the tab closes. False when another
@@ -22,7 +26,7 @@ export function claimProject(id: Id, patience = 0): Promise<boolean> {
   const claim: Claim = { granted: Promise.resolve(false) };
   claim.granted = new Promise<boolean>((answer) => {
     const options: LockOptions = patience > 0 ? { signal: AbortSignal.timeout(patience) } : { ifAvailable: true };
-    navigator.locks.request(PREFIX + id, options, (lock) => {
+    claim.ended = navigator.locks.request(PREFIX + id, options, (lock) => {
       answer(lock !== null);
       return lock && new Promise<void>((resolve) => { claim.release = resolve; });
     // Either it took too long, or this page may not use locks. Then there is nothing to go by.
@@ -38,11 +42,16 @@ export function claimProject(id: Id, patience = 0): Promise<boolean> {
 export function releaseProject(id: Id): void {
   const claim = claims.get(id);
   claims.delete(id);
-  void claim?.granted.then(() => claim.release?.());
+  if (!claim) return;
+  const end = claim.granted.then(() => claim.release?.()).then(() => claim.ended);
+  ending.add(end);
+  void end.finally(() => ending.delete(end));
 }
 
 /** The projects that other tabs have open. */
 export async function openElsewhere(): Promise<Set<Id>> {
+  // Otherwise a project that this tab has just let go would count.
+  await Promise.all(ending);
   const held = (await navigator.locks?.query().catch(() => null))?.held ?? [];
   const ids = held.flatMap(({ name }) => (name?.startsWith(PREFIX) ? name.slice(PREFIX.length) : []));
   return new Set(ids.filter((id) => !claims.has(id)));
