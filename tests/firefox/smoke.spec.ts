@@ -144,6 +144,32 @@ test('title, effect, transition, trim, split and undo', async ({ editor }) => {
   }).toEqual([['V1', 0, 180], ['A1', 0, 180]]);
 });
 
+test('a subtitle shows as it is typed, and Arabic and Japanese text is divided over lines', async ({ editor }) => {
+  const { tab } = editor;
+  await editor.importRgb();
+  await editor.insert('rgb.mp4');
+  await editor.seek(10);
+  await tab.press('Shift+S');
+  /** Rows of the picture with light letters, of 36. */
+  const rows = async (): Promise<number> => {
+    const lit = await editor.colours(Array.from({ length: 36 * 120 }, (_, i) => [((i % 120) + 0.5) / 120, (Math.floor(i / 120) + 0.5) / 36]));
+    return new Set(lit.flatMap((c, i) => (Math.min(c[0], c[2]) > 90 ? [Math.floor(i / 120)] : []))).size;
+  };
+  expect(await rows()).toBe(0);
+  await tab.type('Hello there');
+  await expect.poll(rows).toBeGreaterThan(0);
+  const one = await rows();
+  for (const text of ['مرحبا بالعالم، هذا نص طويل جدا يجب أن ينقسم إلى أكثر من سطر واحد داخل الصورة', '今日はとても良い天気ですね。「散歩に行きましょう」と彼女は言いました。そして二人は出かけました。']) {
+    await tab.press('Control+a');
+    await tab.type(text);
+    await expect.poll(rows).toBeGreaterThan(one);
+  }
+  await tab.press('Enter');
+  const [subtitle] = (await editor.project()).subtitles!.items;
+  await editor.seek(subtitle!.start + subtitle!.duration);
+  await expect.poll(rows).toBe(0);
+});
+
 test('keys, wheel and sliders do what they say', async ({ editor }) => {
   const { tab } = editor;
   await editor.importRgb();

@@ -161,11 +161,16 @@ export class Editor {
 
   /** The colour on the screen in the project monitor, at shares of its width and height. */
   async colour(x = 0.05, y = 0.1): Promise<Rgb> {
+    return (await this.colours([[x, y]]))[0]!;
+  }
+
+  async colours(points: readonly (readonly [x: number, y: number])[]): Promise<Rgb[]> {
     const box = await this.tab.evaluate(() => {
       const b = document.querySelector('[aria-label="Project monitor"] canvas[role=img]')!.getBoundingClientRect();
       return { x: Math.ceil(b.x), y: Math.ceil(b.y), width: Math.floor(b.width) - 1, height: Math.floor(b.height) - 1 };
     });
-    return (await decodePng(await this.tab.screenshot(box), box.width, box.height))(x, y);
+    const at = await decodePng(await this.tab.screenshot(box), box.width, box.height);
+    return points.map(([x, y]) => at(x, y));
   }
 
   async expectColour(name: Colour, x?: number, y?: number): Promise<void> {
