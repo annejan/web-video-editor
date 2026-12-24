@@ -4,13 +4,14 @@ import { MixRenderer } from '../audio';
 import type { Compositor, ExportOptions, ExportProgress, MediaService } from '../core/contracts';
 import { fpsValue, framesToSeconds } from '../core/time';
 import type { Project } from '../core/types';
+import { yieldToPage } from '../core/yield-to-page';
 import { tagVp9KeyFrame, VP9_BT709 } from '../media/colour-tags';
 import { type LoadedScene, SceneLoader } from '../playback/scene-loader';
 import { damagedParts, describeDamage } from './damage';
 import { ContextLostError, ExportError } from './errors';
 import { CONTAINERS } from './formats';
 import type { OutputFile } from './output-file';
-import { SpeedMeter, yieldToPage } from './pacing';
+import { SpeedMeter } from './pacing';
 import type { ExportPlan } from './preflight';
 import { outputColorSpace, YuvConverter } from './yuv-converter';
 

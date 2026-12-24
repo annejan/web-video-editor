@@ -235,6 +235,8 @@ function clip(value: unknown, path: string, kind: Track['kind'], assets: Record<
     assetId,
     sourceIn: number(o.sourceIn, `${path}.sourceIn`, 0, MAX_FRAME),
     speed,
+    // Older projects do not have it.
+    ...(o.keepPitch === undefined ? {} : { keepPitch: flag(o.keepPitch, `${path}.keepPitch`) }),
     volume: animated(o.volume, `${path}.volume`),
     pan: animated(o.pan, `${path}.pan`),
   };

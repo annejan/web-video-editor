@@ -1,8 +1,8 @@
-import { ops } from '../../core/ops';
+import { canKeepPitch, ops } from '../../core/ops';
 import { store } from '../../core/store';
 import type { BlendMode, Clip, FitMode, Track, Transition, TransitionType } from '../../core/types';
 import { findClip, type SelectedGroup } from '../components/clips';
-import { ColourField, Row, Select } from '../components/fields';
+import { Check, ColourField, Row, Select } from '../components/fields';
 import { NumberField } from '../components/NumberField';
 import { TimecodeField } from '../components/TimecodeField';
 import { toast } from '../components/ui-state';
@@ -74,7 +74,19 @@ export function CommonFields({ group }: { group: SelectedGroup }) {
           )}
         </Row>
       )}
+      {clip.kind === 'media' && timed && clip.speed !== 1 && group.audio && <PitchField clip={group.audio.clip} />}
     </>
+  );
+}
+
+function PitchField({ clip }: { clip: Clip }) {
+  if (clip.kind !== 'media') return null;
+  const keep = clip.keepPitch ?? false;
+  return (
+    <Row label="" hint={keep && !canKeepPitch(clip.speed) ? 'Only possible from 25% to 400%. At this speed the pitch changes too.' : undefined}>
+      <Check label="Keep the pitch of the sound" checked={keep}
+        onChange={(keepPitch) => store.edit(keepPitch ? 'Keep pitch' : 'Change pitch with speed', (p) => ops.setKeepPitch(p, { id: clip.id, keepPitch }))} />
+    </Row>
   );
 }
 

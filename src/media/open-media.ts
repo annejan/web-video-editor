@@ -1,5 +1,5 @@
 import {
-  ALL_FORMATS, BlobSource, EncodedPacketSink, Input, type InputAudioTrack, type InputTrack, type InputVideoTrack,
+  ALL_FORMATS, BlobSource, EncodedPacketSink, Input, type InputAudioTrack, type InputTrack, type InputVideoTrack, MatroskaInputFormat,
 } from 'mediabunny';
 import type { Id } from '../core/types';
 import { tagAvcDescription } from './colour-tags';
@@ -26,7 +26,12 @@ export interface OpenMedia {
    */
   readonly origin: number;
   readonly video: { readonly track: InputVideoTrack; readonly decodable: boolean; readonly packets: EncodedPacketSink } | null;
-  readonly audio: { readonly track: InputAudioTrack; readonly decodable: boolean } | null;
+  readonly audio: {
+    readonly track: InputAudioTrack;
+    readonly decodable: boolean;
+    /** Time stamps are rounded, and packets are equally long: see FrameGrid. The packets of Vorbis are not. */
+    readonly onGrid: boolean;
+  } | null;
 }
 
 export interface MediaLease {
@@ -64,7 +69,11 @@ export async function openFile(file: Blob): Promise<OpenMedia> {
       video: videoTrack && {
         track: videoTrack, decodable: await canDecode(videoTrack), packets: new EncodedPacketSink(videoTrack),
       },
-      audio: audioTrack && { track: audioTrack, decodable: await canDecode(audioTrack) },
+      audio: audioTrack && {
+        track: audioTrack,
+        decodable: await canDecode(audioTrack),
+        onGrid: (await input.getFormat()) instanceof MatroskaInputFormat && (await audioTrack.getCodec()) !== 'vorbis',
+      },
     };
   } catch (error) {
     input.dispose();

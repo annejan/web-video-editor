@@ -160,6 +160,8 @@ export interface MediaClip extends ClipBase, VisualProps {
   sourceIn: number;
   /** > 0. 2 = twice as fast. */
   speed: number;
+  /** Sound at another speed keeps its pitch, as far as canKeepPitch() allows. Absent in older projects: false. */
+  keepPitch?: boolean;
   /** Linear gain, 1 = unchanged. Used on audio tracks. */
   volume: Animated;
   /** -1..1. Used on audio tracks. */

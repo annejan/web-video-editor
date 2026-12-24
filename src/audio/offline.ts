@@ -3,7 +3,9 @@ import { evaluateAudio } from '../core/evaluate';
 import type { Project } from '../core/types';
 import { compressorLatency, settlingTime } from './effects';
 import { Mix, SegmentChain } from './graph';
-import { SegmentStream } from './segment-stream';
+import type { SampleStream } from './segment-stream';
+import { BlockCache } from './stretch/block-cache';
+import { createStream } from './stretch-stream';
 
 const CHUNK_SECONDS = 10;
 /** Chunks overlap by this and are blended, so that not even a trace of the filters' state shows at a seam. */
@@ -11,7 +13,7 @@ const OVERLAP_SECONDS = 0.02;
 
 interface Voice {
   reader: AudioReader;
-  stream: SegmentStream;
+  stream: SampleStream;
 }
 
 export interface MixChunk {
@@ -32,6 +34,7 @@ export class MixRenderer {
   /** Samples rendered before each chunk and thrown away, so that filters and compressors have settled. */
   private readonly runUp: number;
   private readonly voices = new Map<string, Voice>();
+  private readonly stretched = new BlockCache();
   private position = 0;
   private disposed = false;
   /** The previous chunk's overlap, to blend into the start of the next one. */
@@ -122,7 +125,7 @@ export class MixRenderer {
       const name = this.project.assets[segment.assetId]?.name ?? segment.assetId;
       throw new Error(`The sound of “${name}” cannot be read.`);
     }
-    const voice = { reader, stream: new SegmentStream(reader, segment, this.sampleRate) };
+    const voice = { reader, stream: createStream(reader, segment, this.sampleRate, this.stretched) };
     this.voices.set(segment.key, voice);
     return voice;
   }

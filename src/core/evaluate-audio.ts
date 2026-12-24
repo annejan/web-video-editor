@@ -2,7 +2,7 @@ import { evalAnimated } from './animated';
 import type { AudioSegment, GainPoint } from './contracts';
 import { effectDef } from './effect-defs';
 import { hasSound } from './factory';
-import { clipEnd } from './ops/query';
+import { canKeepPitch, clipEnd } from './ops/query';
 import { framesToSeconds } from './time';
 import type { Animated, Clip, MediaClip, Project, Track } from './types';
 
@@ -113,6 +113,7 @@ function segment(project: Project, track: Track, clip: MediaClip, next: Clip | u
     end: (clip.start + length) * frame,
     sourceIn: clip.sourceIn,
     speed: clip.speed,
+    keepPitch: clip.keepPitch === true && clip.speed !== 1 && canKeepPitch(clip.speed),
     gain: sample(factors, length, clip.start, frame),
     pan: sample([keyframeFactor(clip.pan, -1, 1)], length, clip.start, frame),
     effects: clip.effects.filter((e) => e.enabled && effectDef(e.type)?.target === 'audio'),

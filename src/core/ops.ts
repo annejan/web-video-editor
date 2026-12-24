@@ -5,7 +5,7 @@ import * as project from './ops/project';
 import * as properties from './ops/properties';
 
 export { MAX_SPEED, MIN_SPEED } from './ops/arrange';
-export { clipEnd, findClip, linkedClips, maxClipDuration } from './ops/query';
+export { canKeepPitch, clipEnd, findClip, linkedClips, maxClipDuration } from './ops/query';
 export type { ClipLocation } from './ops/query';
 
 /**
@@ -44,6 +44,7 @@ export const ops: Ops = {
   insertSpace: arrange.insertSpace,
   setSpeed: arrange.setSpeed,
 
+  setKeepPitch: properties.setKeepPitch,
   updateClip: properties.updateClip,
   setTransition: properties.setTransition,
   addEffect: properties.addEffect,

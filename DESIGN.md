@@ -54,4 +54,9 @@ through `store.edit`.
   ISO/IEC 14496-3 and copies no other encoder, because those have other licences. For each packet it works out the noise
   that is masked, then searches for the evenest quality that fits the bit reservoir. The first packet comes 1024 samples
   before the sound; its negative time becomes an edit list, which keeps the sound in time to the sample.
+- Sound that keeps its pitch (`src/audio/stretch`) is computed in blocks of 3.5 s on a grid that starts at the beginning
+  of the file. A block depends only on the source around it. That makes a seek, a split clip, the preview and the export
+  give the same samples. Blocks are made in a worker from our own origin, or in small slices in the page without one.
+- Every read of a file puts its sound at the same sample. Matroska and WebM round times to a millisecond, so the reader
+  moves packets to a common grid (`src/media/frame-grid.ts`).
 - Text, comments and interface are in plain British English.

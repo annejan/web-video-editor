@@ -62,7 +62,9 @@ export interface Ops {
   unlinkClips(p: Project, ids: Id[]): Project;
   linkClips(p: Project, ids: Id[]): Project;
   /** Keeps the source range, so duration changes; linked partners follow. Does nothing when there is no room for that before the next clip. */
-  setSpeed(p: Project, a: { id: Id; speed: number }): Project;
+  setSpeed(p: Project, a: { id: Id; speed: number; /** Default: as it was. */ keepPitch?: boolean }): Project;
+  /** Whether the sound keeps its pitch at another speed; linked partners follow. */
+  setKeepPitch(p: Project, a: { id: Id; keepPitch: boolean }): Project;
   updateClip(p: Project, id: Id, fn: (clip: Clip) => Clip): Project;
 
   setTransition(p: Project, id: Id, t: Transition | null): Project;
@@ -140,6 +142,8 @@ export interface AudioSegment {
   end: number;
   sourceIn: number;
   speed: number;
+  /** The pitch stays the same although the speed is not 1. */
+  keepPitch: boolean;
   /** Volume keyframes × fades × crossfade, sampled densely enough for linear ramps. Track volume not included. */
   gain: GainPoint[];
   pan: GainPoint[];

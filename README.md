@@ -17,7 +17,8 @@ There is no server behind it: your files never leave your computer.
   spacer tools, markers, and undo.
 - **Picture:** position, scale, rotation and opacity with keyframes, blend modes, titles, colour clips, 13 effects such as
   colour correction, blur and chroma key, and 10 transitions.
-- **Sound:** volume and pan with keyframes, fades, equaliser, filters and compressor, waveforms and level meters.
+- **Sound:** volume and pan with keyframes, fades, equaliser, filters and compressor, waveforms and level meters. A clip
+  at another speed keeps its pitch, unless you switch that off.
 - **Import:** MP4, MOV, WebM, MKV, MP3, WAV, Ogg, FLAC and the usual picture formats, as far as your browser can decode them.
 - **Export:** MP4, WebM, MOV, MKV or sound only, encoded in your browser and written straight to a file. MP4 and MOV have AAC
   sound in every browser: the editor brings its own encoder for browsers without one.
@@ -36,14 +37,19 @@ The keyboard shortcuts follow Kdenlive. You find them under Help.
 ## Known limits
 
 - Firefox on Linux cannot encode H.264. An MP4 file made there has another picture format, which QuickTime and some
-  televisions do not play, and an export in 1080p can run at a few pictures per second. It cannot decode H.265, nor H.264 with 10 bits or 4:2:2 colour.
+  televisions do not play, and an export in 1080p can run at a few pictures per second. It cannot decode H.265, nor
+  H.264 with 10 bits or 4:2:2 colour.
 - Firefox shows small VP9 video slightly off colour if it has transparency or 10 bits and does not name its colour space.
 - Firefox on Linux cannot be asked how late sound is heard without the risk that it hangs. With Bluetooth headphones the
   picture may therefore run a little ahead of the sound there while you play. The export is not affected.
 - Firefox has no way to list the fonts on your computer, so titles offer a list of common ones there.
 - The editor's own AAC encoder, used in Chrome on Linux and in Firefox, leaves out the highest tones at low bitrates:
   above 15.5 kHz at 96 kbit/s and above 17 kHz at 128 kbit/s in stereo.
-- A change of speed also changes the pitch of the sound.
+- Sound keeps its pitch from 25% to 400% of its speed; outside that range the pitch changes too. The sound right
+  before and after a drum or click can be out of place, by up to 45 ms at half speed and 130 ms at 25%, and a low held
+  voice by up to 40 ms at 25%; the drum or click itself is in its place. A soft drum under louder cymbals can be heard
+  twice at low speeds and get lost at high ones.
+- After a jump in the timeline it can take up to a second before a clip that keeps its pitch is heard.
 - A project can be open in one tab at a time. A second tab starts with a new project.
 - Playback can drop pictures, and the timeline can stall for a moment in very large projects. The export is not affected.
 
