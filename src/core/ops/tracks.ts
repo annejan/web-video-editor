@@ -124,7 +124,8 @@ const follows = (track: Track, index: number): boolean => {
 
 /**
  * Every operation on clips ends here: removes transitions whose clip no longer follows another one while it did
- * before, links that have only one clip left and look-up tables that are no longer used. Refuses a change that puts a clip beyond the last possible frame.
+ * before, links that have only one clip left and look-up tables that are no longer used. Refuses a change that puts a
+ * clip beyond the last possible frame.
  */
 export function finish(before: Project, after: Project): Project {
   if (after === before || isTooLong(after)) return before;

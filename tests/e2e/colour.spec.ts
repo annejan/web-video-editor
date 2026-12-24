@@ -275,6 +275,52 @@ test('curves with the mouse: add, move and remove points', async ({ editor, page
   await expectSameInExport(editor, (name) => info.outputPath(name));
 });
 
+test('a curve point keeps to the pointer, and Escape gives up a drag', async ({ editor, page }) => {
+  await start(editor, 'Curves');
+  const values = async () => (await editor.project()).tracks.flatMap((t) => t.clips)[0]!.effects[0]!.curves!['master']!
+    .map((p) => [p.x, p.y].map((v) => Math.round(v * 255)));
+  await editor.properties.getByRole('button', { name: 'Add a point' }).click();
+  await page.keyboard.press('Shift+ArrowUp');
+  const before = [[0, 0], [128, 138], [255, 255]];
+  expect(await values()).toEqual(before);
+  const undoLabel = () => page.evaluate(() => window.__vidr.store.getState().undoLabel);
+  const last = await undoLabel();
+
+  const middle = async () => {
+    const box = (await point(editor, 2).boundingBox())!;
+    return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  };
+  const { x, y } = await middle();
+  // Taken at its edge by an unsteady hand it stays where it is.
+  await page.mouse.move(x + 4, y + 4);
+  await page.mouse.down();
+  await page.mouse.move(x + 5, y + 4);
+  await page.mouse.up();
+  expect(await values()).toEqual(before);
+  expect(await undoLabel()).toBe(last);
+  // Dragged, it goes as far as the pointer and does not jump to it.
+  await editor.drag({ x: x + 4, y: y + 4 }, { x: x + 4, y: y + 34 });
+  const moved = await middle();
+  expect(Math.abs(moved.x - x)).toBeLessThan(1);
+  expect(Math.abs(moved.y - y - 30)).toBeLessThan(1);
+  await page.keyboard.press('Control+z');
+  expect(await values()).toEqual(before);
+
+  const square = (await editor.properties.getByRole('group', { name: 'Master curve' }).boundingBox())!;
+  for (const from of [{ x, y }, { x: square.x + square.width * 0.2, y: square.y + square.height * 0.3 }]) {
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down();
+    await page.mouse.move(from.x + 10, from.y + 40, { steps: 3 });
+    expect(await values()).not.toEqual(before);
+    await page.keyboard.press('Escape');
+    expect(await values()).toEqual(before);
+    await page.mouse.move(from.x, from.y + 20);
+    await page.mouse.up();
+    expect(await values()).toEqual(before);
+  }
+  expect(await undoLabel()).toBe(last);
+});
+
 test('curves with the keyboard', async ({ editor, page }) => {
   await start(editor, 'Curves');
   const { properties } = editor;

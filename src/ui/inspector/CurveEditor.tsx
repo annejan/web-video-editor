@@ -1,11 +1,11 @@
-import { type KeyboardEvent, type PointerEvent, useLayoutEffect, useRef, useState } from 'react';
+import { type KeyboardEvent as ReactKeyboardEvent, type PointerEvent, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   addCurvePoint, curveFunction, isRemovable, isStraight, MAX_CURVE_POINTS, moveCurvePoint, removeCurvePoint, straightCurve, widestGap,
 } from '../../core/curves';
 import type { EffectCurveDef } from '../../core/effect-defs';
 import { ops } from '../../core/ops';
 import { store } from '../../core/store';
-import type { CurvePoint, EffectInstance, Id } from '../../core/types';
+import type { CurvePoint, EffectInstance, Id, Project } from '../../core/types';
 import { IconButton } from '../components/Button';
 import { findClip } from '../components/clips';
 import { NumberField } from '../components/NumberField';
@@ -23,6 +23,21 @@ function pathOf(points: readonly CurvePoint[]): string {
     `${i ? 'L' : 'M'}${((i / steps) * LEVELS).toFixed(2)} ${((1 - read(i / steps)) * LEVELS).toFixed(2)}`).join('');
 }
 
+interface Drag {
+  index: number;
+  original: CurvePoint[];
+  /** Before the point was moved or added. */
+  before: Project;
+  /** Where the pointer went down, in pixels of the screen. */
+  from: { x: number; y: number };
+  /** From the pointer to the middle of the point. */
+  grip: CurvePoint;
+  moved: boolean;
+}
+
+/** Pixels that the pointer may move before a click becomes a drag. */
+const UNSTEADY = 3;
+
 interface CurveEditorProps {
   clipId: Id;
   effect: EffectInstance;
@@ -34,7 +49,7 @@ export function CurveEditor({ clipId, effect, defs }: CurveEditorProps) {
   const [key, setKey] = useState(defs[0]!.key);
   const [chosen, setChosen] = useState(0);
   const square = useRef<HTMLDivElement>(null);
-  const drag = useRef<{ index: number; original: CurvePoint[] } | null>(null);
+  const drag = useRef<Drag | null>(null);
   /** The point that gets the focus after the next change. */
   const focus = useRef<number | null>(null);
   const curveOf = (e: EffectInstance, curve: string): CurvePoint[] => e.curves?.[curve] ?? straightCurve();
@@ -84,13 +99,18 @@ export function CurveEditor({ clipId, effect, defs }: CurveEditorProps) {
     store.endCoalesce();
     const hit = (e.target as HTMLElement).dataset['index'];
     const { x, y } = at(e);
+    const before = store.getState().project;
     const started = hit === undefined ? add(x, y, true) : Number(hit);
     if (started === null) return;
     setChosen(started);
     if (hit !== undefined) (e.target as HTMLElement).focus({ preventScroll: true });
     square.current!.setPointerCapture(e.pointerId);
     const now = findClip(store.getState().project, clipId)?.clip.effects.find((f) => f.id === effect.id);
-    drag.current = now ? { index: started, original: curveOf(now, key) } : null;
+    const original = now ? curveOf(now, key) : [];
+    const grabbed = original[started];
+    drag.current = grabbed ? {
+      index: started, original, before, from: { x: e.clientX, y: e.clientY }, grip: { x: grabbed.x - x, y: grabbed.y - y }, moved: false,
+    } : null;
   };
   const onPointerMove = (e: PointerEvent) => {
     const d = drag.current;
@@ -99,8 +119,10 @@ export function CurveEditor({ clipId, effect, defs }: CurveEditorProps) {
       endDrag();
       return;
     }
+    if (!d.moved && Math.hypot(e.clientX - d.from.x, e.clientY - d.from.y) < UNSTEADY) return;
+    d.moved = true;
     const { x, y } = at(e);
-    change('Change curve', () => moveCurvePoint(d.original, d.index, x, y), true);
+    change('Change curve', () => moveCurvePoint(d.original, d.index, x + d.grip.x, y + d.grip.y), true);
   };
   const endDrag = () => {
     if (!drag.current) return;
@@ -108,7 +130,20 @@ export function CurveEditor({ clipId, effect, defs }: CurveEditorProps) {
     store.endCoalesce();
   };
 
-  const onKeyDown = (e: KeyboardEvent) => {
+  useEffect(() => {
+    const onEscape = (e: KeyboardEvent) => {
+      const d = drag.current;
+      if (!d || e.key !== 'Escape') return;
+      e.preventDefault();
+      drag.current = null;
+      store.endCoalesce();
+      if (store.getState().project !== d.before) store.undo();
+    };
+    window.addEventListener('keydown', onEscape, true);
+    return () => window.removeEventListener('keydown', onEscape, true);
+  }, []);
+
+  const onKeyDown = (e: ReactKeyboardEvent) => {
     const from = Number((e.target as HTMLElement).dataset['index'] ?? NaN);
     if (Number.isNaN(from)) return;
     if (e.key === 'Delete' || e.key === 'Backspace') {
