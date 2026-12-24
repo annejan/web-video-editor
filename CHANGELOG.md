@@ -5,6 +5,21 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- AAC sound in MP4, MOV and MKV in every browser. The editor brings its own encoder for browsers without one, such as
+  Chrome on Linux and Firefox.
+- A clip keeps its pitch when you change its speed, from 25% to 400%. You can switch this off for each clip. Clips in
+  existing projects sound as they did.
+- Firefox on Linux is now tested with every change.
+
+### Fixed
+
+- Firefox on Linux: the page could freeze at the start of playback.
+- Firefox: transparent video covered everything below it, and some video without colour information had wrong colours.
+- Clips from WebM and MKV files could click where they were split.
+- A clip that starts just after a damaged part of a file could begin with silence.
+
 ## [0.2.0] - 2026-12-24
 
 ### Added

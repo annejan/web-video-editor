@@ -301,7 +301,7 @@ test('exports MP4', async ({ editor }) => {
   const file = await exportAs(editor, /^Best quality/);
   const facts = await probe(file);
   expect(facts).toMatchObject({
-    video: { codec: expect.stringMatching(/^(h264|vp9)$/), width: 640, height: 360, fps: '30/1', frames: 150, range: 'tv', space: 'bt709' }, audio: { channels: 2, sampleRate: 48000 },
+    video: { codec: expect.stringMatching(/^(h264|vp9)$/), width: 640, height: 360, fps: '30/1', frames: 150, range: 'tv', space: 'bt709' }, audio: { codec: 'aac', channels: 2, sampleRate: 48000 },
   });
   expect(Math.abs(facts.duration - 5)).toBeLessThan(0.05);
   await checkExport(file);
