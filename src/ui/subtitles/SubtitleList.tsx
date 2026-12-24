@@ -54,6 +54,18 @@ export function SubtitleList() {
     list.current?.querySelector<HTMLElement>(`[data-row="${CSS.escape(item.id)}"] textarea`)?.focus({ preventScroll: true });
   }, [reveal]);
 
+  /** The keyboard goes to the same button of the one that takes its place. */
+  const remove = useCallback((id: Id) => {
+    const index = subtitlesOf(store.getState()).findIndex((s) => s.id === id);
+    deleteSubtitle(id);
+    const now = subtitlesOf(store.getState());
+    const item = now[Math.min(index, now.length - 1)];
+    if (!item) return;
+    flushSync(() => setFocused(item.id));
+    reveal(now.indexOf(item));
+    list.current?.querySelector<HTMLElement>(`[data-row="${CSS.escape(item.id)}"] [data-delete]`)?.focus({ preventScroll: true });
+  }, [reveal]);
+
   const nextFast = () => {
     const { playhead } = store.getState();
     const next = fast.find((s) => s.start > playhead) ?? fast[0];
@@ -96,7 +108,7 @@ export function SubtitleList() {
             onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setFocused(null); }}>
             {rows.map(({ item, index }) => (
               <Row key={item.id} item={item} index={index} count={items.length} fps={fps} locked={locked} current={item.id === current}
-                onFocus={setFocused} onLeave={leave} />
+                onFocus={setFocused} onLeave={leave} onDelete={remove} />
             ))}
           </div>
         </div>
@@ -138,9 +150,10 @@ interface RowProps {
   current: boolean;
   onFocus: (id: Id) => void;
   onLeave: (id: Id, key: 'Enter' | 'Escape') => void;
+  onDelete: (id: Id) => void;
 }
 
-const Row = memo(function Row({ item, index, count, fps, locked, current, onFocus, onLeave }: RowProps) {
+const Row = memo(function Row({ item, index, count, fps, locked, current, onFocus, onLeave, onDelete }: RowProps) {
   const { id, start } = item;
   const end = subtitleEnd(item);
   const number = index + 1;
@@ -157,7 +170,11 @@ const Row = memo(function Row({ item, index, count, fps, locked, current, onFocu
     <div
       className={`subtitle-item${current ? ' is-current' : ''}`} style={{ top: index * ROW, height: ROW }} role="listitem" data-row={id}
       aria-setsize={count} aria-posinset={number} aria-current={current || undefined}
-      onFocus={() => { onFocus(id); go(); }}
+      onFocus={(e) => {
+        onFocus(id);
+        // The buttons do their own work, wherever the playhead is.
+        if (!(e.target as Element).closest('button')) go();
+      }}
       onClick={(e) => { if (!(e.target as Element).closest('button, input, textarea')) goTo(item); }}
     >
       <div className="subtitle-times">
@@ -171,7 +188,7 @@ const Row = memo(function Row({ item, index, count, fps, locked, current, onFocu
       </div>
       <SubtitleText subtitle={item} label={`Text of subtitle ${number}`} rows={2} disabled={locked} onLeave={(key) => onLeave(id, key)} />
       <div className="subtitle-buttons">
-        <IconButton icon="close" label={`Delete subtitle ${number}`} tip="Delete" size={13} disabled={locked} onClick={() => deleteSubtitle(id)} />
+        <IconButton icon="close" label={`Delete subtitle ${number}`} tip="Delete" size={13} disabled={locked} data-delete onClick={() => onDelete(id)} />
         <IconButton icon="down" label={`Join subtitle ${number} with the next`} tip="Join with the next" size={13} disabled={locked || number === count} onClick={() => joinWithNext(id)} />
       </div>
     </div>
