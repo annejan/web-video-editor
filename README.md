@@ -92,6 +92,8 @@ The keyboard shortcuts follow Kdenlive. You find them under Help.
   room twice. If that is too much, unpack the ZIP file yourself, open the project file in it, and choose Find files.
 - Firefox makes such a ZIP file in its own storage first and then offers it as a download, so it needs that room too. Chrome
   and Edge write it straight to the disk. In a window without storage, such as a private one, it can have 1 GB at most.
+- When another program fills the disk to the last byte, Chrome may delete everything that the editor keeps in the browser,
+  and no page can prevent that. Save what matters to a file: Project > Save with all files.
 - Chrome does not tell how much room the disk has. When it runs out while a project is opened, the editor stops and removes
   what it had copied; nothing else is lost.
 - If you replace an older ZIP file and then cancel, the older one is gone: Chrome empties a file as soon as you agree to
