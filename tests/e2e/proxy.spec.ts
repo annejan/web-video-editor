@@ -1,4 +1,5 @@
 import { mkdir } from 'node:fs/promises';
+import { chromium } from '@playwright/test';
 import { Editor as Driver, type Editor, expect, test, withoutPickers } from './fixture';
 import { fullPicture, mediaPath } from './media';
 import { installMicrophone } from './microphone';
@@ -277,11 +278,17 @@ test('a full disk is told about, before and during the work, and leaves nothing 
   const message = editor.messages.getByRole('alert').filter({ hasText: 'There is no proxy of film.mp4.' });
   // The copy of the film itself comes first.
   await page.waitForTimeout(1000);
-  await limit(1_000_000);
+  // Chrome never tells that there is little; Firefox does.
+  await page.evaluate(() => {
+    const { estimate } = navigator.storage;
+    navigator.storage.estimate = async () => {
+      navigator.storage.estimate = estimate;
+      return { quota: 21_000_000, usage: 20_000_000 };
+    };
+  });
   await start();
   await expect(message).toContainText('not enough browser storage free');
   await message.getByRole('button', { name: 'Dismiss message' }).click();
-  await limit(null);
   await start();
   await expect.poll(async () => (await jobs(editor))[0]?.state, { intervals: [50] }).toBe('making');
   await limit(100_000);
@@ -291,24 +298,31 @@ test('a full disk is told about, before and during the work, and leaves nothing 
   await makeProxy(editor, 'film.mp4');
 });
 
-test('a film whose proxy takes more than Chrome says is free gets one all the same', async ({ editor, page }, info) => {
+test('a film whose proxy takes more than Chrome says is free gets one all the same', async ({ baseURL }, info) => {
   const film = info.outputPath('slow-motion.mp4');
   // Black pictures take next to nothing, but the proxy of a quarter of an hour at 240 a second is expected to take 10 GB.
   ffmpeg('-f', 'lavfi', '-i', 'color=black:s=960x540:r=240:d=10', '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', '-g', '240', info.outputPath('part.mp4'));
   ffmpeg('-stream_loop', '89', '-i', info.outputPath('part.mp4'), '-c', 'copy', film);
-  // As outside a private window: every site hears that 10 GB are free, and a file of any size can be asked for.
-  await page.evaluate(() => {
-    navigator.storage.estimate = async () => ({ quota: 10 * 1024 ** 3 + 5, usage: 5 });
-    FileSystemWritableFileStream.prototype.truncate = async () => {};
-  });
-  await importFile(editor, film);
-  await editor.asset('slow-motion.mp4').click({ button: 'right' });
-  await page.getByRole('menuitem', { name: /^Make proxy \(about 9\.8 GB\)/ }).click();
-  await expect.poll(async () => (await jobs(editor))[0]?.share ?? 0, { timeout: 30_000 }).toBeGreaterThan(0);
-  await making(editor).getByRole('button', { name: 'Stop making the proxy' }).click();
-  await expect(making(editor)).toHaveCount(0);
-  await expect(editor.messages.getByRole('alert')).toHaveCount(0);
-  await expect.poll(() => storedProxies(page)).toEqual([]);
+  // With a profile, as every user has one. Then every site hears that 10 GB are free, and can ask for more.
+  const context = await chromium.launchPersistentContext(info.outputPath('profile'), { channel: 'chrome', headless: true, baseURL: baseURL! });
+  try {
+    await context.addInitScript(withoutPickers);
+    const editor = new Driver(context.pages()[0]!);
+    const { page } = editor;
+    await editor.open();
+    const { quota, usage } = await page.evaluate(() => navigator.storage.estimate());
+    expect(quota! - usage!).toBe(10 * 1024 ** 3);
+    await importFile(editor, film);
+    await editor.asset('slow-motion.mp4').click({ button: 'right' });
+    await page.getByRole('menuitem', { name: /^Make proxy \(about 9\.8 GB\)/ }).click();
+    await expect.poll(async () => (await jobs(editor))[0]?.share ?? 0, { timeout: 30_000 }).toBeGreaterThan(0);
+    await making(editor).getByRole('button', { name: 'Stop making the proxy' }).click();
+    await expect(making(editor)).toHaveCount(0);
+    await expect(editor.messages.getByRole('alert')).toHaveCount(0);
+    await expect.poll(() => storedProxies(page)).toEqual([]);
+  } finally {
+    await context.close();
+  }
 });
 
 test.describe('when the tab crashes', () => {
