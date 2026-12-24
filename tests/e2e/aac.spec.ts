@@ -2,7 +2,7 @@ import { execFile } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import { promisify } from 'node:util';
 import type { Page } from '@playwright/test';
-import { type Editor, expect, test } from './fixture';
+import { Editor, expect, test } from './fixture';
 import { probe } from './media';
 
 /** Chrome on Linux has no AAC encoder, so these exports use the editor's own. */
@@ -199,4 +199,50 @@ test('an export with AAC can be cancelled, and works after that', async ({ edito
   const facts = await probe(file);
   expect(facts).toMatchObject({ video: null, audio: { codec: 'aac' } });
   expect(facts.duration).toBeCloseTo(60, 1);
+});
+
+test.describe('when something else has to happen', () => {
+  test.use({ allowedErrors: [/Export failed|priming delay|404|assets\/worker-/] });
+
+  test('the browser’s own encoder goes first, but only at the bitrates that it takes', async ({ page }, info) => {
+    await page.addInitScript(() => {
+      const configured: string[] = [];
+      (window as unknown as { configured: string[] }).configured = configured;
+      window.AudioEncoder = class extends AudioEncoder {
+        static override async isConfigSupported(config: AudioEncoderConfig): Promise<AudioEncoderSupport> {
+          return config.codec.startsWith('mp4a') ? { supported: config.bitrate! < 200_000, config } : super.isConfigSupported(config);
+        }
+        override configure(config: AudioEncoderConfig): void {
+          configured.push(`${config.codec} ${config.bitrate}`);
+          super.configure(config);
+        }
+      };
+    });
+    const editor = new Editor(page);
+    await editor.open();
+    await placeMaterial(editor, info.outputPath('noise.wav'), 1);
+    const configured = () => page.evaluate(() => (window as unknown as { configured: string[] }).configured);
+    const box = dialog(page);
+    await page.getByRole('button', { name: 'Export', exact: true }).click();
+    await box.getByRole('radio', { name: /^Web 720p/ }).click();
+    await box.getByRole('button', { name: 'Export', exact: true }).click();
+    // Chrome on Linux has no such encoder, so the attempt itself is all there is to see.
+    await expect(box.getByRole('alert')).toBeVisible();
+    expect(await configured()).toContain('mp4a.40.2 160000');
+    await box.getByRole('button', { name: 'Back' }).click();
+    await box.getByRole('button', { name: 'Cancel', exact: true }).click();
+
+    const file = await exportAs(page, async () => { await box.getByRole('radio', { name: /^Best quality/ }).click(); }, (name) => info.outputPath(name));
+    expect(await probe(file)).toMatchObject({ audio: { codec: 'aac', channels: 2, sampleRate: RATE } });
+    expect(await configured()).not.toContain('mp4a.40.2 320000');
+  });
+
+  test('an encoder that does not load stops the export with a readable message', async ({ editor, page }, info) => {
+    await placeMaterial(editor, info.outputPath('noise.wav'), 1);
+    await page.route(/\/assets\/worker-/, (route) => route.fulfill({ status: 404, body: '' }));
+    const box = dialog(page);
+    await page.getByRole('button', { name: 'Export', exact: true }).click();
+    await box.getByRole('button', { name: 'Export', exact: true }).click();
+    await expect(box.getByRole('alert')).toContainText('The AAC encoder could not be started.');
+  });
 });
