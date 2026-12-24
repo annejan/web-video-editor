@@ -291,6 +291,26 @@ test('a full disk is told about, before and during the work, and leaves nothing 
   await makeProxy(editor, 'film.mp4');
 });
 
+test('a film whose proxy takes more than Chrome says is free gets one all the same', async ({ editor, page }, info) => {
+  const film = info.outputPath('slow-motion.mp4');
+  // Black pictures take next to nothing, but the proxy of a quarter of an hour at 240 a second is expected to take 10 GB.
+  ffmpeg('-f', 'lavfi', '-i', 'color=black:s=960x540:r=240:d=10', '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', '-g', '240', info.outputPath('part.mp4'));
+  ffmpeg('-stream_loop', '89', '-i', info.outputPath('part.mp4'), '-c', 'copy', film);
+  // As outside a private window: every site hears that 10 GB are free, and a file of any size can be asked for.
+  await page.evaluate(() => {
+    navigator.storage.estimate = async () => ({ quota: 10 * 1024 ** 3 + 5, usage: 5 });
+    FileSystemWritableFileStream.prototype.truncate = async () => {};
+  });
+  await importFile(editor, film);
+  await editor.asset('slow-motion.mp4').click({ button: 'right' });
+  await page.getByRole('menuitem', { name: /^Make proxy \(about 9\.8 GB\)/ }).click();
+  await expect.poll(async () => (await jobs(editor))[0]?.share ?? 0, { timeout: 30_000 }).toBeGreaterThan(0);
+  await making(editor).getByRole('button', { name: 'Stop making the proxy' }).click();
+  await expect(making(editor)).toHaveCount(0);
+  await expect(editor.messages.getByRole('alert')).toHaveCount(0);
+  await expect.poll(() => storedProxies(page)).toEqual([]);
+});
+
 test.describe('when the tab crashes', () => {
   test.use({ allowedErrors: async ({}, use) => { await use([/the page crashed/]); } });
   test('a proxy that was being made is not taken for a whole one, and its remains are cleaned up', async ({ editor, page, context }, info) => {
