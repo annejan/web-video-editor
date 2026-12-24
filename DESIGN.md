@@ -15,6 +15,12 @@ never leaves the user's computer.
 - No SharedArrayBuffer: the site does not send the COOP and COEP headers.
 - Runs in current Chrome, Edge and Firefox; use feature detection for File System Access, OPFS and codecs. Say
   clearly what is missing where a feature cannot work.
+- Firefox converts pictures to RGB as it decodes them and ignores the colour space that WebCodecs is given. So
+  `src/media/tagging-decoder.ts` writes the colour matrix into the video data itself for files that do not name one.
+- Never read `AudioContext.outputLatency` in Firefox on Linux, nor call `getOutputTimestamp()`, which reads it too:
+  the first read can hang the page for ever, whenever it is done. `src/playback/audio-playback.ts` takes a usual value.
+- `tests/firefox/` drives the installed Firefox through WebDriver BiDi with a small client of its own; Playwright only
+  runs the tests.
 - Close every `VideoFrame`, `VideoSample`, `AudioData` and `ImageBitmap`. A leaked frame stalls the decoder.
 - Runtime dependencies are `mediabunny`, `react` and `react-dom`. Do not add others.
 

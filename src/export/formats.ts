@@ -20,7 +20,8 @@ const WAV_LIMIT = 4e9;
 
 export const CONTAINERS: Record<ExportContainer, ContainerInfo> = {
   mp4: {
-    video: ['avc', 'hevc', 'av1', 'vp9'],
+    // VP9 before AV1: without help from the graphics card browsers encode AV1 at a few pictures per second.
+    video: ['avc', 'hevc', 'vp9', 'av1'],
     audio: ['aac', 'opus', 'mp3'],
     create: ({ inMemory }) => new Mp4OutputFormat({ fastStart: inMemory ? 'in-memory' : false }),
   },
@@ -31,7 +32,7 @@ export const CONTAINERS: Record<ExportContainer, ContainerInfo> = {
     create: ({ inMemory }) => new MovOutputFormat({ fastStart: inMemory ? 'in-memory' : false }),
   },
   mkv: {
-    video: ['avc', 'hevc', 'av1', 'vp9', 'vp8'],
+    video: ['avc', 'hevc', 'vp9', 'av1', 'vp8'],
     audio: ['aac', 'opus', 'mp3', 'pcm-s16'],
     create: () => new MkvOutputFormat(),
   },

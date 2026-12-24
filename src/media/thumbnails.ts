@@ -5,6 +5,7 @@ import { isDisposed } from './errors';
 import { acquirePicture } from './images';
 import { acquireMedia } from './open-media';
 import { getEntry, notify, onFileChange } from './registry';
+import { drawable } from './transparency';
 import { TIME_TOLERANCE } from './video-stream';
 
 const PARALLEL = 2;
@@ -209,24 +210,32 @@ async function shrink(sample: VideoSample, height: number): Promise<{ bitmap: Im
   const context = canvas.getContext('2d', { willReadFrequently: true });
   if (!context) throw new Error('No canvas is available for thumbnails.');
   context.imageSmoothingQuality = 'medium';
-  sample.draw(context, 0, 0, width, height);
+  const source = await drawable(sample);
+  source.draw(context, 0, 0, width, height);
+  // The copy was made in main memory, so there it is certain.
+  const isChecked = source !== sample;
+  if (isChecked) source.close();
   const pixels = new Uint32Array(context.getImageData(0, 0, width, height).data.buffer);
   const isBlack = pixels.every((pixel) => (pixel & 0xffffff) === 0);
-  return { isRight: isBlack ? await isReallyBlack(sample) : true, bitmap: canvas.transferToImageBitmap() };
+  return { isRight: isBlack && !isChecked ? await isReallyBlack(sample) : true, bitmap: canvas.transferToImageBitmap() };
 }
 
 /** Looks at the decoded picture itself. Null if it is not one that was decoded in main memory. */
 async function isReallyBlack(sample: VideoSample): Promise<boolean | null> {
-  if (!/^I4\d\dA?$/.test(sample.format ?? '')) return null;
+  const { format } = sample;
+  // Firefox converts pictures to RGB as it decodes them.
+  const isRgb = format === 'BGRX' || format === 'RGBX';
+  if (!isRgb && !/^I4\d\dA?$/.test(format ?? '')) return null;
   const frame = sample.toVideoFrame();
   try {
     const data = new Uint8Array(frame.allocationSize());
     const [brightness] = await frame.copyTo(data);
     const { offset = 0, stride = 0 } = brightness ?? {};
-    // Black is 16, or 0 in full range. A few lines are enough.
+    // Black is 16, or 0 in full range and in RGB, whose fourth byte means nothing. A few lines are enough.
     const step = stride * 8;
     for (let row = offset; row < offset + stride * frame.codedHeight; row += step) {
-      if (data.subarray(row, row + frame.codedWidth).some((value) => value > 24)) return false;
+      const line = data.subarray(row, row + frame.codedWidth * (isRgb ? 4 : 1));
+      if (line.some((value, i) => value > 24 && !(isRgb && i % 4 === 3))) return false;
     }
     return true;
   } catch {

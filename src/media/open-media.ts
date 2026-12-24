@@ -2,14 +2,21 @@ import {
   ALL_FORMATS, BlobSource, EncodedPacketSink, Input, type InputAudioTrack, type InputTrack, type InputVideoTrack,
 } from 'mediabunny';
 import type { Id } from '../core/types';
+import { tagAvcDescription } from './colour-tags';
 import { describeError, isUnreadable, MediaError } from './errors';
 import { reopen } from './locate';
 import { fileOf, getEntry, onFileChange, reportDecodable, setStatus } from './registry';
+import { tagPackets } from './tagging-decoder';
 
 /** Parsed files that nobody is using but that are kept open, because each holds an index and some megabytes of cache. */
 const MAX_IDLE = 8;
 /** Attached pictures show up as "video" with a packet or a few per hour. */
 const COVER_ART_MAX_RATE = 0.5;
+/**
+ * Firefox leaves the colour space of a decoder's configuration out of account. Should that change, it does no harm that
+ * the video says the same.
+ */
+const IGNORES_COLOUR_SPACE = /Firefox\//.test(navigator.userAgent);
 
 export interface OpenMedia {
   readonly input: Input;
@@ -158,16 +165,39 @@ function assumeColourMatrix(track: InputVideoTrack): void {
   const read = track.getDecoderConfig.bind(track);
   track.getDecoderConfig = async () => {
     const config = await read();
-    if (!config || config.colorSpace?.matrix) return config;
+    if (!config) return config;
     const { codedWidth = 0, codedHeight = 0 } = config;
-    if (!codedWidth || codedWidth >= 1280 || codedHeight > 576) return config;
-    const { primaries, transfer, fullRange } = config.colorSpace ?? {};
-    return {
+    const { primaries, transfer, matrix, fullRange } = config.colorSpace ?? {};
+    if (!matrix && (!codedWidth || codedWidth >= 1280 || codedHeight > 576)) return config;
+    const assumed: VideoDecoderConfig = matrix ? config : {
       ...config,
       colorSpace: { primaries: primaries ?? 'bt709', transfer: transfer ?? 'bt709', matrix: 'smpte170m', fullRange: fullRange ?? false },
     };
+    return IGNORES_COLOUR_SPACE ? tagStream(track, assumed) : assumed;
   };
 }
+
+/** For a browser that goes by what the video itself says of its colours: says it there, where that was left open. */
+async function tagStream(track: InputVideoTrack, config: VideoDecoderConfig): Promise<VideoDecoderConfig> {
+  const { matrix } = config.colorSpace ?? {};
+  // Two names for the same numbers.
+  if (matrix !== 'smpte170m' && matrix !== 'bt470bg') return config;
+  const codec = await track.getCodec();
+  if (codec === 'avc' && config.description) {
+    try {
+      return { ...config, description: tagAvcDescription(toUint8Array(config.description)) };
+    } catch (error) {
+      console.warn('The colours of this video may be slightly off.', error);
+      return config;
+    }
+  }
+  // The decoder that changes packets does not know about transparency. The other codecs come out right by themselves.
+  if (codec === 'avc' || (codec === 'vp9' && !(await track.canBeTransparent()))) tagPackets(config.colorSpace!);
+  return config;
+}
+
+const toUint8Array = (source: AllowSharedBufferSource): Uint8Array =>
+  (ArrayBuffer.isView(source) ? new Uint8Array(source.buffer, source.byteOffset, source.byteLength) : new Uint8Array(source));
 
 async function canDecode(track: InputTrack): Promise<boolean> {
   try {

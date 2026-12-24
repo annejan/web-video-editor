@@ -12,6 +12,13 @@ const LEAD = 0.06;
 /** Playback starts without waiting longer than this for sound to be decoded. */
 const PREROLL_TIMEOUT = 1000;
 const EDGE_FADE = 0.008;
+/**
+ * Firefox on Linux may not be asked for the latency: at the first read it asks the sound system, and if its own sound
+ * thread wants to go on at that moment, the two wait for each other and the page hangs for good.
+ */
+const LATENCY_HANGS = /X11;.*Firefox\//.test(navigator.userAgent);
+/** Seconds that it reported for ordinary outputs, when it did not hang. */
+const USUAL_LATENCY = 0.03;
 
 interface Voice {
   segment: AudioSegment;
@@ -104,7 +111,7 @@ export class AudioPlayback {
   time(): number {
     const { ctx } = this;
     if (!ctx) return 0;
-    const output = ctx.outputLatency || ctx.baseLatency || 0;
+    const output = (LATENCY_HANGS ? USUAL_LATENCY : ctx.outputLatency) || ctx.baseLatency || 0;
     return ctx.currentTime - output - compressorLatency(ctx.sampleRate) - this.shift / ctx.sampleRate;
   }
 

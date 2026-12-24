@@ -3,6 +3,7 @@ import type { DecodedFrame } from '../core/contracts';
 import { DecodeRun, type RunLimits } from './decode-run';
 import { admitDecoder, type DecoderOwner, pictureAllowance, releaseDecoder } from './decoder-pool';
 import type { OpenMedia } from './open-media';
+import { drawable } from './transparency';
 
 /**
  * Container time stamps are rounded, by up to half a millisecond in Matroska, so a request for exactly the start of a
@@ -70,7 +71,8 @@ export class VideoStream implements DecoderOwner {
       const sample = await run?.read(t, hurry);
       if (this.closed || !run || !sample) return null;
       const isRight = run.has(t);
-      this.hand(sample, t, isRight ? run.endOf(t) : sample.timestamp);
+      await this.hand(sample, t, isRight ? run.endOf(t) : sample.timestamp);
+      if (this.closed) return null;
       if (!backwards) this.dropEarlier();
       else if (isRight) await this.lookBack(run, t);
       return this.held?.frame ?? null;
@@ -88,7 +90,7 @@ export class VideoStream implements DecoderOwner {
     if (!sample) return null;
     try {
       if (this.closed) return null;
-      this.hand(sample, t, sample.timestamp);
+      await this.hand(sample, t, sample.timestamp);
       return this.held?.frame ?? null;
     } finally {
       sample.close();
@@ -194,7 +196,7 @@ export class VideoStream implements DecoderOwner {
   }
 
   /** `until` is the time stamp of the sample itself if it is not the right one for `t`, only one from close by. */
-  private hand(sample: VideoSample, t: number, until: number): void {
+  private async hand(sample: VideoSample, t: number, until: number): Promise<void> {
     const from = sample.timestamp > t ? -Infinity : sample.timestamp;
     const timestamp = sample.timestamp - this.media.origin;
     // After a seek within the same picture the consumer can keep its texture.
@@ -206,7 +208,13 @@ export class VideoStream implements DecoderOwner {
     if (sample.duration > 0.001) this.pictureSeconds = sample.duration;
     // Decoders in software give three separate planes, those in hardware NV12 or something they keep to themselves.
     this.hardware = !sample.format?.startsWith('I4');
-    const frame = toDecodedFrame(sample, timestamp);
+    const source = await drawable(sample);
+    if (this.closed) {
+      if (source !== sample) source.close();
+      return;
+    }
+    const frame = toDecodedFrame(source, timestamp);
+    if (source !== sample) source.close();
     closeFrame(this.held?.frame);
     this.held = { frame, from, until };
   }

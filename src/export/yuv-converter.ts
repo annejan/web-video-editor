@@ -51,16 +51,6 @@ export const outputColorSpace = (codec: string) => ({
 } as const);
 
 /**
- * Marks a VP9 key frame as BT.709 when the encoder left the colour space open, as Firefox's does. Many players
- * believe the frame rather than the file around it, and take small pictures for BT.601.
- */
-export function markVp9ColorSpace(data: Uint8Array): void {
-  // Frame marker, profile 0, key frame, start code; then three bits of colour space, 0 for unknown and 2 for BT.709.
-  const isKeyFrame = (data[0]! & 0b1111_1100) === 0b1000_0000 && data[1] === 0x49 && data[2] === 0x83 && data[3] === 0x42;
-  if (isKeyFrame && data[4]! >> 5 === 0) data[4]! |= 2 << 5;
-}
-
-/**
  * Makes video frames with limited range, what every player and television takes for granted. Browsers left to
  * convert a canvas themselves write full range, which many players show with crushed blacks.
  */
