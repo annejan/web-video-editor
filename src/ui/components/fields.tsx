@@ -1,4 +1,4 @@
-import { useId, type ReactNode } from 'react';
+import { useId, useRef, type ReactNode } from 'react';
 
 interface SelectProps<T extends string | number> {
   label: string;
@@ -13,14 +13,18 @@ interface SelectProps<T extends string | number> {
 
 /** A native select for strings or numbers. */
 export function Select<T extends string | number>({ label, value, options, onChange, disabled, className = '', id, title }: SelectProps<T>) {
+  const byKey = useRef(false);
   return (
     <select
       id={id} className={`select ${className}`} aria-label={label} title={title ?? label} value={String(value)} disabled={disabled}
+      onPointerDown={() => { byKey.current = false; }}
+      onKeyDown={() => { byKey.current = true; }}
       onChange={(e) => {
         const chosen = options.find((o) => String(o.value) === e.currentTarget.value);
         if (chosen) onChange(chosen.value);
-        // Otherwise the next letter key picks another option in place of a tool.
-        e.currentTarget.blur();
+        // After a mouse click the next letter key is for a tool. With the keyboard every arrow or letter is a change, and
+        // the next one belongs here too.
+        if (!byKey.current) e.currentTarget.blur();
       }}
     >
       {options.map((o) => <option key={String(o.value)} value={String(o.value)} disabled={o.disabled}>{o.label}</option>)}
