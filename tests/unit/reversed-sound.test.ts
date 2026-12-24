@@ -46,6 +46,8 @@ describe('sound that plays backwards', { timeout: 30_000 }, () => {
     const backwards = await play(reader(), { ...BACKWARDS, ...part });
     expect(peak(backwards)).toBeGreaterThan(0.1);
     expect(difference(backwards, forwards.toReversed())).toBe(0);
+    // An export asks for ten seconds at a time, which are several blocks.
+    expect(difference(await play(reader(), { ...BACKWARDS, ...part }, -Infinity, Infinity, 10 * RATE), backwards)).toBe(0);
     const from = 6.6 * RATE;
     expect(difference(await play(reader(), { ...BACKWARDS, ...part }, from, Infinity, 7001), backwards.subarray(from - 2 * RATE))).toBe(0);
   });

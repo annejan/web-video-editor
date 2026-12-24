@@ -158,9 +158,9 @@ export class StretchStream implements SampleStream {
 
   /** Starts anew after blocks that came from the cache, because everything in between would be decoded otherwise. */
   private sourceFor(index: number): SegmentStream {
-    if (this.source && this.following === index) return this.source;
+    // Backwards every block is a read of its own, because the one before it in the file comes next.
+    if (this.source && this.following === index && !this.reversed) return this.source;
     this.source?.dispose();
-    // Backwards every block is a new read, because the one before it in the file comes next.
     const end = this.layout.sourceRange(this.reversed ? index : this.blockAt(this.end - 1)).to / this.sampleRate;
     this.source = new SegmentStream(this.reader, { start: 0, end, sourceIn: 0, speed: 1 }, this.sampleRate);
     // Closed while this block was waiting for its turn.
