@@ -16,7 +16,7 @@ import { TimelineIcon } from '../timeline/TimelineIcon';
 import { useValue } from '../timeline/value';
 import { view, type ViewWindow } from '../timeline/view';
 import { useFramePosition } from '../timeline/Ruler';
-import { addSubtitle } from './actions';
+import { addSubtitle, subtitlesOf } from './actions';
 import { onRowContextMenu, onRowDoubleClick, onRowKeyDown, onRowPointerDown, rowMenu } from './row-events';
 import { SubtitleText } from './SubtitleText';
 import './subtitles.css';
@@ -213,6 +213,9 @@ function Editor({ subtitle, row }: { subtitle: Subtitle; row: RefObject<HTMLDivE
     // Where it opens is where it stays.
   }, []);
 
+  // As for a title: ready to type another text in its place.
+  useEffect(() => { if (at) box.current?.querySelector('textarea')?.select(); }, [at]);
+
   useEffect(() => {
     const outside = (e: Event) => {
       if (!(e.target instanceof Node && box.current?.contains(e.target))) close();
@@ -234,6 +237,12 @@ function Editor({ subtitle, row }: { subtitle: Subtitle; row: RefObject<HTMLDivE
 }
 
 const close = (): void => ui.set({ subtitleToEdit: null });
+
+/** Undo can take away the subtitle whose text is open. Its text must not open by itself when it comes back. */
+store.subscribe(() => {
+  const { subtitleToEdit } = ui.getState();
+  if (subtitleToEdit !== null && !subtitlesOf(store.getState()).some((s) => s.id === subtitleToEdit)) close();
+});
 
 /** On the timeline when there are any, or when it was switched on. */
 export const isRowShown = (track: SubtitleTrack | undefined, switchedOn: boolean): boolean => switchedOn || (track?.items.length ?? 0) > 0;
