@@ -207,7 +207,13 @@ class ProxyFilm {
     const { latencyMode } = this.manner;
     const codec = this.codec = await chooseCodec(size, quality, this.manner, rate);
     const colorSpace = outputColorSpace(codec);
-    this.shrinker = new Shrinker(size.width, size.height, codec);
+    try {
+      this.shrinker = new Shrinker(size.width, size.height, codec);
+    } catch (error) {
+      // The page draws with the graphics card too, so it did work. Chrome gives no new context after some failures.
+      console.warn('The graphics card cannot be used.', error);
+      throw new ContextLostError();
+    }
     this.source = new VideoSampleSource({
       codec, quality, latencyMode, keyFrameInterval: 0, alpha: 'discard',
       // It would be the number of ticks.

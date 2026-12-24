@@ -433,6 +433,23 @@ test.describe('when the graphics card fails', () => {
   }
 });
 
+test('a graphics card that gives nothing more is told about as such', async ({ page }, info) => {
+  // After some failures Chrome refuses a page every graphics context, until it is loaded again.
+  await page.route(/proxy\.worker.*\.js/, async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, body: `OffscreenCanvas.prototype.getContext = () => null;${await response.text()}` });
+  });
+  const editor = new Driver(page);
+  await editor.open();
+  card(info.outputPath('film.mp4'), 2);
+  await importFile(editor, info.outputPath('film.mp4'));
+  await editor.asset('film.mp4').click({ button: 'right' });
+  await page.getByRole('menuitem', { name: /^Make proxy/ }).click();
+  const message = editor.messages.getByRole('alert').filter({ hasText: 'There is no proxy of film.mp4.' });
+  await expect(message).toContainText('The graphics card keeps failing. Load the page again, and try once more.', { timeout: 20_000 });
+  expect(await storedProxies(page)).toEqual([]);
+});
+
 test('files that are deleted from every project lose their proxy', async ({ editor, page }, info) => {
   card(info.outputPath('film.mp4'), 2);
   await editor.importRgb();
