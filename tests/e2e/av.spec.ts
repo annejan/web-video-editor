@@ -194,3 +194,59 @@ test('thumbnails that came out empty are made again', async ({ editor, page }) =
   });
   expect(colours.map(([r, g, b]) => colourName([r!, g!, b!]))).toEqual(['red', 'lime', 'blue']);
 });
+
+test.describe('a sound device that takes two seconds to wake up', () => {
+  test.beforeEach(async ({ editor, page }) => {
+    await editor.import('tone.wav');
+    await editor.place('tone.wav', 2, 0);
+    await page.evaluate(() => {
+      window.AudioContext = class extends AudioContext {
+        private readonly awake: Promise<void>;
+        constructor(options?: AudioContextOptions) {
+          super(options);
+          void super.suspend();
+          this.awake = new Promise((resolve) => { setTimeout(resolve, 2000); });
+        }
+        override resume(): Promise<void> { return this.awake.then(() => super.resume()); }
+      };
+    });
+  });
+
+  test('does not hold up the picture, and is heard as soon as it is there', async ({ page }) => {
+    const seen = await page.evaluate(async () => {
+      const { player } = window.__vidr;
+      const started = performance.now();
+      void player.play();
+      const samples: { time: number; frame: number; level: number }[] = [];
+      while (performance.now() - started < 3500) {
+        await new Promise((resolve) => { setTimeout(resolve, 25); });
+        samples.push({ time: performance.now() - started, frame: player.getState().frame, level: Math.max(...player.levels()) });
+      }
+      return { samples, playing: player.getState().playing };
+    });
+    expect(seen.playing).toBe(true);
+    const at = (ms: number) => seen.samples.findLast((s) => s.time <= ms)!;
+    expect(at(1800).frame).toBeGreaterThan(20);
+    expect(at(1800).level).toBe(0);
+    expect(at(3400).level).toBeGreaterThan(0.05);
+    // The position goes on from where it was: never back, and without a leap.
+    seen.samples.slice(1).forEach((s, i) => {
+      const step = s.frame - seen.samples[i]!.frame;
+      expect(step).toBeGreaterThanOrEqual(0);
+      expect(step).toBeLessThan(15);
+    });
+  });
+
+  test('does not start playback again after a pause', async ({ page }) => {
+    const states = await page.evaluate(async () => {
+      const { player } = window.__vidr;
+      await player.play();
+      player.pause();
+      const { frame } = player.getState();
+      await new Promise((resolve) => { setTimeout(resolve, 2500); });
+      return { before: frame, after: player.getState() };
+    });
+    expect(states.after.playing).toBe(false);
+    expect(states.after.frame).toBe(states.before);
+  });
+});

@@ -174,8 +174,15 @@ export class Transport {
     else this.audio.stop();
     await picture;
     if (session !== this.session) return;
-    this.clock = sound ? new Clock(() => this.audio.time()) : new Clock(null, from, rate);
+    const clock = sound ? new Clock(() => this.audio.time()) : new Clock(null, from, rate);
+    this.clock = clock;
     this.startLoop();
+    // The picture has not waited for a slow sound device. The sound joins in from where playback is by then.
+    if (rate === 1 && !sound) {
+      this.audio.whenAwake(() => {
+        if (session === this.session) void this.run(clock.now(), rate);
+      });
+    }
   }
 
   private startLoop(): void {

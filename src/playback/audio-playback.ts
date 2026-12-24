@@ -9,6 +9,8 @@ const BLOCK = 0.4;
 const PUMP_INTERVAL = 80;
 /** Lead between deciding on a context time and sound starting there. */
 const LEAD = 0.06;
+/** Playback starts without waiting longer than this for the sound device. Some take seconds to wake up. */
+const DEVICE_TIMEOUT = 500;
 /** Playback starts without waiting longer than this for sound to be decoded. */
 const PREROLL_TIMEOUT = 1000;
 const EDGE_FADE = 0.008;
@@ -108,6 +110,11 @@ export class AudioPlayback {
     return true;
   }
 
+  /** After a start() in vain: calls `then` once the sound device is there after all, which may be never. */
+  whenAwake(then: () => void): void {
+    this.ctx?.resume().then(then, () => {});
+  }
+
   /** Timeline seconds now leaving the loudspeaker. */
   time(): number {
     const { ctx } = this;
@@ -183,7 +190,7 @@ export class AudioPlayback {
     }
     const { ctx } = this;
     // Without an output device, or before the first click on the page, resume() can wait for ever.
-    if (ctx.state !== 'running') await Promise.race([ctx.resume().catch(() => {}), delay(500)]);
+    if (ctx.state !== 'running') await Promise.race([ctx.resume().catch(() => {}), delay(DEVICE_TIMEOUT)]);
     return ctx.state === 'running' ? ctx : null;
   }
 

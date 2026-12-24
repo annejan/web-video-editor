@@ -52,7 +52,8 @@ test('shows the right picture at the cuts, plays, and stops at the end', async (
   await editor.expectColour('lime');
   const loudest = await editor.tab.evaluate(async () => {
     let level = 0;
-    for (let i = 0; i < 10; i++) {
+    // A sound device can take two seconds to start.
+    for (let i = 0; i < 100 && level <= 0.05; i++) {
       await new Promise((resolve) => { setTimeout(resolve, 30); });
       level = Math.max(level, ...window.__vidr.player.levels());
     }

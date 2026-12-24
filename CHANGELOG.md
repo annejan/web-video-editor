@@ -17,6 +17,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 - Firefox on Linux: the page could freeze at the start of playback.
 - Firefox: transparent video covered everything below it, and some video without colour information had wrong colours.
+- Playback stayed silent until the next start if the sound device took more than half a second to wake up. The sound now
+  joins in as soon as the device is ready.
 - Clips from WebM and MKV files could click where they were split.
 - A clip that starts just after a damaged part of a file could begin with silence.
 
