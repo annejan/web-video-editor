@@ -45,6 +45,9 @@ export const linkedClips = (project: Project, ids: Iterable<Id>): Id[] => locate
 /** Seconds of source that one frame of the clip covers. */
 export const sourceStep = (clip: MediaClip, fps: Rational): number => framesToSeconds(1, fps) * clip.speed;
 
+/** Below a quarter of the speed and above four times nothing sensible is left of a sound that keeps its pitch. */
+export const canKeepPitch = (speed: number): boolean => speed >= 0.25 && speed <= 4;
+
 /** A clip whose length its source does not limit: images, titles, colours. */
 export const isStill = (project: Project, clip: Clip): boolean =>
   clip.kind !== 'media' || project.assets[clip.assetId]?.kind === 'image';

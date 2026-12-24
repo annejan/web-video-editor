@@ -155,7 +155,7 @@ export const insertSpace: Ops['insertSpace'] = (p, { frame, delta, trackId }) =>
 export const MIN_SPEED = 0.01;
 export const MAX_SPEED = 100;
 
-export const setSpeed: Ops['setSpeed'] = (p, { id, speed }) => {
+export const setSpeed: Ops['setSpeed'] = (p, { id, speed, keepPitch }) => {
   const target = findClip(p, id);
   if (!target || !Number.isFinite(speed) || speed <= 0 || isStill(p, target.clip)) return p;
   const group = locateLinked(p, [id]).filter((l) => !isStill(p, l.clip)) as (ClipLocation & { clip: MediaClip })[];
@@ -184,7 +184,8 @@ export const setSpeed: Ops['setSpeed'] = (p, { id, speed }) => {
     // At least one frame of source has to follow, however fast the clip is.
     const lastFrame = p.assets[clip.assetId]!.duration - sourceStep({ ...clip, speed: next }, p.settings.fps);
     const sourceIn = Math.min(clip.sourceIn, Math.max(0, lastFrame));
-    const faster = retime({ ...clip, speed: next, start, sourceIn }, clip.speed / next);
+    const pitch = keepPitch === undefined ? {} : { keepPitch };
+    const faster = retime({ ...clip, ...pitch, speed: next, start, sourceIn }, clip.speed / next);
     return fitExtras({ ...faster, duration: clamp(end - start, 1, maxClipDuration(p, faster)) });
   });
   // Parts of a group around another clip may have no room to close in on or move away from it.

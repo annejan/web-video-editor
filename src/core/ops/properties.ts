@@ -4,7 +4,7 @@ import { effectDef } from '../effect-defs';
 import { createEffect, newId } from '../factory';
 import type { Clip, Id, Project } from '../types';
 import { clamp, fitExtras, whole } from './clip';
-import { findClip } from './query';
+import { findClip, isStill, locateLinked } from './query';
 import { finish, mapClips } from './tracks';
 
 /** Changes one clip on an unlocked track. */
@@ -26,6 +26,14 @@ export const updateClip: Ops['updateClip'] = (p, id, fn) => changeClip(p, id, (o
   const onlyIn = next.fadeIn !== old.fadeIn && next.fadeOut === old.fadeOut;
   return fitExtras(onlyIn ? { ...next, fadeIn: clamp(whole(next.fadeIn), 0, old.duration - old.fadeOut) } : next);
 });
+
+export const setKeepPitch: Ops['setKeepPitch'] = (p, { id, keepPitch }) => {
+  const group = locateLinked(p, [id]).filter((l) => !isStill(p, l.clip));
+  if (group.some((l) => l.track.locked)) return p;
+  const ids = new Set(group.map((l) => l.clip.id));
+  return mapClips(p, (clip) =>
+    (clip.kind === 'media' && ids.has(clip.id) && (clip.keepPitch ?? false) !== keepPitch ? { ...clip, keepPitch } : clip));
+};
 
 export const setTransition: Ops['setTransition'] = (p, id, t) => changeClip(p, id, (clip) => {
   if (t === null) return clip.transitionIn === null ? clip : { ...clip, transitionIn: null };
