@@ -147,6 +147,30 @@ test('the keyboard alone is enough', async ({ editor, page }, info) => {
   expect(await facts(editor)).toHaveLength(3);
 });
 
+test('text opens selected, and does not open again when undo and redo bring a subtitle back', async ({ editor, page }, info) => {
+  await withCues(editor, info);
+  const field = page.getByRole('textbox', { name: 'Subtitle text' });
+  await items(page).first().dblclick();
+  await expect(field).toBeFocused();
+  await page.keyboard.type('Other');
+  await page.keyboard.press('Enter');
+  expect((await facts(editor))[0]).toEqual([10, 40, 'Other']);
+  await editor.seek(45);
+  await page.keyboard.press('Shift+S');
+  await expect(field).toBeFocused();
+  await page.keyboard.press('Control+z');
+  await expect(items(page)).toHaveCount(3);
+  await page.keyboard.press('Control+Shift+Z');
+  await expect(items(page)).toHaveCount(4);
+  await expect(field).toHaveCount(0);
+});
+
+test('the properties count clips and subtitles apart', async ({ editor, page }, info) => {
+  await withCues(editor, info);
+  await page.keyboard.press('Control+a');
+  await expect(editor.properties.getByText('2 clips and 3 subtitles selected')).toBeVisible();
+});
+
 test('ripple delete takes the subtitles along, and a clip on another track does not', async ({ editor, page }, info) => {
   await withCues(editor, info);
   for (const frame of [50, 95]) {
@@ -187,8 +211,10 @@ test('the list edits, goes to a moment and warns about the reading speed', async
   await start.press('Enter');
   // The second starts where the first ends: they do not overlap.
   expect(await facts(editor)).toEqual([[10, 50, 'One'], [50, 90, 'Short'], [100, 130, 'Three']]);
-  await rows.nth(1).getByRole('button', { name: 'Delete subtitle 2' }).click();
+  await rows.nth(1).getByRole('button', { name: 'Delete subtitle 2' }).press('Enter');
   await expect(rows).toHaveCount(2);
+  // The keyboard stays in the list, on the one that takes its place.
+  await expect(rows.nth(1).getByRole('button', { name: 'Delete subtitle 2' })).toBeFocused();
   await list(page).getByRole('button', { name: 'Close the list' }).click();
   await expect(editor.bin).toBeVisible();
 });

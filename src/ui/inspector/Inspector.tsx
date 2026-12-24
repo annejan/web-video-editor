@@ -4,7 +4,7 @@ import { useSelectedGroup } from '../components/clips';
 import { useUi } from '../components/ui-state';
 import { Icon } from '../icons';
 import { linkSelection, SHORTCUT_ACTIONS, unlinkSelection } from '../menu/actions';
-import { selectedSubtitle } from '../subtitles/actions';
+import { selectedSubtitle, subtitlesOf } from '../subtitles/actions';
 import { SubtitleInspector, SubtitleLook, useOnlySubtitles } from '../subtitles/SubtitleInspector';
 import { useEditor } from '../useEditor';
 import { CommonFields, PictureFields, SoundFields, TransitionFields } from './ClipFields';
@@ -84,12 +84,23 @@ function SourceButton({ clip }: { clip: Extract<Clip, { kind: 'media' }> }) {
   );
 }
 
+/** "2 clips selected", "2 clips and 1 subtitle selected" */
+function useCounted(count: number): string {
+  const subtitles = useEditor((s) => {
+    const chosen = new Set(s.selection);
+    return subtitlesOf(s).reduce((n, item) => n + (chosen.has(item.id) ? 1 : 0), 0);
+  });
+  const parts = [[count - subtitles, 'clip'], [subtitles, 'subtitle']] as const;
+  return `${parts.filter(([n]) => n > 0).map(([n, what]) => `${n} ${what}${n === 1 ? '' : 's'}`).join(' and ')} selected`;
+}
+
 function Several({ count }: { count: number }) {
+  const counted = useCounted(count);
   if (useOnlySubtitles()) {
     return (
       <>
         <div className="several">
-          <p>{count} subtitles selected</p>
+          <p>{counted}</p>
           <div className="several-buttons"><button type="button" className="button" onClick={SHORTCUT_ACTIONS.delete}>Delete</button></div>
         </div>
         <SubtitleLook />
@@ -98,7 +109,7 @@ function Several({ count }: { count: number }) {
   }
   return (
     <div className="several">
-      <p>{count} clips selected</p>
+      <p>{counted}</p>
       <div className="several-buttons">
         <button type="button" className="button" onClick={linkSelection} title="Linked clips move and trim together">Link</button>
         <button type="button" className="button" onClick={unlinkSelection}>Unlink</button>
