@@ -5,6 +5,15 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Scopes for the project monitor: waveform, RGB parade, vectorscope with the line for skin, and histogram. Open them with
+  the button in the monitor or with View > Scopes. They follow the picture while it plays.
+- Look-up tables: the new effect "Look-up table (LUT)" takes `.cube` files, with a slider for its strength. The table is
+  saved in the project, so it is there on another computer too.
+- Curves: a new effect with a curve for all channels together and one each for red, green and blue.
+- Lift, gamma and gain can be set for red, green and blue apart. Existing projects look the same.
+
 ## [0.3.0] - 2026-12-24
 
 ### Added

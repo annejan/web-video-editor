@@ -15,8 +15,10 @@ There is no server behind it: your files never leave your computer.
 
 - **Timeline:** any number of video and audio tracks, snapping, linked picture and sound, trim, ripple, slip, razor and
   spacer tools, markers, and undo.
-- **Picture:** position, scale, rotation and opacity with keyframes, blend modes, titles, colour clips, 13 effects such as
+- **Picture:** position, scale, rotation and opacity with keyframes, blend modes, titles, colour clips, 15 effects such as
   colour correction, blur and chroma key, and 10 transitions.
+- **Colour:** curves for all channels together and for red, green and blue; lift, gamma and gain per channel; look-up tables
+  (LUTs) from `.cube` files; and scopes for the project monitor: waveform, RGB parade, vectorscope and histogram.
 - **Sound:** volume and pan with keyframes, fades, equaliser, filters and compressor, waveforms and level meters. A clip
   at another speed keeps its pitch, unless you switch that off.
 - **Import:** MP4, MOV, WebM, MKV, MP3, WAV, Ogg, FLAC and the usual picture formats, as far as your browser can decode them.
@@ -50,6 +52,11 @@ The keyboard shortcuts follow Kdenlive. You find them under Help.
   voice by up to 40 ms at 25%; the drum or click itself is in its place. A soft drum under louder cymbals can be heard
   twice at low speeds and get lost at high ones.
 - After a jump in the timeline it can take up to a second before a clip that keeps its pitch is heard.
+- Look-up tables: `.cube` files with one table, of at most 65 points along each side of a cube or 65,536 points per
+  channel. All tables of a project together can have 3 million points, which is ten cubes of the largest size.
+- The scopes measure single pixels of the picture, at most 480 across. With a lower preview quality they measure that
+  smaller picture. They show the levels 0 to 255 of the picture, not those of a video signal.
+- Everything is calculated with 8 bits per colour outside the effects, so strong curves can show steps in smooth areas.
 - A project can be open in one tab at a time. A second tab starts with a new project.
 - Playback can drop pictures, and the timeline can stall for a moment in very large projects. The export is not affected.
 
