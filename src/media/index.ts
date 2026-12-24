@@ -42,3 +42,6 @@ export const media: MediaService = {
 export const pruneStoredMedia = (keep: ReadonlySet<Id>): Promise<void> => pruneStored(keep);
 
 export { assetOfFile } from './same-file';
+export { Delivery } from './delivery';
+export { findFile, type FoundFile } from './found-file';
+export { freeStorage, hasRoom } from './storage';

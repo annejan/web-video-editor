@@ -22,6 +22,8 @@ export type StoredFile =
   | (RecordBase & { kind: 'copy'; type: string });
 
 const copies = new Map<Id, AbortController>();
+/** Assets whose files come out of a bundle, until a project has them: see delivery.ts. */
+export const delivered = new Set<Id>();
 let copyQueue: Promise<void> = Promise.resolve();
 
 const describe = (assetId: Id, file: File): RecordBase =>
@@ -111,7 +113,7 @@ export async function forgetStored(assetId: Id): Promise<void> {
 
 /** Deletes records and copies of assets that no project uses any more. Files being copied right now are kept. */
 export async function pruneStored(keep: ReadonlySet<Id>): Promise<void> {
-  const wanted = (id: Id): boolean => keep.has(id) || copies.has(id);
+  const wanted = (id: Id): boolean => keep.has(id) || copies.has(id) || delivered.has(id);
   for (const record of (await idbGetAll(STORE)) as StoredFile[]) {
     if (!wanted(record.assetId)) await forgetStored(record.assetId);
   }
@@ -122,10 +124,43 @@ export async function pruneStored(keep: ReadonlySet<Id>): Promise<void> {
   for (const name of names) if (!wanted(name)) await removeCopy(name);
 }
 
+/** Chrome gives every site this answer, whatever it really allows, so that none can learn about the disk. */
+const SAME_FOR_ALL = 10 * 1024 ** 3;
+
+/** Bytes that the browser still allows this site to store. Null when it does not tell. */
+export async function freeStorage(): Promise<number | null> {
+  const estimate = await navigator.storage?.estimate?.().catch(() => undefined);
+  if (estimate?.quota === undefined) return null;
+  const free = Math.max(0, estimate.quota - (estimate.usage ?? 0));
+  return free === SAME_FOR_ALL ? null : free;
+}
+
+/** Whether the browser allows this site to store so much more. That the disk has room for it is not certain then. */
+export async function hasRoom(bytes: number): Promise<boolean> {
+  const free = await freeStorage();
+  if (free !== null) return bytes <= free;
+  if (bytes <= SAME_FOR_ALL) return true;
+  // Asking for an empty file of that size takes no time or space, and is refused when there would be too much.
+  const name = crypto.randomUUID();
+  const folder = await mediaFolder(true);
+  try {
+    const writable = await (await folder?.getFileHandle(name, { create: true }))?.createWritable();
+    try {
+      await writable?.truncate(bytes);
+    } finally {
+      await writable?.abort();
+    }
+    return true;
+  } catch (error) {
+    return !isQuotaError(error);
+  } finally {
+    await removeCopy(name);
+  }
+}
+
 async function copyFile(assetId: Id, file: File, signal: AbortSignal): Promise<void> {
   signal.throwIfAborted();
-  const estimate = await navigator.storage?.estimate?.().catch(() => undefined);
-  if (estimate?.quota !== undefined && file.size > estimate.quota - (estimate.usage ?? 0)) {
+  if (!(await hasRoom(file.size))) {
     throw new DOMException('Not enough storage.', 'QuotaExceededError');
   }
   const folder = await mediaFolder(true);
@@ -152,7 +187,7 @@ async function copyFile(assetId: Id, file: File, signal: AbortSignal): Promise<v
   }
 }
 
-async function removeCopy(assetId: Id): Promise<void> {
+export async function removeCopy(assetId: Id): Promise<void> {
   try {
     await (await mediaFolder(false))?.removeEntry(assetId);
   } catch {
@@ -160,7 +195,7 @@ async function removeCopy(assetId: Id): Promise<void> {
   }
 }
 
-async function mediaFolder(create: boolean): Promise<FileSystemDirectoryHandle | null> {
+export async function mediaFolder(create: boolean): Promise<FileSystemDirectoryHandle | null> {
   try {
     const root = await navigator.storage.getDirectory();
     return await root.getDirectoryHandle(FOLDER, { create });
@@ -171,7 +206,7 @@ async function mediaFolder(create: boolean): Promise<FileSystemDirectoryHandle |
 }
 
 /** Asks once, ever: Firefox shows the user a question for it. */
-async function askForPersistence(): Promise<void> {
+export async function askForPersistence(): Promise<void> {
   try {
     if (localStorage.getItem(ASKED_KEY)) return;
     localStorage.setItem(ASKED_KEY, '1');
