@@ -73,6 +73,8 @@ class Take {
         this.write();
       } catch (error) {
         console.warn('The last part of the recording could not be stored.', error);
+        // An odd number would need another byte, for which there is no room.
+        this.written -= this.written % 2;
       }
       complete(this.sound, this.sampleRate, this.written);
       this.notes.close();
@@ -90,13 +92,13 @@ class Take {
   }
 
   private write(): void {
-    if (this.waitingSamples === 0) return;
-    for (const samples of this.waiting) {
+    for (let samples = this.waiting[0]; samples; samples = this.waiting[0]) {
       put(this.sound, encodeSamples(samples), HEADER_BYTES + this.written * SAMPLE_BYTES);
       this.written += samples.length;
+      // One by one, so that nothing comes twice when a later one fails and all is tried again.
+      this.waitingSamples -= samples.length;
+      this.waiting.shift();
     }
-    this.waiting = [];
-    this.waitingSamples = 0;
     if (this.written - this.flushed < FLUSH_EVERY) return;
     this.sound.flush();
     this.flushed = this.written;
@@ -152,6 +154,6 @@ scope.onmessage = ({ data }) => {
   // One after the other: opening and finishing take their time.
   orders = orders.then(() => carryOut(data)).catch((error: unknown) => {
     const { name, message } = error instanceof Error ? error : new Error(String(error));
-    scope.postMessage({ type: 'failed', full: name === 'QuotaExceededError', message });
+    scope.postMessage({ type: 'failed', order: data.type, full: name === 'QuotaExceededError', message });
   });
 };

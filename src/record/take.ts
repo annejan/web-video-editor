@@ -71,19 +71,24 @@ async function openStored(
   id: Id, sampleRate: number, note: TakeNote, onProblem: (full: boolean, message: string) => void, release: () => void,
 ): Promise<Take> {
   const worker = new Worker(new URL('./take.worker.ts', import.meta.url), { type: 'module' });
-  let answer: ((reply: TakeReply) => void) | null = null;
+  let waiting: { order: TakeOrder['type']; answer: (reply: TakeReply) => void } | null = null;
   const send = (order: TakeOrder, transfer: Transferable[] = []) => worker.postMessage(order, transfer);
-  const reply = () => new Promise<TakeReply>((resolve) => { answer = resolve; });
+  const replyTo = (order: TakeOrder['type']) => new Promise<TakeReply>((answer) => { waiting = { order, answer }; });
   const hear = (message: TakeReply) => {
-    const waiting = answer;
-    answer = null;
-    if (waiting) waiting(message);
+    // Sound that could not be stored may still be reported while the end is being written, which can succeed all the same.
+    if (message.type === 'failed' && message.order !== null && message.order !== waiting?.order) {
+      onProblem(message.full, message.message);
+      return;
+    }
+    const asked = waiting;
+    waiting = null;
+    if (asked) asked.answer(message);
     else if (message.type === 'failed') onProblem(message.full, message.message);
   };
   worker.onmessage = ({ data }: MessageEvent<TakeReply>) => hear(data);
   worker.onerror = (event) => {
     event.preventDefault();
-    hear({ type: 'failed', full: false, message: event.message });
+    hear({ type: 'failed', order: null, full: false, message: event.message });
   };
   const close = async (): Promise<void> => {
     worker.terminate();
@@ -91,11 +96,11 @@ async function openStored(
     release();
   };
 
-  const opened = reply();
+  const opened = replyTo('open');
   send({ type: 'open', id, sampleRate, note });
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<TakeReply>((resolve) => {
-    timer = setTimeout(() => resolve({ type: 'failed', full: false, message: 'no answer' }), START_TIMEOUT);
+    timer = setTimeout(() => resolve({ type: 'failed', order: 'open', full: false, message: 'no answer' }), START_TIMEOUT);
   });
   const first = await Promise.race([opened, timeout]);
   clearTimeout(timer);
@@ -110,7 +115,7 @@ async function openStored(
     add: (samples) => send({ type: 'samples', samples }, [samples.buffer]),
     note: (next) => send({ type: 'note', note: next }),
     async finish(drift) {
-      const finished = reply();
+      const finished = replyTo('finish');
       send({ type: 'finish', drift });
       const result = await finished;
       worker.terminate();

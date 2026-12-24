@@ -1,14 +1,16 @@
 import { store } from '../../core/store';
 import { media } from '../../media';
+import { saveNow } from '../../persist';
 import { Recorder, type RecordOptions } from '../../record/recorder';
 import { type InterruptedTake, interruptedTakes } from '../../record/take';
 import { formatDuration } from '../components/format';
 import { readStored, writeStored } from '../components/stored';
 import { toast, ui } from '../components/ui-state';
 import { player } from '../services';
+import { unsavedRecordings } from './save';
 
 /** One for the whole page, like the player. */
-export const recorder = new Recorder({ store, media, player, tell: (text, detail) => toast(text, 'error', detail) });
+export const recorder = new Recorder({ store, media, player, saveNow, tell: (text, detail) => toast(text, 'error', detail) });
 
 export type VoiceOptions = Omit<RecordOptions, 'trackId'>;
 
@@ -35,9 +37,12 @@ export function closeVoiceOver(): void {
   ui.set({ voiceOver: false });
 }
 
-/** Asks before the page goes away with a recording. What there is by then is kept in any case. */
+/** Asks before the page goes away with a recording that is being made, or that could not be stored and exists only here. */
 export function guardRecording(): void {
-  window.addEventListener('beforeunload', (e) => { if (recorder.busy) e.preventDefault(); });
+  window.addEventListener('beforeunload', (e) => {
+    const onlyHere = () => unsavedRecordings(store.getState().project).some((a) => media.problem(a.id) !== null);
+    if (recorder.busy || onlyHere()) e.preventDefault();
+  });
 }
 
 /** Offers what is left of recordings during which the page was closed or crashed, one after the other. */

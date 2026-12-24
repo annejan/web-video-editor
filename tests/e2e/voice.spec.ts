@@ -2,7 +2,7 @@ import { stat } from 'node:fs/promises';
 import type { Locator, Page } from '@playwright/test';
 import { expect, test, withoutPickers, Editor } from './fixture';
 import { probe } from './media';
-import { clickErrors, installMicrophone, recordedClips } from './microphone';
+import { clickErrors, installMicrophone, type RecordedClip, recordedClips } from './microphone';
 
 /** For the tests that leave the browser its own microphone: it beeps, and nobody is asked for permission. */
 test.use({
@@ -100,6 +100,24 @@ test('a voice-over is recorded at the playhead, in time with the project, and un
   await reload(page);
   await expect.poll(async () => (await recordedClips(page)).length).toBe(1);
   await expect(page.getByRole('dialog')).toHaveCount(0);
+});
+
+test('the button keeps the keyboard, and messages change nothing while recording', async ({ page }) => {
+  const editor = await withMicrophone(page);
+  // Offers another frame rate for the project.
+  await editor.import('rgb.mp4');
+  await openRecorder(editor);
+  await pane(page).getByLabel('Count down three seconds first').uncheck();
+  await button(page, 'Record').press('Enter');
+  await isRecording(page);
+  await expect(button(page, 'Stop')).toBeFocused();
+  await expect(editor.messages.getByRole('button', { name: /^Use 640 × 360/ })).toBeDisabled();
+  await page.waitForFunction(() => (window.__vidr.player.position()?.heard ?? 0) > 1);
+  await page.keyboard.press('Enter');
+  await expect(button(page, 'Record')).toBeEnabled();
+  await expect(button(page, 'Record')).toBeFocused();
+  await expect(editor.messages.getByRole('button', { name: /^Use 640 × 360/ })).toBeEnabled();
+  expect((await recordedClips(page)).length).toBe(1);
 });
 
 test('one undo takes back the whole recording', async ({ page }) => {
@@ -200,6 +218,19 @@ test('keeps what was said when the microphone is pulled out', async ({ page }) =
 test.describe('when the page dies', () => {
   test.use({ allowedErrors: async ({}, use) => { await use([/the page crashed/]); } });
 
+  test('a recording that has just been completed is still there', async ({ page, context }) => {
+    await withMicrophone(page);
+    await page.keyboard.press('r');
+    await record(page, 1.5);
+    const cdp = await context.newCDPSession(page);
+    cdp.send('Page.crash').catch(() => {});
+    await page.waitForEvent('crash');
+    const second = await context.newPage();
+    await second.goto('./');
+    await expect.poll(async () => second.evaluate(() => Object.keys(window.__vidr?.store.getState().project.assets ?? {}).length)).toBe(1);
+    await expect.poll(async () => (await recordedClips(second)).length).toBe(1);
+  });
+
   test('a recording is offered again and goes to its place', async ({ page, context }) => {
     const editor = await withMicrophone(page);
     await editor.import('tone.wav');
@@ -230,6 +261,56 @@ test.describe('when the page dies', () => {
     await second.waitForTimeout(1500);
     await reload(second);
     await second.waitForTimeout(500);
+    await expect(question).toHaveCount(0);
+  });
+});
+
+test.describe('when the disk is full', () => {
+  test.use({ allowedErrors: async ({}, use) => { await use([/The project could not be saved in this browser/]); } });
+
+  /** Records until there is no room left, and starts the page again with room. */
+  async function recordAndReload(editor: Editor): Promise<RecordedClip> {
+    const { page } = editor;
+    const cdp = await page.context().newCDPSession(page);
+    const { origin } = new URL(page.url());
+    const usage = await page.evaluate(async () => (await navigator.storage.estimate()).usage!);
+    // Room for some two seconds of sound.
+    await cdp.send('Storage.overrideQuotaForOrigin', { origin, quotaSize: usage + 300_000 });
+    await page.keyboard.press('r');
+    await pane(page).getByLabel('Count down three seconds first').uncheck();
+    await button(page, 'Record').click();
+    await expect(editor.messages).toContainText('There is no more room to store the recording, so it was stopped.');
+    await expect(button(page, 'Record')).toBeEnabled();
+    const [clip] = await recordedClips(page);
+    expect(clip!.seconds).toBeGreaterThan(1);
+    await cdp.send('Storage.overrideQuotaForOrigin', { origin });
+    await reload(page);
+    return clip!;
+  }
+
+  test('what there is of a recording is kept', async ({ page }) => {
+    const editor = await withMicrophone(page);
+    await page.keyboard.press('g');
+    await page.waitForTimeout(1200);
+    const clip = await recordAndReload(editor);
+    // Moving the file takes no room, so it is neither missing nor offered again.
+    await expect.poll(async () => (await recordedClips(page)).map((c) => c.seconds)).toEqual([clip.seconds]);
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+  });
+
+  test('a recording is offered again when not even the project could be stored', async ({ page }) => {
+    const editor = await withMicrophone(page);
+    const clip = await recordAndReload(editor);
+    const question = page.getByRole('dialog', { name: 'A recording was cut short' });
+    await question.getByRole('button', { name: 'Add to the project' }).click();
+    await expect(editor.asset(clip.name)).toBeVisible();
+    await page.waitForTimeout(1200);
+    await reload(page);
+    await expect(editor.asset(clip.name)).toHaveCount(1);
+    await expect.poll(() => page.evaluate(() => {
+      const { store, media } = window.__vidr;
+      return Object.keys(store.getState().project.assets).map((id) => media.status(id));
+    })).toEqual(['ready']);
     await expect(question).toHaveCount(0);
   });
 });

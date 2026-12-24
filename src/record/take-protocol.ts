@@ -27,8 +27,11 @@ export type TakeOrder =
   /** Completes the file. With a `drift` a corrected copy is made too, in which a second lasts 1 + drift seconds. */
   | { type: 'finish'; drift: number };
 
-/** `ready` answers `open`. `failed` may come at any time; what was written until then is still there. */
+/**
+ * `ready` answers `open`, `finished` answers `finish`. `failed` says which order went wrong, or null when the worker
+ * itself did; what was written until then is still there.
+ */
 export type TakeReply =
   | { type: 'ready' }
   | { type: 'finished'; samples: number; corrected: boolean }
-  | { type: 'failed'; full: boolean; message: string };
+  | { type: 'failed'; order: TakeOrder['type'] | null; full: boolean; message: string };

@@ -6,7 +6,7 @@ import { createFrameSource } from './frame-source';
 import { forget, relink, requestPermissions, restore } from './locate';
 import { itemsFromDrop, pickFiles } from './picker';
 import { importFiles } from './probe';
-import { addRecording } from './recordings';
+import { addRecording, keepRecording } from './recordings';
 import { fileOf, getEntry, problemOf, subscribe } from './registry';
 import { pruneStored } from './storage';
 import { thumbnail } from './thumbnails';
@@ -15,6 +15,7 @@ import { forgetWaveform, waveform } from './waveforms';
 export const media: MediaService = {
   importFiles,
   addRecording,
+  keepRecording,
   file: fileOf,
   pickFiles,
   itemsFromDrop,

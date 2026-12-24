@@ -228,8 +228,13 @@ export interface MediaService {
    * Takes over a recording that the editor made. `stored` is its file in the browser's own file system, which is moved
    * rather than copied. Rejects when it cannot be read. When there is no room for it, the asset has a problem() and
    * goes on using `file`, which must then stay where it is.
+   *
+   * `enter` puts the asset into the project, and tells whether that project is stored now. The file is touched only
+   * after that: one that no stored project knows about counts as left over, and is deleted when the page starts again.
    */
-  addRecording(file: File, stored: FileSystemFileHandle | null): Promise<Asset>;
+  addRecording(file: File, stored: FileSystemFileHandle | null, enter: (asset: Asset) => Promise<boolean>): Promise<Asset>;
+  /** Gives a recorded asset its file back, and copies it. As with addRecording(), there is a problem() without room for it. */
+  keepRecording(asset: Asset, file: File): Promise<void>;
   /** The file behind an asset, to save a copy of it. Null if it is not there. */
   file(assetId: Id): Promise<File | null>;
   /** Opens the native picker where available, else an <input type=file>. Empty if cancelled. */

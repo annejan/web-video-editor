@@ -43,8 +43,10 @@ export interface RecorderState {
 
 export interface RecorderDeps {
   store: EditorStore;
-  media: Pick<MediaService, 'addRecording' | 'problem'>;
+  media: Pick<MediaService, 'addRecording' | 'keepRecording' | 'file' | 'problem'>;
   player: Pick<Player, 'play' | 'pause' | 'position' | 'setRecording' | 'getState' | 'subscribe'>;
+  /** Stores the project without the usual delay. False when that cannot be done. */
+  saveNow(projectId: Id): Promise<boolean>;
   /** Tells the user something that must not go unnoticed. */
   tell(text: string, detail?: string): void;
 }
@@ -56,6 +58,8 @@ const LOOK_EVERY = 100;
 const NOTE_EVERY = 20;
 /** Milliseconds to wait at the end for sound that is still on its way. */
 const LAST_SOUND_TIMEOUT = 1500;
+/** Milliseconds to wait for the project to be stored. */
+const STORE_TIMEOUT = 5000;
 
 /** What there is only during a recording. */
 interface Session {
@@ -222,11 +226,17 @@ export class Recorder {
     const { project } = this.deps.store.getState();
     const { note } = found;
     try {
-      const asset = await this.deps.media.addRecording(found.file, null);
+      // The page may have died, or the disk may have been full, when the project had the recording already.
+      const same = Object.values(project.assets).find((a) => a.recorded && a.name === found.file.name && a.size === found.file.size);
+      if (same) {
+        if (await this.deps.media.file(same.id) === null) await this.deps.media.keepRecording(same, found.file);
+        if (this.deps.media.problem(same.id) === null) await found.discard();
+        return true;
+      }
       const placement = note && note.offset !== null && note.projectId === project.id
         ? placeRecording({ start: note.start, frame: seconds(project), offset: note.offset, end: Infinity, length: found.seconds })
         : null;
-      this.add('Recover voice-over', asset, note?.trackId ?? null, placement);
+      const asset = await this.deps.media.addRecording(found.file, null, (a) => this.add('Recover voice-over', a, note?.trackId ?? null, placement));
       if (this.deps.media.problem(asset.id) === null) await found.discard();
       return true;
     } catch (error) {
@@ -323,8 +333,7 @@ export class Recorder {
       return;
     }
     try {
-      const asset = await this.deps.media.addRecording(finished.file, finished.handle);
-      this.add('Record voice-over', asset, note.trackId, placement);
+      const asset = await this.deps.media.addRecording(finished.file, finished.handle, (a) => this.add('Record voice-over', a, note.trackId, placement));
       const problem = this.deps.media.problem(asset.id);
       if (problem === null) await take.discard();
       else {
@@ -338,7 +347,8 @@ export class Recorder {
     }
   }
 
-  private add(label: string, asset: Asset, trackId: Id | null, placement: Placement | null): void {
+  /** Resolves to whether the project has been stored with it. */
+  private async add(label: string, asset: Asset, trackId: Id | null, placement: Placement | null): Promise<boolean> {
     let clipIds: Id[] = [];
     this.deps.store.edit(label, (p) => {
       const project = ops.addAssets(p, [asset]);
@@ -352,6 +362,7 @@ export class Recorder {
       return placed.project;
     });
     if (clipIds.length) this.deps.store.set({ selection: clipIds });
+    return Promise.race([this.deps.saveNow(this.deps.store.getState().project.id), wait(STORE_TIMEOUT).then(() => false)]);
   }
 
   private release(): void {
