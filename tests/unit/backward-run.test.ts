@@ -108,8 +108,8 @@ describe('BackwardRun', () => {
       expect((await run.read(at(n), { step: -4 / 30 }))!.picture.timestamp).toBe(n / 30);
       await vi.advanceTimersByTimeAsync(1);
     }
-    // 4 × 30 pictures in a passage instead of 30.
-    expect(film.decoded / 500).toBeLessThan(2.5);
+    // 4 × 42 pictures in a passage; with 42 it would be over 4.
+    expect(film.decoded / 500).toBeLessThan(3);
     expect((await run.read(at(n + 1), BACK))!.picture.timestamp).toBe((n + 1) / 30);
     run.close();
   });

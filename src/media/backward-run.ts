@@ -8,8 +8,12 @@ import { type Grid, Passage, type PassageOwner, type Shown } from './passage';
  */
 const AT_ONCE = 2;
 const MOST_OPEN = 4;
-/** The share of all pictures that one passage may take. The rest is for the next one, while this one is being shown. */
+/**
+ * The share of all pictures that one passage may take. The rest is for the next one, while this one is being shown. An
+ * export does not mind waiting, and longer passages decode less twice.
+ */
 const SHARE = 0.6;
+const SHARE_IN_EXPORT = 0.85;
 /** A passage that is irregular may hold this many times its share. */
 const SURPLUS = 1.5;
 /** A passage that would begin this close after a key frame, as a share of its length, begins there. */
@@ -121,7 +125,7 @@ export class BackwardRun<P extends Decoded> implements PassageOwner<P> {
   }
 
   limit(): number {
-    return Math.floor(this.share() * SURPLUS);
+    return Math.min(this.source.room(), Math.floor(this.share() * SURPLUS));
   }
 
   /** What is shown first has the first right to the room there is. */
@@ -147,7 +151,7 @@ export class BackwardRun<P extends Decoded> implements PassageOwner<P> {
   }
 
   private share(): number {
-    return Math.max(1, Math.floor(this.source.room() * SHARE));
+    return Math.max(1, Math.floor(this.source.room() * (this.pace.live === undefined ? SHARE_IN_EXPORT : SHARE)));
   }
 
   private moveTo(t: number): void {

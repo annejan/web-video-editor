@@ -69,7 +69,7 @@ through `store.edit`.
   sound is silent meanwhile. A locked track stays as it is. "Hold the first or last picture" is the same at the edge of a
   clip.
 - Pictures backwards (`src/media/backward-run.ts`): a film is cut into passages of about 50 pictures in 1080p, as many
-  as fit in 60% of the memory allowed for a stream (256 MB). Each is decoded from the key frame before it, and what comes
+  as fit in 60% of the memory allowed for a stream (256 MB), and 85% in an export. Each is decoded from the key frame before it, and what comes
   before the passage is closed at once. While one is shown, the next two are decoded side by side. When playback asks for
   more than the decoder can give, passages become longer and keep every second, third… picture: an even, lower rate
   instead of stops. The export never leaves out any. Decoders in software are preferred here, because those in hardware
