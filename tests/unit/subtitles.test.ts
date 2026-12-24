@@ -123,6 +123,24 @@ describe('subtitles', () => {
     expect(shown(p)).toEqual(['0-1 s0', '1-2 s1', '2-3 s2', '6-8 s3']);
   });
 
+  it('keep their look in a frame of another size, there and back again', () => {
+    const sized = (p: Project, width: number, height: number) => ops.setSettings(p, { width, height });
+    const p = withSubtitles(newProject(), [0, 10]);
+    const small = sized(p, 640, 360);
+    expect(small.subtitles!.style).toMatchObject({ fontSize: 18, outlineWidth: 1, margin: 20, sideMargin: 51 });
+    expect(sized(small, 1920, 1080)).toEqual(p);
+    expect(sized(p, 1080, 1920).subtitles!.style).toMatchObject({ fontSize: 54, sideMargin: 86 });
+    const own = ops.setSubtitleStyle(p, { fontSize: 80, margin: 0, color: '#ffff00' });
+    expect(sized(lockAll(own), 3840, 2160).subtitles!.style).toMatchObject({ fontSize: 160, outlineWidth: 8, margin: 0, color: '#ffff00' });
+    const extreme = sized(sized(own, 1, 1), 16384, 16384);
+    expect(validateProject(JSON.parse(JSON.stringify(extreme)))).toEqual(extreme);
+    // Together with the frame rate, as when the first clip sets up the project.
+    const both = ops.setSettings(p, { width: 640, height: 360, fps: { num: 50, den: 1 } });
+    expect(shown(both)).toEqual(['0-20 s0']);
+    expect(both.subtitles!.style.fontSize).toBe(18);
+    expect(ops.setSettings(p, { background: '#123456' }).subtitles).toBe(p.subtitles);
+  });
+
   it('copies and pastes with and without clips', () => {
     const p = withSubtitles(put(newProject(), 'film', 'V1', 100, 50), [110, 120, 'a'], [130, 140, 'b']);
     const alone = ops.pasteClips(p, { data: ops.copyClips(p, [idOf(p, 0)]), frame: 115 });

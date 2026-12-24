@@ -50,8 +50,13 @@ export const readingSpeed = (s: Omit<Subtitle, 'id'>, fps: Rational): number => 
 /** Compared as it is shown, in whole signs per second. */
 export const isTooFast = (s: Omit<Subtitle, 'id'>, fps: Rational): boolean => Math.round(readingSpeed(s, fps)) > MAX_READING_SPEED;
 
+/** Project pixels; a project file with a larger size or margin is refused. */
+const MAX_LENGTH = 1e5;
+
+type FrameSize = Pick<ProjectSettings, 'width' | 'height'>;
+
 /** White letters with a dark edge, readable on any picture, for a frame of this size. */
-export function defaultSubtitleStyle({ width, height }: Pick<ProjectSettings, 'width' | 'height'>): SubtitleStyle {
+export function defaultSubtitleStyle({ width, height }: FrameSize): SubtitleStyle {
   const part = (share: number) => Math.max(1, Math.round((Math.min(width, height) * share) / 1080));
   return {
     fontFamily: 'system-ui, sans-serif',
@@ -69,6 +74,22 @@ export function defaultSubtitleStyle({ width, height }: Pick<ProjectSettings, 'w
     position: 'bottom',
     margin: part(60),
     sideMargin: Math.round(width * 0.08),
+  };
+}
+
+/**
+ * The same look in a frame of another size: letters that fit in one would fill or get lost in the other. What still has
+ * its standard value gets the standard value for the new size, so that going back and forth does not round it away.
+ */
+export function resizeSubtitleStyle(style: SubtitleStyle, from: FrameSize, to: FrameSize): SubtitleStyle {
+  const old = defaultSubtitleStyle(from);
+  const next = defaultSubtitleStyle(to);
+  const ratio = Math.min(to.width, to.height) / Math.min(from.width, from.height);
+  const scale = (key: 'fontSize' | 'outlineWidth' | 'margin' | 'sideMargin', by: number) =>
+    (style[key] === old[key] ? next[key] : Math.min(MAX_LENGTH, Math.round(style[key] * by * 100) / 100));
+  return {
+    ...style, fontSize: scale('fontSize', ratio), outlineWidth: scale('outlineWidth', ratio), margin: scale('margin', ratio),
+    sideMargin: scale('sideMargin', to.width / from.width),
   };
 }
 

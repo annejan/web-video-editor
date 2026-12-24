@@ -84,9 +84,10 @@ has clips, or without any the highest audio track that has clips.
 | Moving, trimming or deleting a clip without ripple | Stay, unless they are selected too |
 | Split everything at the playhead | Stay whole; a subtitle is divided when it is selected or clicked with the razor, and both parts keep the text |
 | Another frame rate | Stay at the same time |
+| Another frame size | Letters, outline and margins change along, so that the look stays the same |
 
 Subtitles never overwrite each other. One that is dropped on another goes to the nearest free place, and a trim stops at
-the neighbour. A locked subtitle track stays where it is in all of these cases, except for another frame rate.
+the neighbour. A locked subtitle track stays as it is in all of these cases, except for another frame rate or size.
 
 ## Style
 

@@ -11,7 +11,10 @@ import type {
  */
 export interface Ops {
   createProject(settings?: Partial<ProjectSettings>, name?: string): Project;
-  /** Changing fps rescales every frame-based value so that clips stay at the same time. */
+  /**
+   * Changing fps rescales every frame-based value so that clips stay at the same time. Another size of the frame
+   * gives the subtitles letters and margins to match.
+   */
   setSettings(p: Project, patch: Partial<ProjectSettings>): Project;
   rename(p: Project, name: string): Project;
 
