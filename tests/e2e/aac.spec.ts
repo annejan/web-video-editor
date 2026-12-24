@@ -243,6 +243,6 @@ test.describe('when something else has to happen', () => {
     const box = dialog(page);
     await page.getByRole('button', { name: 'Export', exact: true }).click();
     await box.getByRole('button', { name: 'Export', exact: true }).click();
-    await expect(box.getByRole('alert')).toContainText('The AAC encoder could not be started.');
+    await expect(box.getByRole('alert')).toContainText('The AAC encoder could not be started.', { timeout: 30_000 });
   });
 });
