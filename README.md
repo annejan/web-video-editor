@@ -32,7 +32,8 @@ There is no server behind it: your files never leave your computer.
 - **Import:** MP4, MOV, WebM, MKV, MP3, WAV, Ogg, FLAC and the usual picture formats, as far as your browser can decode them.
 - **Export:** MP4, WebM, MOV, MKV or sound only, encoded in your browser and written straight to a file. MP4 and MOV have AAC
   sound in every browser: the editor brings its own encoder for browsers without one.
-- **Projects:** saved in the browser as you work, and to a small project file when you want one.
+- **Projects:** saved in the browser as you work, to a small project file when you want one, or to one ZIP file with all the
+  media in it, to keep or to take to another computer.
 
 The keyboard shortcuts follow Kdenlive. You find them under Help.
 
@@ -74,8 +75,16 @@ The keyboard shortcuts follow Kdenlive. You find them under Help.
 - The scopes measure single pixels of the picture, at most 480 across. With a lower preview quality they measure that
   smaller picture. They show the levels 0 to 255 of the picture, not those of a video signal.
 - Everything is calculated with 8 bits per colour outside the effects, so strong curves can show steps in smooth areas.
-- Recordings exist only in this browser until you save them, and a project file does not contain them. To move a project to
-  another computer, choose Project > Save recordings, take those files along with the project file, and use Find files there.
+- Recordings exist only in this browser until you save them, and a small project file does not contain them. Choose Project >
+  Save with all files to keep them safe or to move a project to another computer.
+- Opening a project that was saved with all its files copies these into the browser's storage, so for a moment you need the
+  room twice. If that is too much, unpack the ZIP file yourself, open the project file in it, and choose Find files.
+- Firefox makes such a ZIP file in its own storage first and then offers it as a download, so it needs that room too. Chrome
+  and Edge write it straight to the disk. In a window without storage, such as a private one, it can have 1 GB at most.
+- Chrome does not tell how much room the disk has. When it runs out while a project is opened, the editor stops and removes
+  what it had copied.
+- If you replace an older ZIP file and then cancel, the older one is gone: Chrome empties a file as soon as you agree to
+  replace it.
 - A voice-over is placed by what the browser says about the delay of the sound. In Chrome and Firefox on Linux it came
   within half a frame of its place. Bluetooth and some sound cards have a delay that no browser knows: set
   Timing in the recorder once for your equipment. A computer that is too busy to keep the sound going adds to it.

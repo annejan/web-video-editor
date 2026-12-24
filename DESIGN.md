@@ -41,6 +41,7 @@ never leaves the user's computer.
 | `src/export` | renders the timeline to a file |
 | `src/export/aac` | AAC-LC encoder in a worker, for browsers without one |
 | `src/persist` | autosave, project list, project files |
+| `src/bundle` | a project with its media in one ZIP file: writing, reading, putting the files in place |
 | `src/ui` | React interface |
 
 `core` imports nothing from the other folders and runs in Node. `ui` contains no editing logic: it calls `ops`
@@ -117,6 +118,41 @@ through `store.edit`.
   measured against what was sent to the output, not what is heard: the browser's guess of the delay in between wanders by
   some milliseconds. If the difference adds up to 8 ms or more, the file is resampled when the recording ends.
 - An asset that was recorded has `recorded: true`. That only changes messages: nobody has the file elsewhere.
+- "Save with all files" makes a ZIP file (`src/bundle`), because then everybody can get the original files out of it with what
+  is on every computer, also when this editor is gone. The files in it are stored, not compressed: media hardly get smaller,
+  and it stays possible to see that they are the originals. The name ends in `.vidr.zip`: beside `.vidr.json` it says whose it
+  is, and the last part lets every system open it. Any other `.zip` is accepted too, because no media come in one.
+- In it are `<project>.vidr.json`, an ordinary project file with one more field, and the media in `media/`. That field,
+  `files`, says for each asset where its file is and how large. Older versions of the editor ignore it. The project file
+  can therefore also be opened by itself after unpacking, with Find files for the media.
+- Names in the archive are made safe for Linux, macOS and Windows (`src/bundle/names.ts`); the real ones are in the project.
+  The assets that are left out by choice are left out of the project in the archive too, so that nothing is missing there.
+  Those that cannot be read stay in it as missing, because clips use them.
+- The archive is written from the start to the end, 4 MB at a time. Only the checksum in front of each file is filled in
+  afterwards, because some programs cannot read stored files with the checksum behind them. The list of contents comes last,
+  and the browser puts the file in its place only when it is complete, so what was cancelled never looks like an archive.
+- A file that is read may be damaged or made to do harm. The reader (`src/bundle/zip-reader.ts`) compares all numbers with
+  each other and with the size of the file, refuses entries that overlap, lead outside, or are there twice, and never
+  unpacks more than the list says. The checksum of each file that is taken from it is checked before the project is opened.
+- Opening copies the media into the browser's storage, where recordings and files without a handle are. Reading them from the
+  archive in its place would save room, but it is not robust: Firefox has no lasting handle to a file, Chrome asks for
+  permission again after a restart, saving over the archive would move everything in it, and an archive is just what people
+  put on a stick or throw away. The records about the copies are written together when all of them are complete; until then
+  they are left-over files, which the next start deletes.
+- Nothing that is in the browser already is replaced by a bundle:
+
+  | In this browser | What happens |
+  | --- | --- |
+  | No such project | Opens with its own id |
+  | The same project, unchanged | Opens, or stays open. It keeps using its own files; only those that are missing come from the bundle |
+  | The same project, changed, or open in another tab | Opens as a copy with "(from file)" behind its name |
+  | A file for the same asset, with equal size and checksum | Used from here, not copied |
+  | A file for the same asset that differs or cannot be read, unless the project is unchanged | Stays as it is. The one from the bundle gets an id of its own |
+
+  So opening a bundle again after an edit gives another copy of the project each time, but not of its files.
+- Chrome answers every site that 10 GB are free, whatever is true. For more than that `hasRoom` in `src/media/storage.ts` asks
+  for an empty file of the size: that is refused at once if the site may not store so much. Whether the disk has room is
+  only known when it is full.
 - Loudness (`src/audio/loudness.ts`) has the filters of BS.1770 worked out for any sample rate, and true peak with four
   times oversampling. The filter for that has the same window as ffmpeg's resampler, so the peaks can be compared with
   its. The tests compare with `ebur128` for loudness; `loudnorm` resamples first and reads up to some tenths less.

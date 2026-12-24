@@ -5,6 +5,22 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Save with all files, in the Project menu: one file with the project and its media, voice-overs too, to keep or to open on
+  another computer. It is an ordinary ZIP file with your original files in it, unchanged. Choose between all files in the bin
+  and only those on the timeline. The editor tells first which files are missing or were changed.
+- Open from file and dropping on the window take such a file, also when somebody has unpacked it and packed it again. What
+  this browser has already is never replaced.
+
+### Changed
+
+- When a project with voice-overs is saved to a small project file, the reminder now offers to save it with all files.
+
+### Fixed
+
+- Chrome refused to keep a copy of a file above 10 GB, even with enough room.
+
 ## [0.4.1] - 2026-12-24
 
 ### Fixed
