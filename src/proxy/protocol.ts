@@ -1,5 +1,9 @@
 import type { Id } from '../core/types';
 
+/** Milliseconds between looks at whether the user needs the computer, and for how long it has to be quiet. */
+export const LOOK_EVERY = 100;
+export const QUIET = 1000;
+
 /** What the page asks of the worker. One order at a time, except for `pause` and `cancel`, which concern the one before. */
 export type ProxyOrder =
   | { type: 'make'; assetId: Id; file: File }
@@ -9,7 +13,7 @@ export type ProxyOrder =
   | { type: 'cancel' };
 
 /** Why there can be no proxy; the page has the words for it. */
-export type Refusal = 'codec' | 'undecodable' | 'transparent' | 'size-changes' | 'damaged' | 'full' | 'unreadable';
+export type Refusal = 'codec' | 'undecodable' | 'transparent' | 'size-changes' | 'damaged' | 'full' | 'unreadable' | 'graphics';
 
 export type ProxyReply =
   /** Its turn has come: other tabs may have had theirs first. */

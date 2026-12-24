@@ -5,12 +5,9 @@ import { formatBytes } from '../media/errors';
 import { media } from '../media';
 import { takeProxy } from '../media/proxies';
 import { deleteProxy } from '../media/proxy-files';
-import type { ProxyOrder, ProxyReply, Refusal, Weight } from './protocol';
+import { LOOK_EVERY, type ProxyOrder, type ProxyReply, QUIET, type Refusal, type Weight } from './protocol';
 import { expectedBytes } from './size';
 
-/** Milliseconds between looks at whether the user needs the computer, and for how long it has to be quiet. */
-const LOOK_EVERY = 100;
-const QUIET = 1000;
 /** Milliseconds that the worker has to try a file, and to stop. A decoder that hangs would hold up everything after it. */
 const WEIGHING_TIMEOUT = 15_000;
 const CANCEL_TIMEOUT = 3000;
@@ -41,10 +38,11 @@ const REASONS: Record<Exclude<Refusal, 'full'>, string> = {
   'size-changes': 'The size of its picture changes along the way, which a proxy cannot follow.',
   damaged: 'Part of its picture is damaged, so the proxy would not show the same as the original.',
   unreadable: 'The file can no longer be read. It may have been moved, changed or deleted.',
+  graphics: 'The graphics card keeps failing. Load the page again, and try once more.',
 };
 
 /** Bytes that the proxies of these assets will take together, about. */
-export const expectedSize = (assets: readonly Asset[]): number => 
+export const expectedSize = (assets: readonly Asset[]): number =>
   assets.reduce((sum, { video, duration }) => sum + (video ? expectedBytes(video, video.fps, duration) : 0), 0);
 
 /** Whether a proxy can be made of this asset at all, as far as can be told without trying. */

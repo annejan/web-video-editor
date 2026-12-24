@@ -1,8 +1,9 @@
 /** Makes proxies away from the page, which can be used meanwhile. Only a worker can write into a file in place. */
+import { isPriorityClaimed } from '../core/priority';
 import { describeError, isQuotaError } from '../media/errors';
 import { MAKING_LOCK } from '../media/proxy-files';
 import { makeProxy, RefusedError } from './make';
-import type { ProxyOrder, ProxyReply } from './protocol';
+import { LOOK_EVERY, type ProxyOrder, type ProxyReply, QUIET } from './protocol';
 import { weigh } from './weigh';
 
 /** TypeScript describes these for workers only, and this project is compiled for pages. */
@@ -17,11 +18,28 @@ const REPORT_EVERY = 200;
 let current = new AbortController();
 let paused = false;
 let wake: (() => void)[] = [];
+/** When this worker last looked whether any tab has claimed priority. */
+let looked = 0;
 
 const abort = (): DOMException => new DOMException('The proxy was cancelled.', 'AbortError');
 
+/**
+ * Waits until no tab has claimed priority for a while. The page looks as well, and tells of pictures that are being searched,
+ * but browsers let the timers of a page that was hidden for some minutes run only once a minute.
+ */
+async function giveWay(): Promise<void> {
+  if (performance.now() - looked < LOOK_EVERY) return;
+  looked = performance.now();
+  if (!(await isPriorityClaimed())) return;
+  for (let calm = 0; calm < QUIET && !current.signal.aborted; calm += LOOK_EVERY) {
+    await new Promise((resolve) => setTimeout(resolve, LOOK_EVERY));
+    if (await isPriorityClaimed()) calm = 0;
+  }
+}
+
 /** Resolves at once unless the work is paused. */
 async function turn(): Promise<void> {
+  await giveWay();
   while (paused && !current.signal.aborted) await new Promise<void>((resolve) => wake.push(resolve));
 }
 
