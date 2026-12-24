@@ -292,7 +292,7 @@ test.describe('when the disk is full', () => {
   test.use({ allowedErrors: async ({}, use) => { await use([/The project could not be saved in this browser/]); } });
 
   /** Records until there is no room left, and starts the page again with room. */
-  async function recordAndReload(editor: Editor): Promise<RecordedClip> {
+  async function recordAndReload(editor: Editor, before: () => Promise<void> = async () => {}): Promise<RecordedClip> {
     const { page } = editor;
     const cdp = await page.context().newCDPSession(page);
     const { origin } = new URL(page.url());
@@ -307,6 +307,7 @@ test.describe('when the disk is full', () => {
     const [clip] = await recordedClips(page);
     expect(clip!.seconds).toBeGreaterThan(1);
     await cdp.send('Storage.overrideQuotaForOrigin', { origin });
+    await before();
     await reload(page);
     return clip!;
   }
@@ -335,6 +336,29 @@ test.describe('when the disk is full', () => {
       return Object.keys(store.getState().project.assets).map((id) => media.status(id));
     })).toEqual(['ready']);
     await expect(question).toHaveCount(0);
+  });
+
+  test('a recording goes back to its own clip, also when the note about it is damaged', async ({ page }) => {
+    const editor = await withMicrophone(page);
+    const clip = await recordAndReload(editor, () => page.evaluate(async () => {
+      const folder = await (await navigator.storage.getDirectory()).getDirectoryHandle('recordings');
+      for await (const [name, handle] of folder as unknown as AsyncIterable<[string, FileSystemFileHandle]>) {
+        if (!name.endsWith('.json')) continue;
+        const note = await (await handle.getFile()).text();
+        const file = await handle.createWritable();
+        await file.write(note.trimEnd().slice(0, -1));
+        await file.close();
+      }
+      // There is room again, so now the project can be stored.
+      window.dispatchEvent(new Event('pagehide'));
+      await new Promise((resolve) => { setTimeout(resolve, 700); });
+    }));
+    await page.getByRole('dialog', { name: 'A recording was cut short' }).getByRole('button', { name: 'Add to the project' }).click();
+    await expect.poll(() => page.evaluate(() => {
+      const { store, media } = window.__vidr;
+      return Object.values(store.getState().project.assets).map((a) => `${a.name} ${media.status(a.id)}`);
+    })).toEqual([`${clip.name} ready`]);
+    expect((await recordedClips(page)).length).toBe(1);
   });
 });
 

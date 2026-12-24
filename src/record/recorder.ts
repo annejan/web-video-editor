@@ -227,7 +227,9 @@ export class Recorder {
     const { note } = found;
     try {
       // The page may have died, or the disk may have been full, when the project had the recording already.
-      const same = Object.values(project.assets).find((a) => a.recorded && a.name === found.file.name && a.size === found.file.size);
+      // Without a note the name is not known, but the moment at which the file was completed is as good.
+      const same = Object.values(project.assets).find((a) => a.recorded && a.size === found.file.size
+        && (note ? a.name === found.file.name : a.lastModified === found.file.lastModified));
       if (same) {
         if (await this.deps.media.file(same.id) === null) await this.deps.media.keepRecording(same, found.file);
         if (this.deps.media.problem(same.id) === null) await found.discard();

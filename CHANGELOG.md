@@ -5,6 +5,10 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- A voice-over made on a full disk could come back twice after a reload, once as a missing file.
+
 ## [0.4.0] - 2026-12-24
 
 ### Added

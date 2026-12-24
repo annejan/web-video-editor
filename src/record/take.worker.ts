@@ -23,6 +23,8 @@ const scope = globalThis as unknown as {
 /** Samples between writes, and between the moments at which the system is told to put them on the disk for good. */
 const WRITE_EVERY = 12_000;
 const FLUSH_EVERY = 100_000;
+/** Bytes, more than the longest number has. */
+const NOTE_SPARE = 64;
 
 async function openFile(name: string): Promise<SyncFile> {
   const root = await navigator.storage.getDirectory();
@@ -43,6 +45,8 @@ class Take {
   private waitingSamples = 0;
   private written = 0;
   private flushed = 0;
+  /** Bytes of the note's file. */
+  private noteRoom = 0;
 
   private constructor(private readonly id: string, private readonly sampleRate: number, private readonly sound: SyncFile, private readonly notes: SyncFile) {}
 
@@ -54,9 +58,12 @@ class Take {
   }
 
   note(note: TakeNote): void {
-    const data = new TextEncoder().encode(JSON.stringify(note));
+    const text = new TextEncoder().encode(JSON.stringify(note));
+    // The first one takes room for the later ones, which are some digits longer: on a full disk those would be cut off.
+    this.noteRoom = Math.max(this.noteRoom, text.length + NOTE_SPARE);
+    const data = new Uint8Array(this.noteRoom).fill(0x20);
+    data.set(text);
     put(this.notes, data, 0);
-    this.notes.truncate(data.length);
     this.notes.flush();
   }
 
