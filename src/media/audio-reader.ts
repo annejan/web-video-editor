@@ -2,9 +2,20 @@ import type { AudioReader } from '../core/contracts';
 import type { Id } from '../core/types';
 import { decodeAudio } from './audio-decode';
 import { isDisposed, isUnreadable } from './errors';
+import { FrameGrid } from './frame-grid';
 import { reopen } from './locate';
 import { acquireMedia, type MediaLease } from './open-media';
-import { getEntry, reportDamage } from './registry';
+import { getEntry, onFileChange, reportDamage } from './registry';
+
+/** One for all readers of a file, because the parts of a split clip each have their own. */
+const grids = new Map<Id, FrameGrid>();
+onFileChange((assetId) => void grids.delete(assetId));
+
+function gridOf(assetId: Id): FrameGrid {
+  const grid = grids.get(assetId) ?? new FrameGrid();
+  grids.set(assetId, grid);
+  return grid;
+}
 
 export async function openAudio(assetId: Id): Promise<AudioReader | null> {
   if (getEntry(assetId)?.asset.kind === 'image') return null;
@@ -55,7 +66,8 @@ function createReader(assetId: Id, first: MediaLease): AudioReader {
             } finally {
               sample.close();
             }
-            const timestamp = sample.timestamp - origin;
+            let timestamp = sample.timestamp - origin;
+            if (audio.onGrid) timestamp = gridOf(assetId).align(timestamp, buffer.length, buffer.sampleRate);
             position = Math.max(position, timestamp + buffer.duration);
             yield { buffer, timestamp };
           }
