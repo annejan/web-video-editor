@@ -12,6 +12,8 @@ interface Request {
   frame: number;
   /** Frames around the request whose clips should be opened already; negative when playing backwards, 0 when paused. */
   lookAhead: number;
+  /** The speed of playback; 0 when paused. */
+  rate: number;
   /** Not the continuation of the request before. */
   jump: boolean;
 }
@@ -59,8 +61,8 @@ export class Picture {
   }
 
   /** Resolves when nothing is left to draw. */
-  request(project: Project, frame: number, lookAhead = 0, jump = lookAhead === 0): Promise<void> {
-    this.waiting = { project, frame, lookAhead, jump };
+  request(project: Project, frame: number, lookAhead = 0, rate = 0, jump = lookAhead === 0): Promise<void> {
+    this.waiting = { project, frame, lookAhead, rate, jump };
     this.last = this.waiting;
     if (!this.busy && !this.disposed) {
       this.busy = true;
@@ -81,7 +83,7 @@ export class Picture {
   }
 
   private repeat(): void {
-    if (this.last) void this.request(this.last.project, this.last.frame, this.last.lookAhead, false);
+    if (this.last) void this.request(this.last.project, this.last.frame, this.last.lookAhead, this.last.rate, false);
   }
 
   private async run(): Promise<void> {
@@ -99,13 +101,13 @@ export class Picture {
     this.busy = false;
   }
 
-  private async draw({ project, frame, lookAhead }: Request): Promise<void> {
+  private async draw({ project, frame, lookAhead, rate }: Request): Promise<void> {
     const hurry = new AbortController();
     this.current = { since: performance.now(), hurry };
     this.loader ??= new SceneLoader(this.deps.media.createFrameSource());
     // Missing or damaged files leave their layer empty; the media module reports the state of the file.
     const { scene, frames, upcoming, late } = await this.loader.load(project, frame, {
-      lookAhead, latestOnly: true, hurry: hurry.signal, ...(lookAhead !== 0 && { patience: PATIENCE }),
+      lookAhead, rate: rate || 1, live: rate !== 0, latestOnly: true, hurry: hurry.signal, ...(lookAhead !== 0 && { patience: PATIENCE }),
     });
     this.current = null;
     const { compositor } = this;

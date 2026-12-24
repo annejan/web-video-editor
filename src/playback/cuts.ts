@@ -40,6 +40,8 @@ function continues(before: Clip, clip: Clip, step: number, { settings: { fps } }
   if (before.assetId !== clip.assetId || clipEnd(before) !== clip.start) return false;
   const own = sourceStep(clip, fps);
   if (own !== 0 && step !== 0 && own !== step) return false;
+  // Backwards takes a run-up. As a stream of its own it is opened while the freeze frame before it is shown.
+  if (own < 0 && step === 0) return false;
   const off = Math.abs(pictureTime(before, before.duration, fps) - pictureTime(clip, 0, fps));
   return off <= Math.abs(own || step) * (clip.frozen ? FREEZE_TOLERANCE : SEAM_TOLERANCE);
 }

@@ -1,7 +1,10 @@
 import { type VideoSample, VideoSampleSink } from 'mediabunny';
-import type { DecodedFrame } from '../core/contracts';
+import type { DecodedFrame, Pace } from '../core/contracts';
+import { BackwardRun } from './backward-run';
 import { DecodeRun, type RunLimits } from './decode-run';
-import { admitDecoder, type DecoderOwner, pictureAllowance, releaseDecoder } from './decoder-pool';
+import {
+  admitDecoder, backwardAllowance, type DecoderOwner, pictureAllowance, releaseDecoder,
+} from './decoder-pool';
 import type { OpenMedia } from './open-media';
 import { drawable } from './transparency';
 
@@ -26,6 +29,8 @@ const MAX_BLOCK = 64;
 /** Decoders in hardware lend out only a few pictures. */
 const HARDWARE_BEHIND = 2;
 const HARDWARE_BLOCK = 6;
+/** Pictures held for playing backwards. Small ones could be many more, but that would not save much decoding. */
+const MOST_BACKWARDS = 96;
 
 type Run = DecodeRun<VideoSample>;
 
@@ -46,12 +51,15 @@ export class VideoStream implements DecoderOwner {
   private run: Run | null = null;
   /** When moving backwards: the stretch before the one in `run`, decoded while that one is being shown. */
   private earlier: Run | null = null;
+  /** While the requests go backwards by themselves, as in a reversed clip. The other two are closed then. */
+  private backward: BackwardRun<VideoSample> | null = null;
   /** What was handed out last. Independent of the runs, so it survives them. */
   private held: HeldPicture | null = null;
   /** Bytes of one picture, and seconds that it lasts; estimates until the first one is there. */
   private pictureBytes = 0;
   private pictureSeconds = 1 / 30;
   private hardware = false;
+  private software: Promise<boolean> | null = null;
   private closed = false;
 
   constructor(private readonly media: OpenMedia & { video: NonNullable<OpenMedia['video']> }) {}
@@ -60,10 +68,14 @@ export class VideoStream implements DecoderOwner {
    * The picture shown at `time`; null if there is none or the stream was closed meanwhile. Once `hurry` is aborted, a
    * picture from close by is given instead of waiting for the right one.
    */
-  async frameAt(time: number, hurry?: AbortSignal): Promise<DecodedFrame | null> {
+  async frameAt(time: number, hurry?: AbortSignal, pace?: Pace): Promise<DecodedFrame | null> {
     this.reserved = false;
     const t = time + TIME_TOLERANCE;
     const { held } = this;
+    // A freeze frame asks for the same picture all the time, whatever there is around it.
+    if (held && pace?.step === 0 && t >= held.from && t < held.until) return held.frame;
+    if ((pace && pace.step < 0) || this.backward?.has(t)) return this.frameBackwards(t, pace ?? { step: 0 }, hurry);
+    this.closeBackward();
     const backwards = held !== null && t < held.from && held.from - t <= STEP_BACK;
     if (held && !this.run && t >= held.from && t < held.until) return held.frame;
     try {
@@ -98,10 +110,14 @@ export class VideoStream implements DecoderOwner {
   }
 
   /** Gets a decoder ready to answer frameAt(time) quickly, without touching the picture that was handed out. */
-  async prime(time: number): Promise<void> {
+  async prime(time: number, pace?: Pace): Promise<void> {
     this.reserved = true;
     const t = time + TIME_TOLERANCE;
     try {
+      if (pace && pace.step < 0) {
+        await (await this.startBackward()).prime(t, pace);
+        return;
+      }
       await (await this.runFor(t, false))?.read(t);
     } catch (error) {
       this.suspend();
@@ -113,6 +129,7 @@ export class VideoStream implements DecoderOwner {
     this.run?.close();
     this.run = null;
     this.dropEarlier();
+    this.closeBackward();
     releaseDecoder(this);
   }
 
@@ -121,6 +138,61 @@ export class VideoStream implements DecoderOwner {
     this.suspend();
     closeFrame(this.held?.frame);
     this.held = null;
+  }
+
+  private async frameBackwards(t: number, pace: Pace, hurry?: AbortSignal): Promise<DecodedFrame | null> {
+    try {
+      const run = await this.startBackward();
+      const shown = await run.read(t, pace, hurry);
+      if (this.closed || !shown) return null;
+      await this.hand(shown.picture, t, shown.exact ? shown.until : shown.picture.timestamp);
+      if (this.closed || !this.held) return null;
+      this.held.frame.standIn = !shown.exact;
+      return this.held.frame;
+    } catch (error) {
+      this.suspend();
+      throw error;
+    }
+  }
+
+  private async startBackward(): Promise<BackwardRun<VideoSample>> {
+    if (this.backward) return this.backward;
+    this.run?.close();
+    this.run = null;
+    this.dropEarlier();
+    admitDecoder(this);
+    // Decoders in software lend out as many pictures as there is memory for.
+    const inSoftware = await (this.software ??= this.canUseSoftware());
+    const { packets, track } = this.media.video;
+    const sink = new VideoSampleSink(track, inSoftware ? { hardwareAcceleration: 'prefer-software' } : undefined);
+    const backward = new BackwardRun<VideoSample>({
+      open: (from, to) => sink.samples(from, to),
+      keyBefore: async (t) => (await packets.getKeyPacket(t, { metadataOnly: true }))?.timestamp ?? null,
+      room: () => this.backwardRoom(),
+      seen: (sample) => this.measure(sample),
+    }, this.pictureSeconds);
+    if (this.closed) backward.close();
+    else this.backward = backward;
+    return backward;
+  }
+
+  private closeBackward(): void {
+    this.backward?.close();
+    this.backward = null;
+  }
+
+  private async canUseSoftware(): Promise<boolean> {
+    try {
+      const config = await this.media.video.track.getDecoderConfig();
+      return config !== null && (await VideoDecoder.isConfigSupported({ ...config, hardwareAcceleration: 'prefer-software' })).supported === true;
+    } catch {
+      return false;
+    }
+  }
+
+  private backwardRoom(): number {
+    if (this.hardware) return HARDWARE_BLOCK;
+    return Math.max(4, Math.min(MOST_BACKWARDS, Math.floor(backwardAllowance() / (this.pictureBytes || 1920 * 1080 * 1.5))));
   }
 
   /** The run that gives the picture at `t` soonest. */
@@ -195,6 +267,13 @@ export class VideoStream implements DecoderOwner {
     );
   }
 
+  private measure(sample: VideoSample): void {
+    this.pictureBytes = sample.codedWidth * sample.codedHeight * 1.5;
+    if (sample.duration > 0.001) this.pictureSeconds = sample.duration;
+    // Decoders in software give three separate planes, those in hardware NV12 or something they keep to themselves.
+    this.hardware = !sample.format?.startsWith('I4');
+  }
+
   /** `until` is the time stamp of the sample itself if it is not the right one for `t`, only one from close by. */
   private async hand(sample: VideoSample, t: number, until: number): Promise<void> {
     const from = sample.timestamp > t ? -Infinity : sample.timestamp;
@@ -202,12 +281,10 @@ export class VideoStream implements DecoderOwner {
     // After a seek within the same picture the consumer can keep its texture.
     if (this.held?.frame.timestamp === timestamp) {
       Object.assign(this.held, { from, until });
+      this.held.frame.standIn = false;
       return;
     }
-    this.pictureBytes = sample.codedWidth * sample.codedHeight * 1.5;
-    if (sample.duration > 0.001) this.pictureSeconds = sample.duration;
-    // Decoders in software give three separate planes, those in hardware NV12 or something they keep to themselves.
-    this.hardware = !sample.format?.startsWith('I4');
+    this.measure(sample);
     const source = await drawable(sample);
     if (this.closed) {
       if (source !== sample) source.close();

@@ -1,4 +1,4 @@
-import type { DecodedFrame, FrameSource } from '../core/contracts';
+import type { DecodedFrame, FrameSource, Pace } from '../core/contracts';
 import type { Id } from '../core/types';
 import { noteFrameRequest } from './decoder-pool';
 import { formatTime, isDisposed, isUnreadable } from './errors';
@@ -20,6 +20,7 @@ interface Job {
   assetId: Id;
   latestOnly: boolean;
   hurry?: AbortSignal | undefined;
+  pace?: Pace | undefined;
   /** Null for prepare(). */
   resolve: ((frame: DecodedFrame | null) => void) | null;
 }
@@ -35,13 +36,13 @@ export function createFrameSource(): FrameSource {
   };
 
   return {
-    get({ assetId, streamKey, time, latestOnly = false, hurry }: Request) {
+    get({ assetId, streamKey, time, latestOnly = false, hurry, pace }: Request) {
       if (disposed) return Promise.resolve(null);
       noteFrameRequest();
-      return new Promise((resolve) => enqueue(streamKey, { assetId, time, latestOnly, hurry, resolve }));
+      return new Promise((resolve) => enqueue(streamKey, { assetId, time, latestOnly, hurry, pace, resolve }));
     },
-    prepare({ assetId, streamKey, time }) {
-      if (!disposed) enqueue(streamKey, { assetId, time, latestOnly: true, resolve: null });
+    prepare({ assetId, streamKey, time, pace }) {
+      if (!disposed) enqueue(streamKey, { assetId, time, latestOnly: true, pace, resolve: null });
     },
     retain(streamKeys) {
       for (const [key, stream] of streams) {
@@ -142,10 +143,10 @@ class KeyedStream {
       stream.busy = true;
       try {
         if (!job.resolve) {
-          if (!fragile) await stream.prime(time);
+          if (!fragile) await stream.prime(time, job.pace);
           return null;
         }
-        if (!fragile) return await stream.frameAt(time, job.hurry);
+        if (!fragile) return await stream.frameAt(time, job.hurry, job.pace);
         const frame = await stream.exactFrameAt(time);
         if (failures > 0) this.fragile = { from: target, to: await nextKeyFrame(media, target) };
         return frame;
