@@ -137,20 +137,28 @@ through `store.edit`.
   picture has been still for half a second, the original is fetched and drawn in its place, all layers at once. An original
   that is there already is used first, so that a picture stays sharp while a slider moves. The scopes measure what is
   drawn: the proxy in motion, the original at rest.
-- **The same picture.** The proxy keeps the time stamps of the container to the last bit: its MP4 has a multiple of the
-  original's ticks per second. So `VideoStream` finds the same picture for a source time in both, also with a variable
-  frame rate or a file that starts late. The pictures go through the preview's compositor, which turns them upright and
-  makes pixels square, and through the exporter's colour conversion. The frame source then says that they have the size
-  of the original (`OpenMedia.standsFor`), so nothing moves when the two change places. Without a graphics card Chrome
-  makes strong blues up to 6 levels too dark each time that it converts a picture, and with a proxy that is twice.
+- **The same picture.** The proxy keeps the time stamps of the container: its MP4 has a multiple of the original's ticks
+  per second. Only where the picture starts later than the sound can they differ, by less than 10 µs, because an MP4
+  counts the time before its start in larger steps; `TIME_TOLERANCE` is sixty times that. So `VideoStream` finds the same
+  picture for a source time in both, also with a variable frame rate or a file that starts late. The pictures go through
+  the preview's compositor, which turns them upright and makes pixels square, and through the exporter's colour
+  conversion. The frame source then says that they have the size of the original (`OpenMedia.standsFor`), so nothing moves
+  when the two change places. Without a graphics card Chrome makes strong blues up to 6 levels too dark each time that it
+  converts a picture, and with a proxy that is twice.
 - What cannot be the same gets no proxy: transparency, pictures that change size, damaged files.
 - **Codec.** H.264, else VP8, else VP9: the first that this browser can encode and decode. Chrome encodes H.264 at 260
   pictures per second in this size. Firefox on Linux says that it can but fails, and makes 120 pictures of VP8. AV1 is too
   slow there. The number of packets is compared with the number of pictures, because encoders for real time may leave some out;
   then it is done again without haste.
-- **Making.** `proxy.worker.ts` decodes, draws, encodes and writes. A Web Lock lets one tab at a time do that. It
-  waits while a player, recorder or exporter in any tab has claimed priority (`src/core/priority.ts`), and while pictures
-  are being searched, and goes on after a second of calm.
+- **Making.** `proxy.worker.ts` decodes, draws, encodes and writes. A Web Lock lets one tab at a time do that. It waits
+  while a player, recorder or exporter in any tab has claimed priority (`src/core/priority.ts`), and while pictures are
+  being searched, and goes on after a second of calm. The worker looks for claims itself, next to the page: the timers of
+  a page that has been hidden for five minutes run once a minute, and it went on for most of a minute while another tab
+  played.
+- **Whole and right, or not at all.** If the graphics card fails, pictures drawn since then may be black, also when the
+  browser has given the context back by the time that the next one is drawn. So the film is begun again, three times at
+  most. A finished proxy counts only if this browser can read it, else the next codec has its turn: Chrome's H.264 of a
+  picture of 128 × 96 or less has a level that its own decoder refuses.
 - **Storage.** `proxies/` in OPFS has a video and a note for each asset. The note is written last, with the size, the date
   and a digest of three samples of the original. A video without a note was cut short, and is deleted ten seconds after the next
   start; one with a note that does not fit the asset's file is deleted when that file is attached. The document knows

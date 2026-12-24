@@ -71,8 +71,9 @@ The keyboard shortcuts follow Kdenlive. You find them under Help.
   after it comes to rest you see the original. With a graphics card, colours differ by a few levels at most. The scopes
   measure what is shown, so while the project plays that is the proxy.
 - Making a proxy takes half to two thirds of the length of the film on a fast laptop, and in Firefox one and a half times
-  for 4K. It needs 6 to 16 MB of browser storage for ten seconds of a busy picture, and it stops while you play, record,
-  search or export. You get an offer only when you import a file; for files in older projects, use the menu of the file.
+  for 4K. It needs 6 to 16 MB of browser storage for ten seconds of a busy picture at 30 pictures per second, and eight
+  times that at 240. It stops while you play, record, search or export. You get an offer only when you import a file; for
+  files in older projects, use the menu of the file.
 - Videos with transparency, with damaged pictures, or whose picture changes size along the way get no proxy.
 - A freeze frame has no sound. It moves everything after it on all tracks that are not locked, and splits the clips there.
 - Subtitles have one look for all of them: bold, italic, colours and places in an .srt or .vtt file are left out, and no
