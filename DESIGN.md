@@ -143,7 +143,8 @@ through `store.edit`.
   they are left-over files, which the next start deletes. One tab at a time does this: a second one waits and then finds
   the files of the first.
 - **Whatever goes into the browser's own storage is written in place by a worker** (`createFile` in
-  `src/media/delivery-file.ts`): copies of imported files, bundles, temporary files of an export. When the disk gets full
+  `src/media/delivery-file.ts`, and `StoreTarget` for proxies): copies of imported files, bundles, temporary files of an
+  export. Only a browser that cannot do that writes from the page. When the disk gets full
   while a page writes there with `createWritable`, Chrome makes room by deleting everything that the site has stored: all
   projects and voice-overs. For what a worker writes it does not, nor for a file that the user chose. Seen with a disk of
   200 MB, also without any code of ours; `tests/e2e/bundle-safety.spec.ts` watches that no page does it again.
@@ -167,8 +168,8 @@ through `store.edit`.
 
   So opening a bundle again after an edit gives another copy of the project each time, but not of its files.
 - Chrome answers every site that 10 GB are free, whatever is true. For more than that `hasRoom` in `src/media/storage.ts` asks
-  for an empty file of the size: that is refused at once if the site may not store so much. Whether the disk has room is
-  only known when it is full.
+  for an empty file of the size, into which nothing is written: that is refused at once if the site may not store so much.
+  Whether the disk has room is only known when it is full. Copies, bundles and proxies all ask it.
 - Loudness (`src/audio/loudness.ts`) has the filters of BS.1770 worked out for any sample rate, and true peak with four
   times oversampling. The filter for that has the same window as ffmpeg's resampler, so the peaks can be compared with
   its. The tests compare with `ebur128` for loudness; `loudnorm` resamples first and reads up to some tenths less.

@@ -2,7 +2,7 @@ import { isPriorityClaimed } from '../core/priority';
 import type { Asset, Id } from '../core/types';
 import { isDecodingBusy } from '../media/decoder-pool';
 import { formatBytes } from '../media/errors';
-import { media } from '../media';
+import { hasRoom, media } from '../media';
 import { takeProxy } from '../media/proxies';
 import { deleteProxy } from '../media/proxy-files';
 import { LOOK_EVERY, type ProxyOrder, type ProxyReply, QUIET, type Refusal, type Weight } from './protocol';
@@ -129,7 +129,7 @@ class ProxyMaker {
   private async run(asset: Asset): Promise<ProxyOutcome> {
     const file = await media.file(asset.id);
     if (!file) return { type: 'failed', message: 'The file is not there.' };
-    if (!(await hasRoomFor(asset))) return { type: 'failed', message: noRoom(asset) };
+    if (!(await hasRoom(expectedSize([asset]) * SPARE))) return { type: 'failed', message: noRoom(asset) };
     // From here on the worker is told.
     if (this.cancelled) return { type: 'cancelled' };
     const stopWatching = this.watch();
@@ -238,8 +238,3 @@ async function quiet(): Promise<void> {
 
 const noRoom = (asset: Asset): string =>
   `There is not enough browser storage free: it takes about ${formatBytes(expectedSize([asset]))}. Free some disk space, or remove other proxies.`;
-
-async function hasRoomFor(asset: Asset): Promise<boolean> {
-  const estimate = await navigator.storage?.estimate?.().catch(() => undefined);
-  return estimate?.quota === undefined || expectedSize([asset]) * SPARE < estimate.quota - (estimate.usage ?? 0);
-}
