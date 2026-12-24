@@ -157,10 +157,11 @@ export const addTitle = (trackId: Id | null = null, start: number = store.getSta
   if (id) editTitle(id);
 };
 
-/** Says why when it is not possible. */
+/** Keeps the pitch, unless that was switched off for this clip. Says why when the speed is not possible. */
 export function changeSpeed(id: Id, speed: number): void {
   const old = findClip(store.getState().project, id)?.clip;
-  store.edit('Change speed', (p) => ops.setSpeed(p, { id, speed }));
+  const keepPitch = old?.kind === 'media' ? old.keepPitch ?? true : undefined;
+  store.edit('Change speed', (p) => ops.setSpeed(p, { id, speed, keepPitch }));
   const now = findClip(store.getState().project, id)?.clip;
   if (now !== old || (old?.kind === 'media' && old.speed === speed)) return;
   toast('There is no room for this speed: the clip or its partner would run into the next one, or is on a locked track. Make room behind it first.', 'error');
