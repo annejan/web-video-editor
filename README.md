@@ -25,25 +25,30 @@ The keyboard shortcuts follow Kdenlive. You find them under Help.
 | Browser | State |
 | --- | --- |
 | Chrome 159 on Linux | Tested by the test suite |
-| Firefox 162 on Linux | Tried by hand; the main functions work |
+| Firefox 162 on Linux | Tested by a smaller test suite |
 | Edge, Safari, Windows, macOS | Not tested |
 
 ## Known limits
 
 - Chrome on Linux cannot encode AAC. An MP4 file made there has Opus sound, which QuickTime and some televisions do not play.
+- Firefox on Linux cannot encode H.264 or AAC. An MP4 file made there has VP9 picture and Opus sound, and an export in
+  1080p can run at a few pictures per second. It cannot decode H.265, nor H.264 with 10 bits or 4:2:2 colour.
+- Firefox has no way to list the fonts on your computer, so titles offer a list of common ones there.
 - A change of speed also changes the pitch of the sound.
 - A project can be open in one tab at a time. A second tab starts with a new project.
 - Playback can drop pictures, and the timeline can stall for a moment in very large projects. The export is not affected.
 
 ## Development
 
-You need Node.js 22 or later. The end-to-end tests also need Google Chrome and ffmpeg.
+You need Node.js 22 or later. The end-to-end tests also need ffmpeg and Google Chrome, or Firefox for
+the suite of its own.
 
 ```sh
 npm install
 npm run dev         # http://localhost:5173/editor/
 npm test            # unit tests
 npm run test:e2e    # drives the real interface in Chrome and checks exports with ffprobe
+npm run test:firefox  # tries the main functions in the installed Firefox, or the one that $FIREFOX names
 npm run build       # makes dist/
 ```
 
