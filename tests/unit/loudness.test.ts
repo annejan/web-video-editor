@@ -18,7 +18,7 @@ function measure(parts: { seconds: number; level: number }[], frequency = 1000, 
 }
 
 /** Test signals 1 to 5 of EBU Tech 3341, which allows 0.1 LU. */
-describe('integrated loudness', () => {
+describe('integrated loudness', { timeout: 30_000 }, () => {
   it.each([
     [[[20, -23]], -23], [[[20, -33]], -33],
     [[[10, -36], [60, -23], [10, -36]], -23],

@@ -2,7 +2,7 @@ import type { NormaliseTarget } from '../../audio';
 import type { Id } from '../../core/types';
 import { Row, Select } from '../components/fields';
 import { useStored } from '../components/stored';
-import { useUi } from '../components/ui-state';
+import { openDialog, useUi } from '../components/ui-state';
 import { cancelNormalise, normaliseClips, TARGETS } from '../normalise';
 
 /** Sets the volume of clips after their measured loudness. */
@@ -18,6 +18,8 @@ export function Normalise({ ids }: { ids: readonly Id[] }) {
       ) : (
         <button type="button" className="button button-small" onClick={cancelNormalise}>Cancel, {Math.floor(measuring * 100)} %</button>
       )}
+      <button type="button" className="button button-small" title="Lowers the sound where somebody speaks on another track"
+        onClick={() => openDialog('duck')}>Auto duck…</button>
     </Row>
   );
 }

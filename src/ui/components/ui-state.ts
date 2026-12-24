@@ -3,7 +3,7 @@ import type { Id } from '../../core/types';
 
 /** State of the interface itself. Not part of the project, not undoable, gone after a reload. */
 
-export type DialogName = 'export' | 'projects' | 'settings' | 'shortcuts' | 'about';
+export type DialogName = 'export' | 'projects' | 'settings' | 'shortcuts' | 'about' | 'duck';
 
 export interface Toast {
   id: number;

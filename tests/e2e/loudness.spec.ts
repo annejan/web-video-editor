@@ -100,3 +100,40 @@ test('the whole mix is measured and normalised in the export', async ({ editor, 
   expect(loud.levels.integrated).toBeLessThanOrEqual(-13.9);
   expect(loud.levels.truePeak).toBeLessThanOrEqual(-0.9);
 });
+
+test('music goes down under the speech on another track', async ({ editor, page }, info) => {
+  const make = (file: string, filter: string) => {
+    execFileSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', filter, '-c:a', 'pcm_s16le', file]);
+    return file;
+  };
+  // Speaks from 3 to 5 and from 7 to 8 seconds, in a room that is not silent.
+  const talk = make(info.outputPath('talk.wav'),
+    "aevalsrc='0.002*random(0)+(between(t,3,5)+between(t,7,8))*0.3*sin(2*PI*180*t)*(0.55+0.45*sin(2*PI*4*t))':s=48000:d=12");
+  const music = make(info.outputPath('music.wav'), 'sine=frequency=1000:sample_rate=48000:duration=12');
+  await editor.chooseFiles(() => editor.bin.getByRole('button', { name: 'Import' }).click(), [talk, music]);
+  await editor.place('talk.wav', 2, 0);
+  await editor.place('music.wav', 3, 0);
+  await editor.select(3);
+  await editor.properties.getByRole('button', { name: 'Auto duck…' }).click();
+  const box = page.getByRole('dialog', { name: 'Auto duck' });
+  await expect(box.getByRole('combobox', { name: 'Track with the speech' }).locator('option:checked')).toHaveText('A1');
+  await box.getByRole('combobox', { name: 'Lower by' }).selectOption({ label: '12 dB' });
+  await box.getByRole('combobox', { name: 'Fade' }).selectOption({ label: '0.5 seconds' });
+  await box.getByRole('button', { name: 'Lower' }).click();
+  await expect(editor.messages).toContainText('The clip is lowered under the speech.');
+  await expect(box).toBeHidden();
+
+  const volume = async () => (await editor.project()).tracks[3]!.clips.map((c) => (c.kind === 'media' ? c.volume : null))[0]!;
+  const { keyframes } = await volume();
+  const { fps } = (await editor.project()).settings;
+  const low = 10 ** (-12 / 20);
+  expect(keyframes.map((k) => Number(k.value.toFixed(3)))).toEqual([1, 1, low, low, 1, 1, low, low, 1].map((v) => Number(v.toFixed(3))));
+  const at = keyframes.map((k) => (k.frame * fps.den) / fps.num);
+  // Down before the first word, and up after the last.
+  [0, 2.5, 3, 5, 5.5, 6.5, 7, 8, 8.5].forEach((goal, i) => near(at[i]!, goal, 0.25));
+  expect(at[2]!).toBeLessThanOrEqual(3.02);
+  expect(at[3]!).toBeGreaterThanOrEqual(4.98);
+
+  await editor.menu('Edit', 'Undo: Auto duck');
+  expect((await volume()).keyframes).toEqual([]);
+});

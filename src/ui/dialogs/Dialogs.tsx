@@ -6,6 +6,7 @@ import { Logo } from '../icons';
 import { ProjectSettings } from '../inspector/ProjectSettings';
 import { SHORTCUTS, type ShortcutGroup, showKeys } from '../keys';
 import './dialogs.css';
+import { DuckDialog } from './DuckDialog';
 import { ExportDialog } from './ExportDialog';
 import { ProjectsDialog } from './ProjectsDialog';
 
@@ -18,6 +19,7 @@ export function Dialogs() {
     case 'projects': return <ProjectsDialog />;
     case 'settings': return <SettingsDialog />;
     case 'shortcuts': return <ShortcutsDialog />;
+    case 'duck': return <DuckDialog />;
     case 'about': return <AboutDialog />;
     default: return null;
   }
