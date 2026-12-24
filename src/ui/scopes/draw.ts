@@ -29,7 +29,8 @@ function drawTrace(g: Context, trace: Trace, box: Box): void {
   scratch ??= document.createElement('canvas');
   if (scratch.width !== trace.width || scratch.height !== trace.height) Object.assign(scratch, { width: trace.width, height: trace.height });
   scratch.getContext('2d', { willReadFrequently: true })?.putImageData(new ImageData(trace.pixels, trace.width, trace.height), 0, 0);
-  g.imageSmoothingQuality = 'high';
+  // Never made smaller here. A line of one pixel stays as bright as it is.
+  g.imageSmoothingEnabled = false;
   g.drawImage(scratch, box.x, box.y, box.width, box.height);
 }
 
@@ -137,10 +138,15 @@ const pixelRatio = (): number => window.devicePixelRatio || 1;
 /** Where the trace goes in a scope of this size, all in CSS pixels. */
 function traceBox(kind: ScopeKind, width: number, height: number): Box {
   const { left, right, top, bottom } = MARGINS[kind];
-  const box = { x: left, y: top, width: Math.max(1, width - left - right), height: Math.max(1, height - top - bottom) };
-  if (kind !== 'vectorscope') return box;
-  const side = Math.min(box.width, box.height);
-  return { x: box.x + (box.width - side) / 2, y: box.y + (box.height - side) / 2, width: side, height: side };
+  let box = { x: left, y: top, width: width - left - right, height: height - top - bottom };
+  if (kind === 'vectorscope') {
+    const side = Math.min(box.width, box.height);
+    box = { x: box.x + (box.width - side) / 2, y: box.y + (box.height - side) / 2, width: side, height: side };
+  }
+  // Whole pixels of the screen, so that those of the trace fall on them.
+  const scale = pixelRatio();
+  const snap = (v: number) => Math.round(v * scale) / scale;
+  return { x: snap(box.x), y: snap(box.y), width: Math.max(1, snap(box.width)), height: Math.max(1, snap(box.height)) };
 }
 
 /** The pixels of the screen that the trace has. */

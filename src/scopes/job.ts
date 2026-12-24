@@ -92,18 +92,29 @@ function paradeTrace(sample: PictureSample, room: Room): Trace {
   return trace;
 }
 
+/** How strong a point is above, below and beside itself. One pixel alone, all there is of a plain colour, is hard to see. */
+const GLOW = 0.6;
+
 /** Every point in the hue that it stands for. */
 function vectorscopeTrace(sample: PictureSample, room: Room): Trace {
   const { counts, width, height } = fit({ counts: vectorscope(sample), width: CHROMA_STEPS, height: CHROMA_STEPS }, room);
   const trace = emptyTrace(width, height);
   const total = sample.width * sample.height;
+  const put = (x: number, y: number, strength: number): void => {
+    const at = (y * width + x) * 4;
+    if (x < 0 || x >= width || y < 0 || y >= height || trace.pixels[at + 3]! >= 255 * strength) return;
+    const cb = ((x + 0.5) / width - 0.5) * CHROMA_STEPS;
+    const cr = (0.5 - (y + 0.5) / height) * CHROMA_STEPS;
+    const luma = 165;
+    const [r, b] = [luma + 1.5748 * cr, luma + 1.8556 * cb];
+    trace.pixels.set([r, (luma - 0.2126 * r - 0.0722 * b) / 0.7152, b, 255 * strength], at);
+  };
   counts.forEach((count, i) => {
     if (count === 0) return;
-    const cb = (((i % width) + 0.5) / width - 0.5) * CHROMA_STEPS;
-    const cr = (0.5 - (Math.floor(i / width) + 0.5) / height) * CHROMA_STEPS;
-    const y = 165;
-    const [r, b] = [y + 1.5748 * cr, y + 1.8556 * cb];
-    trace.pixels.set([r, (y - 0.2126 * r - 0.0722 * b) / 0.7152, b, 255 * Math.min(1, Math.sqrt((count * 2000) / total))], i * 4);
+    const [x, y] = [i % width, Math.floor(i / width)];
+    const strength = Math.min(1, Math.sqrt((count * 2000) / total));
+    put(x, y, strength);
+    for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]] as const) put(x + dx, y + dy, strength * GLOW);
   });
   return trace;
 }

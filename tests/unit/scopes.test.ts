@@ -68,8 +68,8 @@ describe('scopes', () => {
   });
 
   /** Rows of a trace with something in column x, from the bottom. */
-  const lit = ({ width, height, pixels }: Trace, x: number): number[] =>
-    Array.from({ length: height }, (_, i) => i).filter((i) => pixels[((height - 1 - i) * width + x) * 4 + 3]! > 0);
+  const lit = ({ width, height, pixels }: Trace, x: number, above = 0): number[] =>
+    Array.from({ length: height }, (_, i) => i).filter((i) => pixels[((height - 1 - i) * width + x) * 4 + 3]! > above);
 
   it('draws a single colour as one full line, at any size', () => {
     const plain = picture(480, 270, () => [30, 200, 90]);
@@ -86,7 +86,7 @@ describe('scopes', () => {
       const [cb, cr] = chroma([30, 200, 90]);
       expect([mean.cb, mean.cr].map((v) => v.toFixed(1))).toEqual([cb, cr].map((v) => v.toFixed(1)));
       const scope = traces.vectorscope!;
-      const points = Array.from({ length: scope.width }, (_, x) => lit(scope, x).map((y) => [x, y])).flat();
+      const points = Array.from({ length: scope.width }, (_, x) => lit(scope, x, 254).map((y) => [x, y])).flat();
       expect(points).toHaveLength(1);
       const size = scope.width / CHROMA_STEPS;
       // Half a step from rounding, and half a pixel.
