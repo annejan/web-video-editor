@@ -288,6 +288,29 @@ async function checkExport(file: string): Promise<void> {
   expect(sound.level(3.1, 4.9)).toBeLessThan(0.003);
 }
 
+test('records a voice-over', async ({ editor }) => {
+  const { tab } = editor;
+  await tab.press('r');
+  await editor.button('Record', 'Voice-over');
+  const phase = () => editor.text('Voice-over');
+  await expect.poll(phase).toContain('Recording starts in');
+  await expect.poll(phase).toContain('0:02');
+  await tab.press('Escape');
+  const recorded = () => tab.evaluate(async () => {
+    const { store, media } = window.__vidr;
+    const { tracks, assets } = store.getState().project;
+    const clip = tracks.flatMap((t) => t.clips)[0];
+    if (clip?.kind !== 'media') return null;
+    const file = await media.file(clip.assetId);
+    const samples = new Uint8Array(await file!.slice(44).arrayBuffer());
+    return { start: clip.start, duration: clip.duration, recorded: assets[clip.assetId]!.recorded, heard: samples.some((v) => v !== 0) };
+  });
+  await expect.poll(recorded).toMatchObject({ start: 0, recorded: true, heard: true });
+  const { duration } = (await recorded())!;
+  expect(duration).toBeGreaterThan(48);
+  expect(duration).toBeLessThan(100);
+});
+
 test('exports WebM', async ({ editor }) => {
   await buildTimeline(editor);
   const file = await exportAs(editor, /^WebM/);

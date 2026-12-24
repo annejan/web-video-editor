@@ -14,6 +14,9 @@ const PREFERENCES: Record<string, string | number | boolean> = {
   'media.autoplay.default': 0,
   // The sound goes to the device as silence.
   'media.volume_scale': '0.0',
+  // A microphone that hums, and is there without a question.
+  'media.navigator.streams.fake': true,
+  'media.navigator.permission.disabled': true,
   // Machines without a graphics card.
   'webgl.force-enabled': true,
   // A page that is not on top would otherwise be slowed down, which matters to the test with two tabs.
