@@ -1,8 +1,9 @@
 import { canDecodeVideo, canEncodeVideo, Mp4OutputFormat, Output, Quality, VideoSample, VideoSampleSink, VideoSampleSource } from 'mediabunny';
 import type { Id } from '../core/types';
+import { ContextLostError } from '../export/errors';
 import { outputColorSpace } from '../export/yuv-converter';
 import { tagVp9KeyFrame, VP9_BT709 } from '../media/colour-tags';
-import { isUnreadable } from '../media/errors';
+import { isUnreadable, MediaError } from '../media/errors';
 import { type OpenMedia, openFile } from '../media/open-file';
 import { markOf, newProxyName, proxyFolder, readProxy, removeVideo, writeNote } from '../media/proxy-files';
 import { toDecodedFrame } from '../media/decoded-frame';
@@ -21,6 +22,9 @@ type Codec = (typeof CODECS)[number];
 
 /** The largest number of ticks in a second that the muxer takes. */
 const MOST_TICKS = 1_000_000;
+/** How often a film is begun again after the graphics card failed, and the milliseconds that the card gets to recover. */
+const MOST_RESTARTS = 3;
+const RECOVERY = 1000;
 
 export class RefusedError extends Error {
   constructor(readonly reason: Refusal, cause?: unknown) {
@@ -48,34 +52,58 @@ export async function makeProxy(options: MakeOptions): Promise<void> {
     if (!video?.decodable) throw new RefusedError('undecodable');
     if (await video.track.canBeTransparent()) throw new RefusedError('transparent');
     const folder = await proxyFolder(true);
-    if (!folder) throw new Error('This browser, or this private window, does not let the page store files.');
+    if (!folder) throw new MediaError('This browser, or this private window, does not let the page store files.');
     const source = await markOf(file);
-    // An encoder that has to be quick may leave out pictures. None was seen to do that with key frames only.
-    for (const latencyMode of ['realtime', 'quality'] as const) {
+    const manner: Manner = { latencyMode: 'realtime', useless: new Set() };
+    let restarts = 0;
+    for (;;) {
       const name = newProxyName(assetId);
+      const film = new ProxyFilm({ ...media, video }, manner, options);
       try {
-        const film = new ProxyFilm({ ...media, video }, latencyMode, options);
         const made = await film.write(await StoreTarget.open(folder, name));
-        if (made) {
+        options.signal.throwIfAborted();
+        if (made && await isReadable(folder, name)) {
           options.signal.throwIfAborted();
           await writeNote(assetId, { version: 1, name, source, origin: media.origin, ...made });
           return;
         }
+        if (made) manner.useless.add(film.codec!);
+        else if (manner.latencyMode === 'realtime') manner.latencyMode = 'quality';
+        else throw new MediaError('The video encoder of this browser left out pictures.');
       } catch (error) {
         await removeVideo(folder, name);
-        throw error;
+        if (!(error instanceof ContextLostError)) throw error;
+        // What was drawn since then cannot be relied on, and the decoder may have failed along with the graphics card.
+        if (++restarts > MOST_RESTARTS) throw new RefusedError('graphics', error);
+        await new Promise((resolve) => setTimeout(resolve, RECOVERY));
+        options.signal.throwIfAborted();
+        continue;
       }
       await removeVideo(folder, name);
     }
-    throw new Error('The encoder of this browser left out pictures.');
   } finally {
     media.input.dispose();
   }
 }
 
-async function chooseCodec(size: Size, quality: Quality, latencyMode: 'realtime' | 'quality', fps: number): Promise<Codec> {
+/** Whether this browser can read what it has just written. Chrome's H.264 of very small pictures it cannot. */
+async function isReadable(folder: FileSystemDirectoryHandle, name: string): Promise<boolean> {
+  const media = await openFile(await (await folder.getFileHandle(name)).getFile()).catch(() => null);
+  media?.input.dispose();
+  return media?.video?.decodable === true;
+}
+
+/** How a film is encoded. It changes when that did not work out. */
+interface Manner {
+  /** An encoder that has to be quick may leave out pictures. None was seen to do that with key frames only. */
+  latencyMode: 'realtime' | 'quality';
+  /** Codecs whose result this browser could not read. */
+  readonly useless: Set<Codec>;
+}
+
+async function chooseCodec(size: Size, quality: Quality, { latencyMode, useless }: Manner, fps: number): Promise<Codec> {
   for (const codec of CODECS) {
-    if (await canEncodeVideo(codec, { ...size, quality, latencyMode, frameRate: fps }) && await canDecodeVideo(codec)) return codec;
+    if (!useless.has(codec) && await canEncodeVideo(codec, { ...size, quality, latencyMode, frameRate: fps }) && await canDecodeVideo(codec)) return codec;
   }
   throw new RefusedError('codec');
 }
@@ -90,6 +118,7 @@ async function ticksFor(track: { getTimeResolution(): Promise<number> }): Promis
 }
 
 class ProxyFilm {
+  codec: Codec | null = null;
   private shrinker: Shrinker | null = null;
   private source: VideoSampleSource | null = null;
   private output: Output | null = null;
@@ -100,7 +129,7 @@ class ProxyFilm {
 
   constructor(
     private readonly media: OpenMedia & { video: NonNullable<OpenMedia['video']> },
-    private readonly latencyMode: 'realtime' | 'quality', private readonly options: MakeOptions,
+    private readonly manner: Manner, private readonly options: MakeOptions,
   ) {}
 
   /** Null if the encoder left out pictures. */
@@ -109,10 +138,10 @@ class ProxyFilm {
       let last: VideoSample | null = null;
       try {
         for await (const sample of this.pictures()) {
-          // Of two pictures at the same time only the second one is ever shown.
-          if (last && sample.timestamp > last.timestamp) await this.add(last, sample.timestamp - last.timestamp, store);
-          last?.close();
+          using before = last;
           last = sample;
+          // Of two pictures at the same time only the second one is ever shown.
+          if (before && sample.timestamp > before.timestamp) await this.add(before, sample.timestamp - before.timestamp, store);
           await this.options.turn();
         }
         if (last) await this.add(last, last.duration, store);
@@ -126,6 +155,7 @@ class ProxyFilm {
     } catch (error) {
       await this.output?.cancel().catch(() => undefined);
       this.options.signal.throwIfAborted();
+      if (!store.isFull && (error instanceof ContextLostError || await this.shrinker?.hasFailed())) throw new ContextLostError();
       throw store.isFull ? new RefusedError('full', error) : error;
     } finally {
       this.shrinker?.dispose();
@@ -173,11 +203,12 @@ class ProxyFilm {
     const fps = await track.computeFrameRateMetrics({ targetPacketCount: 100 }).then((m) => m.averageFrameRate, () => 0);
     const rate = Number.isFinite(fps) && fps > 0 ? fps : 30;
     const quality = new Quality({ bitrate: proxyBitrate(size, rate) });
-    const codec = await chooseCodec(size, quality, this.latencyMode, rate);
+    const { latencyMode } = this.manner;
+    const codec = this.codec = await chooseCodec(size, quality, this.manner, rate);
     const colorSpace = outputColorSpace(codec);
     this.shrinker = new Shrinker(size.width, size.height, codec);
     this.source = new VideoSampleSource({
-      codec, quality, latencyMode: this.latencyMode, keyFrameInterval: 0, alpha: 'discard',
+      codec, quality, latencyMode, keyFrameInterval: 0, alpha: 'discard',
       // It would be the number of ticks.
       onEncoderConfig(config) { config.framerate = rate; },
       onEncodedPacket: (packet, meta) => {
