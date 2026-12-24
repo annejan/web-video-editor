@@ -28,6 +28,23 @@ describe('lowering a volume', () => {
     expect(duck(volume, 100, [], 0.5, 10)).toBe(volume);
   });
 
+  it('keeps the keyframes that a trim has left outside the clip', () => {
+    const volume: Animated = { value: 1, keyframes: [
+      { frame: -60, value: 0, easing: 'linear' }, { frame: -10, value: 1, easing: 'linear' },
+      { frame: 150, value: 1, easing: 'linear' }, { frame: 200, value: 0, easing: 'linear' },
+    ] };
+    expect(facts(duck(volume, 100, [{ from: 30, to: 60 }], 0.5, 10))).toEqual([
+      [-60, 0], [-10, 1], [20, 1], [30, 0.5], [60, 0.5], [70, 1], [150, 1], [200, 0],
+    ]);
+  });
+
+  it('keeps a jump where it is, also on a slope', () => {
+    const volume: Animated = { value: 1, keyframes: [{ frame: 0, value: 1, easing: 'hold' }, { frame: 33, value: 0.5, easing: 'linear' }] };
+    const low = duck(volume, 100, [{ from: 40, to: 60 }], 0.5, 20);
+    expect(evalAnimated(low, 32)).toBeCloseTo(0.7, 5);
+    expect(evalAnimated(low, 33)).toBeCloseTo(0.5 * (1 - 0.5 * (13 / 20)), 5);
+  });
+
   it('multiplies with the keyframes that are there', () => {
     for (const easing of ['linear', 'ease-in', 'ease-in-out', 'hold'] as const) {
       const volume: Animated = { value: 1, keyframes: [{ frame: 20, value: 0.2, easing }, { frame: 160, value: 1.5, easing: 'linear' }] };

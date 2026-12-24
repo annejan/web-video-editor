@@ -7,7 +7,7 @@ const CURVE_STEP = 5;
 /**
  * Lowers an animated volume to `depth` times itself during the given stretches, in frames of the clip, with slopes of `fade`
  * frames before and after. All of it is written as keyframes, which can then be changed like any others. Stretches are
- * in order and at least two fades apart.
+ * in order and at least two fades apart. Keyframes outside the clip, from before a trim, are lowered in the same way.
  */
 export function duck(volume: Animated, duration: number, stretches: readonly { from: number; to: number }[], depth: number, fade: number): Animated {
   const near = stretches
@@ -22,12 +22,13 @@ export function duck(volume: Animated, duration: number, stretches: readonly { f
     }
     return 1 + (depth - 1) * down;
   };
-  const last = duration - 1;
-  const inside = (frame: number) => Math.min(last, Math.max(0, frame));
-  const bends = new Set<number>([0, last]);
-  for (const { from, to } of near) for (const f of [from - fade, from, to, to + fade]) bends.add(inside(f));
   const old = volume.keyframes;
-  for (const { frame } of old) if (frame > 0 && frame < last) bends.add(frame);
+  const first = Math.min(0, old[0]?.frame ?? 0);
+  const last = Math.max(duration - 1, old.at(-1)?.frame ?? 0);
+  const inside = (frame: number) => Math.min(last, Math.max(first, frame));
+  const bends = new Set<number>([first, last]);
+  for (const { from, to } of near) for (const f of [from - fade, from, to, to + fade]) bends.add(inside(f));
+  for (const { frame } of old) bends.add(frame);
   const frames = [...bends].sort((a, b) => a - b);
 
   const keyframes: Keyframe[] = [];
@@ -41,7 +42,11 @@ export function duck(volume: Animated, duration: number, stretches: readonly { f
     if (next === undefined || !moves) add(frame);
     else if (from.easing === 'hold' && factor(frame) === factor(next)) add(frame, 'hold');
     else if (from.easing === 'linear' && factor(frame) === factor(next)) add(frame);
-    else for (let f = frame; f < next; f += CURVE_STEP) add(f);
+    else if (from.easing === 'hold') {
+      add(frame);
+      // Straight up to the jump.
+      if (next === to.frame && next - 1 > frame) add(next - 1);
+    } else for (let f = frame; f < next; f += CURVE_STEP) add(f);
   });
   return { value: volume.value, keyframes: keyframes.filter((k, i) => !isIdle(keyframes, i, k)) };
 }
