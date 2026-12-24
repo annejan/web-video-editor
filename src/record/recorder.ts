@@ -180,6 +180,7 @@ export class Recorder {
     const take = await openTake(source.sampleRate, note, (full, message) => this.cutShort(full
       ? 'There is no more room to store the recording, so it was stopped.'
       : 'The recording could not be stored any further, so it was stopped.', message));
+    if (!take.stored) this.deps.tell('This browser does not let the editor store files, so a crash would lose the recording. Save it when you are done.');
     // The count goes down to one; the last second belongs to the recording already, for those who begin early.
     while (turn === this.turn && this.state.count > 1) {
       await wait(Math.max(0, until - (this.state.count - 1) * 1000 - performance.now()));
@@ -203,7 +204,7 @@ export class Recorder {
     if (this.state.phase === 'counting') return this.cancel();
     const { session } = this;
     if (this.state.phase !== 'recording' || !session) return;
-    session.position = this.deps.player.position() ?? session.position;
+    session.position = this.deps.player.position()?.heard ?? session.position;
     const stopped = performance.now();
     this.set({ phase: 'saving' });
     clearInterval(session.timer);
@@ -268,7 +269,7 @@ export class Recorder {
       return;
     }
     session.alignment.played(position, performance.now());
-    session.position = position;
+    session.position = position.heard;
     if (!session.played) {
       session.played = true;
       this.set({ phase: 'recording', count: 0 });

@@ -124,6 +124,12 @@ export class AudioPlayback {
     return ctx.currentTime - output - compressorLatency(ctx.sampleRate) - this.shift / ctx.sampleRate;
   }
 
+  /** Timeline seconds that the sound device has taken so far. Null when there is no sound. */
+  sent(): number | null {
+    const { ctx } = this;
+    return ctx && this.running ? ctx.currentTime - this.shift / ctx.sampleRate : null;
+  }
+
   /** Adopts an edited project while playing. Sound that did not change plays on undisturbed. */
   update(project: Project): void {
     if (project === this.project) return;

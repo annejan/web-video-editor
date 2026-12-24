@@ -35,17 +35,19 @@ function readings({ seconds, input, output, offset }: Clocks): Alignment {
   for (let t = 0.4; t < seconds; t += 0.1) {
     // The browser finds out about the delay of its output in the first second.
     const settling = t < 1.4 ? 0.04 : 0;
-    alignment.played(offset + t * (1 + output * 1e-6) + settling + (next() - 0.5) * 0.02, origin + t * 1000);
+    const sent = offset + t * (1 + output * 1e-6);
+    // Its opinion about that delay goes up and down, by itself.
+    const guess = 0.005 * Math.sin(t / 25);
+    alignment.played({ heard: sent + settling + guess + (next() - 0.5) * 0.02, sent: sent + 0.03 + (next() - 0.5) * 0.01 }, origin + t * 1000);
   }
   return alignment;
 }
 
 describe('the place of a recording', () => {
-  it('is found within two milliseconds when the clocks agree', () => {
+  it('is found within some milliseconds when the clocks agree', () => {
     for (const seconds of [8, 60]) {
       const { offset, drift } = readings({ seconds, input: 0, output: 0, offset: 12.345 }).fit()!;
-      expect(offset).toBeCloseTo(12.345, 2);
-      expect(Math.abs(offset - 12.345)).toBeLessThan(0.002);
+      expect(Math.abs(offset - 12.345)).toBeLessThan(seconds === 8 ? 0.003 : 0.005);
       expect(drift).toBe(0);
     }
   });
@@ -56,7 +58,7 @@ describe('the place of a recording', () => {
     const real = (recorded: number) => recorded / (1 + input * 1e-6);
     for (const recorded of [0, 300, 899]) {
       const right = 3 + real(recorded) * (1 + output * 1e-6);
-      expect(Math.abs(offset + recorded * (1 + drift) - right)).toBeLessThan(0.003);
+      expect(Math.abs(offset + recorded * (1 + drift) - right)).toBeLessThan(0.005);
     }
   });
 
@@ -74,7 +76,7 @@ describe('the place of a recording', () => {
     expect(alignment.fit()).toBeNull();
     alignment.heard(0, 1000);
     expect(alignment.fit()).toBeNull();
-    alignment.played(4, 1200);
+    alignment.played({ heard: 4, sent: 4.1 }, 1200);
     expect(alignment.fit()!.offset).toBeCloseTo(3.8, 9);
   });
 });

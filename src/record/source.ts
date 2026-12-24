@@ -15,8 +15,8 @@ export interface Source {
   stop(): void;
 }
 
-/** Milliseconds that a microphone's sound takes to arrive where the browser does not tell. Firefox on Linux needs that. */
-const USUAL_LATENCY = 20;
+/** Milliseconds that a microphone's sound takes to arrive, measured in Firefox on Linux, where the browser does not tell. */
+const USUAL_LATENCY = 40;
 /** Longer without sound from the microphone than this, in milliseconds, is a fault. */
 const FIRST_SOUND_TIMEOUT = 5000;
 /** Pieces of 10 ms or so that the browser keeps for a page that is busy. */

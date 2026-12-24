@@ -41,7 +41,7 @@ export async function installMicrophone(page: Page, options: FakeMicrophone = {}
           let seen: { time: number; position: number } | null = null;
           const work = () => {
             const now = performance.now();
-            const position = window.__vidr?.player.position() ?? null;
+            const position = window.__vidr?.player.position()?.heard ?? null;
             seen = position === null ? null : { time: now, position };
             while (origin + (made + PIECE) / rate < now) {
               const start = origin + made / rate;

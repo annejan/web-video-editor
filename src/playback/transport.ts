@@ -80,8 +80,10 @@ export class Transport {
     this.audio.setSilent(mode?.silent ?? false);
   }
 
-  position(): number | null {
-    return this.clock?.now() ?? null;
+  position(): { heard: number; sent: number } | null {
+    if (!this.clock) return null;
+    const heard = this.clock.now();
+    return { heard, sent: this.audio.sent() ?? heard };
   }
 
   levels(): [number, number] {

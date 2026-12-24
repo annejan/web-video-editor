@@ -344,8 +344,12 @@ export interface Player {
    */
   preview(change: ((p: Project) => Project) | null): Promise<void>;
   getState(): PlayerState;
-  /** Timeline seconds that are heard and seen at this moment, finer than the frame. Null while nothing plays. */
-  position(): number | null;
+  /**
+   * Timeline seconds that are `heard` and seen at this moment, finer than the frame, and those `sent` to the sound output
+   * so far. The first has the output's delay in it, which browsers guess anew all the time; the second is even, and
+   * tells how fast the output runs. Null while nothing plays.
+   */
+  position(): { heard: number; sent: number } | null;
   /**
    * For recording along with the project: until it is called with null, playback goes on past the last clip, also of an
    * empty timeline, and gives no sound if `silent`.

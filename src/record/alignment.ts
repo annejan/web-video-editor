@@ -11,7 +11,7 @@ const UNSETTLED_WINDOWS = 2;
 /** Seconds of recording before a difference in speed can be told from the noise of the readings. */
 const MIN_SPAN = 20;
 /** Seconds that a difference in speed must add up to before it is worth correcting. */
-const MIN_DRIFT = 0.005;
+const MIN_DRIFT = 0.008;
 /** Real clocks are at most some hundreds of parts per million off. More is a device that was restarted. */
 const MAX_DRIFT = 0.002;
 /** Windows used for the slope; its cost goes with the square. */
@@ -54,26 +54,29 @@ class Series {
 export class Alignment {
   private readonly input = new Series();
   private readonly output = new Series();
+  private readonly pace = new Series();
 
   /** Sound that is `seconds` into the recording was picked up at `time`, in milliseconds of the page's clock. */
   heard(seconds: number, time: number): void {
     this.input.add(time, time / 1000 - seconds);
   }
 
-  /** Playback was at `position`, in timeline seconds, at `time`. */
-  played(position: number, time: number): void {
-    this.output.add(time, position - time / 1000);
+  /** Playback was at this position, in timeline seconds, at `time`. See `Player.position`. */
+  played({ heard, sent }: { heard: number; sent: number }, time: number): void {
+    this.output.add(time, heard - time / 1000);
+    this.pace.add(time, sent - time / 1000);
   }
 
   /** Null as long as there is nothing to go by. */
   fit(): Fit | null {
     this.input.close();
     this.output.close();
-    let points: { at: number; offset: number }[] = [];
+    this.pace.close();
+    let points: { at: number; offset: number; pace: number }[] = [];
     for (const [window, output] of this.output.windows) {
       const input = this.input.windows.get(window);
       // Seconds into the recording, and the timeline position that its start would have by this reading alone.
-      if (input !== undefined) points.push({ at: ((window + 0.5) * WINDOW) / 1000 - input, offset: input + output });
+      if (input !== undefined) points.push({ at: ((window + 0.5) * WINDOW) / 1000 - input, offset: input + output, pace: input + this.pace.windows.get(window)! });
     }
     if (points.length === 0) return null;
     points = points.slice(Math.min(UNSETTLED_WINDOWS, points.length >> 1));
@@ -86,12 +89,12 @@ export class Alignment {
 }
 
 /** The median of the slopes between all pairs: a few wild points do not matter to it. */
-function slope(points: readonly { at: number; offset: number }[]): number {
+function slope(points: readonly { at: number; pace: number }[]): number {
   const step = Math.max(1, points.length / MAX_POINTS);
   const chosen = Array.from({ length: Math.min(points.length, MAX_POINTS) }, (_, i) => points[Math.floor(i * step)]!);
   const slopes: number[] = [];
   for (let i = 0; i < chosen.length; i++) {
-    for (let j = i + 1; j < chosen.length; j++) slopes.push((chosen[j]!.offset - chosen[i]!.offset) / (chosen[j]!.at - chosen[i]!.at));
+    for (let j = i + 1; j < chosen.length; j++) slopes.push((chosen[j]!.pace - chosen[i]!.pace) / (chosen[j]!.at - chosen[i]!.at));
   }
   return median(slopes);
 }
