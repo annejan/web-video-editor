@@ -164,12 +164,20 @@ export class VideoStream implements DecoderOwner {
     // Decoders in software lend out as many pictures as there is memory for.
     const inSoftware = await (this.software ??= this.canUseSoftware());
     const { packets, track } = this.media.video;
+    let bytes = 0;
     const sink = new VideoSampleSink(track, inSoftware ? { hardwareAcceleration: 'prefer-software' } : undefined);
     const backward = new BackwardRun<VideoSample>({
       open: (from, to) => sink.samples(from, to),
       keyBefore: async (t) => (await packets.getKeyPacket(t, { metadataOnly: true }))?.timestamp ?? null,
-      room: () => this.backwardRoom(),
-      seen: (sample) => this.measure(sample),
+      room: () => {
+        if (this.hardware && !inSoftware) return HARDWARE_BLOCK;
+        return Math.max(4, Math.min(MOST_BACKWARDS, Math.floor(backwardAllowance() / (bytes || this.pictureBytes || 1920 * 1080 * 1.5))));
+      },
+      seen: (sample) => {
+        this.measure(sample);
+        // Firefox makes pictures of four bytes a pixel in software as well.
+        if (sample.format) bytes ||= sample.allocationSize();
+      },
     }, this.pictureSeconds);
     if (this.closed) backward.close();
     else this.backward = backward;
@@ -188,11 +196,6 @@ export class VideoStream implements DecoderOwner {
     } catch {
       return false;
     }
-  }
-
-  private backwardRoom(): number {
-    if (this.hardware) return HARDWARE_BLOCK;
-    return Math.max(4, Math.min(MOST_BACKWARDS, Math.floor(backwardAllowance() / (this.pictureBytes || 1920 * 1080 * 1.5))));
   }
 
   /** The run that gives the picture at `t` soonest. */
