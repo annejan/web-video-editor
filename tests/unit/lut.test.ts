@@ -124,6 +124,20 @@ describe('look-up tables and curves in project files', () => {
     expect(await fromFile(toFile(old))).not.toHaveProperty('luts');
   });
 
+  it('gives lift, gamma and gain from before they had colours neutral ones', async () => {
+    const p = put(newProject(), 'silent', 'V1', 0, 50);
+    const now = ops.addEffect(p, clipAt(p, 'V1').id, 'lift-gamma-gain');
+    const old = JSON.parse(await toFile(now).text()) as Loose;
+    const { params } = old['tracks'][1].clips[0].effects[0];
+    params.gain.value = 1.5;
+    for (const key of Object.keys(params)) if (/(Red|Green|Blue)$/.test(key)) delete params[key];
+    expect(Object.keys(params)).toEqual(['lift', 'gamma', 'gain']);
+    const opened = await fromFile(new File([JSON.stringify(old)], 'old.vidr.json'));
+    const values = Object.entries(effect(opened).params).map(([key, v]) => [key, v.value]);
+    expect(values).toEqual([['lift', 0], ['gamma', 1], ['gain', 1.5],
+      ...['lift', 'gamma', 'gain'].flatMap((k) => ['Red', 'Green', 'Blue'].map((c) => [k + c, k === 'lift' ? 0 : 1]))]);
+  });
+
   it('puts straight curves where there are none', async () => {
     const p = await read((_, __, effects) => { delete effects[1]!['curves'].red; });
     expect(clipAt(p, 'V1').effects[1]!.curves!['red']).toEqual([{ x: 0, y: 0 }, { x: 1, y: 1 }]);
