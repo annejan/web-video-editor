@@ -175,7 +175,11 @@ export class AudioPlayback {
     const { ctx } = this;
     // Without an output device, or before the first click on the page, resume() can wait for ever.
     if (ctx.state !== 'running') await Promise.race([ctx.resume().catch(() => {}), delay(500)]);
-    return ctx.state === 'running' ? ctx : null;
+    if (ctx.state !== 'running') return null;
+    // Firefox asks the sound system for the latency at the first read, and remembers it. If its sound thread is at work
+    // at that moment, the two wait for each other and the page hangs for good. Before anything is connected it is idle.
+    void ctx.outputLatency;
+    return ctx;
   }
 
   /** Where one run of playback ends: the meters, and the monitor volume. */
