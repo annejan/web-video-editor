@@ -70,22 +70,29 @@ export class Aligner {
   ): number {
     const energyAt = (at: number) => Math.max(0, energy[at + half]! - energy[at - half]!) / step + 1e-9;
     const modelEnergy = energyAt(model);
-    let best = centre;
+    const first = centre - range;
+    const likeness = new Float64Array(2 * range + 1);
+    let best = 0;
     let bestScore = -Infinity;
-    for (let at = centre - range; at <= centre + range; at++) {
+    for (let index = 0; index < likeness.length; index++) {
+      const at = first + index;
       let product = 0;
       const shift = at - model;
       for (const data of channels) {
         for (let i = model - half; i < model + half; i += step) product += data[i]! * data[i + shift]!;
       }
-      const likeness = product / Math.sqrt(modelEnergy * energyAt(at));
-      const score = likeness - PULL * ((at - target) / bound) ** 2;
+      likeness[index] = product / Math.sqrt(modelEnergy * energyAt(at));
+      const score = likeness[index]! - PULL * ((at - target) / bound) ** 2;
       if (score > bestScore) {
         bestScore = score;
-        best = at;
-        this.likeness = likeness;
+        best = index;
       }
     }
-    return best;
+    // The pull towards the middle has only to choose between periods. If it moved a frame off the best fit as well, by
+    // the same bit every time, the sound would be out of tune.
+    while (best > 0 && likeness[best - 1]! > likeness[best]!) best--;
+    while (best < 2 * range && likeness[best + 1]! > likeness[best]!) best++;
+    this.likeness = likeness[best]!;
+    return first + best;
   }
 }

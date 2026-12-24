@@ -18,6 +18,9 @@ const WINDOW_SUM = 1.5;
 /** A frame may be this far from its place, in seconds of source and of output, to join on well. */
 const SOURCE_RANGE = 0.01;
 const OUTPUT_RANGE = 0.015;
+/** At low speeds a frame may go further, up to SOURCE_RANGE, where the waves are this much alike and so much more than nearby. */
+const HELD = 0.95;
+const WORTH_IT = 0.05;
 /** Seconds that are compared to find that place. */
 const COMPARED = 0.021;
 
@@ -116,8 +119,8 @@ export class Stretcher extends StretchLayout {
       frame.nudge = 0;
       if (!before) continue;
       if (!map.zoneAt(middle)) {
-        frame.source = aligner.align(before.source + hop - origin, target - origin, range) + origin;
-        frame.likeness = aligner.likeness;
+        this.settle(frame, aligner, before.source + hop - origin, target - origin, range, landingRange);
+        frame.source += origin;
         free++;
         yield;
         continue;
@@ -135,6 +138,24 @@ export class Stretcher extends StretchLayout {
       }
       free = 0;
     }
+  }
+
+  /**
+   * Puts a frame where it joins on best to `model`, within `range` of its place. At low speeds that can be less than a
+   * period of a low voice or a bass, which then may move further: less than one period of a held sound is not heard as
+   * a delay, but a wave that does not fit is heard as a warble.
+   */
+  private settle(frame: Frame, aligner: Aligner, model: number, target: number, range: number, widest: number): void {
+    frame.source = aligner.align(model, target, range);
+    frame.likeness = aligner.likeness;
+    if (range >= widest) return;
+    // At the edge of the range the best place is probably beyond it.
+    const needed = Math.abs(frame.source - target) < range ? frame.likeness + WORTH_IT : frame.likeness;
+    if (needed >= 1) return;
+    const further = aligner.align(model, target, widest);
+    if (aligner.likeness <= Math.max(HELD, needed)) return;
+    frame.source = further;
+    frame.likeness = aligner.likeness;
   }
 
   private mapFor(start: number, source: readonly Float32Array[], origin: number): TimeMap {

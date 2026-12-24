@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { Fft } from '../../src/audio/stretch/fft';
 import { Stretcher } from '../../src/audio/stretch/stretcher';
 import { findTransients } from '../../src/audio/stretch/transients';
-import { addClicks, clicks, decibels, noise, peak, pitch, pulses, RATE, rms, roughness, sharpness, sine } from './sound';
+import { addClicks, clicks, decibels, lowString, noise, peak, pitch, pulses, RATE, repeats, rms, roughness, sharpness, sine } from './sound';
 
 const SPEEDS = [0.25, 0.5, 0.8, 1.25, 1.5, 2, 4];
 
@@ -109,6 +109,19 @@ it.each([0.8, 1.25, 1.5, 2])('keeps the pulses of a voice sharp at speed %s', { 
   const source = pulses(110, 5 * speed);
   const [out] = stretch([source], speed);
   expect(sharpness(inner(out!)) / sharpness(source)).toBeGreaterThan(0.8);
+});
+
+it.each([0.25, 0.33, 0.5])('does not make a low voice or a bass warble at speed %s', { timeout: 30_000 }, (speed) => {
+  // Whole samples in a period, from 60 Hz to 141 Hz.
+  for (const period of [800, 700, 550, 490, 389, 340]) {
+    const [out] = stretch([lowString(RATE / period, 4 * speed)], speed);
+    expect(repeats(inner(out!), 5 * period), `period of ${period}`).toBeGreaterThan(0.95);
+  }
+});
+
+it.each([60, 82.4])('keeps the pitch of %s Hz at the lowest speed', { timeout: 30_000 }, (frequency) => {
+  const [out] = stretch([sine(frequency, 2)], 0.25);
+  expect(Math.abs(pitch(inner(out!)) / frequency - 1)).toBeLessThan(0.003);
 });
 
 it('gives silence for silence', () => {

@@ -30,6 +30,26 @@ export function pulses(frequency: number, seconds: number): Float32Array<ArrayBu
   return out;
 }
 
+/** A held low string: harmonics up to 5 kHz that get weaker, not in step. */
+export function lowString(frequency: number, seconds: number): Float32Array<ArrayBuffer> {
+  const out = new Float32Array(Math.round(seconds * RATE));
+  for (let n = 1; n * frequency < 5000; n++) {
+    for (let i = 0; i < out.length; i++) out[i]! += (0.2 / n) * Math.cos((2 * Math.PI * n * frequency * i) / RATE + n * n * 0.5);
+  }
+  return out;
+}
+
+/** How much of a sound is the same again `lag` samples later, 1 at most. */
+export function repeats(data: Float32Array, lag: number): number {
+  let same = 0;
+  let all = 0;
+  for (let i = lag; i < data.length; i++) {
+    same += data[i]! * data[i - lag]!;
+    all += data[i]! ** 2;
+  }
+  return same / all;
+}
+
 export const rms = (data: Float32Array): number => Math.sqrt(data.reduce((sum, v) => sum + v * v, 0) / data.length);
 export const peak = (data: Float32Array): number => data.reduce((most, v) => Math.max(most, Math.abs(v)), 0);
 export const decibels = (ratio: number): number => 20 * Math.log10(ratio);
