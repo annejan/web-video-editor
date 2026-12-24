@@ -235,6 +235,8 @@ async function exportAs(editor: Editor, preset: RegExp): Promise<string> {
   await editor.button('Export');
   await editor.click({ role: 'radio', name: preset, within: 'Export' });
   expect(await editor.tab.evaluate(() => document.querySelector('dialog [aria-checked=true]')?.textContent)).toMatch(preset);
+  // In 1080p this could take a minute on a slow machine.
+  await editor.choose('Size', 'Project size, 640 × 360', 'Export');
   await editor.button('Export', 'Export');
   await expect.poll(() => editor.tab.evaluate(() => document.querySelector('dialog')?.innerText ?? ''), { timeout: 30_000 }).toContain('The video is ready.');
   return editor.download(() => editor.button('Download', 'Export'), (name) => test.info().outputPath(name));
@@ -262,7 +264,7 @@ test('exports WebM', async ({ editor }) => {
   await buildTimeline(editor);
   const file = await exportAs(editor, /^WebM/);
   expect(await probe(file)).toMatchObject({
-    format: 'matroska,webm', video: { codec: 'vp9', frames: 150, range: 'tv', space: 'bt709' }, audio: { codec: 'opus', channels: 2, sampleRate: 48000 },
+    format: 'matroska,webm', video: { codec: 'vp9', width: 640, height: 360, frames: 150, range: 'tv', space: 'bt709' }, audio: { codec: 'opus', channels: 2, sampleRate: 48000 },
   });
   await checkExport(file);
 });
