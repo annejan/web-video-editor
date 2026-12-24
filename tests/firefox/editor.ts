@@ -47,9 +47,10 @@ export class Editor {
     const wanted = typeof name === 'string' ? { text: name } : { source: name.source };
     let box: Box | null = null;
     await expect.poll(async () => {
+      const before = box;
       box = await this.tab.evaluate(findOnPage, ROLES[role], wanted, within ?? null, true);
-      return box !== null;
-    }, { message: `${role} ${String(name)}${within ? ` in ${within}` : ''}` }).toBe(true);
+      return box !== null && before !== null && box.x === before.x && box.y === before.y;
+    }, { intervals: [30, 30, 50, 100], message: `${role} ${String(name)}${within ? ` in ${within}` : ''}` }).toBe(true);
     return box!;
   }
 

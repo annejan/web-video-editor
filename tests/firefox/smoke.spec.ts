@@ -234,6 +234,7 @@ async function buildTimeline(editor: Editor): Promise<void> {
 async function exportAs(editor: Editor, preset: RegExp): Promise<string> {
   await editor.button('Export');
   await editor.click({ role: 'radio', name: preset, within: 'Export' });
+  expect(await editor.tab.evaluate(() => document.querySelector('dialog [aria-checked=true]')?.textContent)).toMatch(preset);
   await editor.button('Export', 'Export');
   await expect.poll(() => editor.tab.evaluate(() => document.querySelector('dialog')?.innerText ?? ''), { timeout: 30_000 }).toContain('The video is ready.');
   return editor.download(() => editor.button('Download', 'Export'), (name) => test.info().outputPath(name));
