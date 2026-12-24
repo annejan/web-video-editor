@@ -46,4 +46,6 @@ through `store.edit`.
 - Sound that keeps its pitch (`src/audio/stretch`) is computed in blocks of 3.5 s on a grid that starts at the beginning
   of the file. A block depends only on the source around it. That makes a seek, a split clip, the preview and the export
   give the same samples. Blocks are made in a worker from our own origin, or in small slices in the page without one.
+- Every read of a file puts its sound at the same sample. Matroska and WebM round times to a millisecond, so the reader
+  moves packets to a common grid (`src/media/frame-grid.ts`).
 - Text, comments and interface are in plain British English.

@@ -32,8 +32,10 @@ The keyboard shortcuts follow Kdenlive. You find them under Help.
 ## Known limits
 
 - Chrome on Linux cannot encode AAC. An MP4 file made there has Opus sound, which QuickTime and some televisions do not play.
-- Sound keeps its pitch from 25% to 400% of its speed; outside that range the pitch changes too. At low speeds, sound
-  right before and after a drum or click can be up to 65 ms out of place; the drum or click itself is in its place.
+- Sound keeps its pitch from 25% to 400% of its speed; outside that range the pitch changes too. The sound right
+  before and after a drum or click can be out of place, by up to 45 ms at half speed and 130 ms at 25%, and a low held
+  voice by up to 40 ms at 25%; the drum or click itself is in its place. A soft drum under louder cymbals can be heard
+  twice at low speeds and get lost at high ones.
 - After a jump in the timeline it can take up to a second before a clip that keeps its pitch is heard.
 - A project can be open in one tab at a time. A second tab starts with a new project.
 - Playback can drop pictures, and the timeline can stall for a moment in very large projects. The export is not affected.
