@@ -59,4 +59,35 @@ through `store.edit`.
   give the same samples. Blocks are made in a worker from our own origin, or in small slices in the page without one.
 - Every read of a file puts its sound at the same sample. Matroska and WebM round times to a millisecond, so the reader
   moves packets to a common grid (`src/media/frame-grid.ts`).
+- Subtitles are a track of their own in the document (`Project.subtitles`), not clips: one style for all, no layers, and
+  no two at the same time. They are optional, so a project without them is the document it always was. The scene has
+  them as its last layer, `src/render/subtitles.ts` divides the lines to fit the frame, and from there on they are titles.
+  They do not make the film longer, and tags in files (`<i>`, `{\an8}`) are removed.
+- Text for a subtitle track inside a file goes only into WebM. mpv and FFmpeg read what mediabunny writes there. In
+  Matroska it has an old codec name that FFmpeg does not know, and from MP4 neither of them shows it.
+- Text is divided by ourselves (`src/render/text-wrap.ts`), because a canvas does not do it: at spaces, between the
+  signs of Chinese, Japanese and Thai, and in the middle of a word only when it does not fit on a line.
+
+### What happens to subtitles when clips move
+
+A subtitle belongs to the picture that it is shown with, so it follows the **lead track**: the lowest video track that
+has clips, or without any the highest audio track that has clips.
+
+| Operation | Subtitles |
+| --- | --- |
+| Ripple delete, ripple trim shorter, close a gap on the lead track | That time is taken out of them too: those inside it go, those that cross it are shortened, later ones move with the clips |
+| The same on another track | Stay |
+| Ripple trim longer on the lead track | Later ones move with the clips, and one that crosses the edge is shown longer |
+| Insert mode, which makes room on every track | Room is made in them too; one that is on the screen there is divided |
+| Spacer on all tracks | Those that start at or after the pointer move; the tightest gap, of subtitles too, is the limit |
+| Spacer with Ctrl, on one track | Stay; on the subtitle track only the subtitles move |
+| Moving, trimming or deleting a clip without ripple | Stay, unless they are selected too |
+| Split everything at the playhead | Stay whole; a subtitle is divided when it is selected or clicked with the razor, and both parts keep the text |
+| Another frame rate | Stay at the same time |
+
+Subtitles never overwrite each other. One that is dropped on another goes to the nearest free place, and a trim stops at
+the neighbour. A locked subtitle track stays where it is in all of these cases, except for another frame rate.
+
+## Style
+
 - Text, comments and interface are in plain British English.

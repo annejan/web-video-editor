@@ -5,6 +5,14 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Subtitles, on a track above the others. Add one at the playhead with Shift+S or by double-clicking the track, type the
+  text in place, and move, trim, split and join them. They follow the picture when you ripple, insert or make space.
+- A list of all subtitles with their times and text, with a warning for those that are too fast to read.
+- Import of .srt and .vtt files, by the Subtitles menu, the bin or by dropping them on the window, and export to both.
+- Export with the subtitles in the picture, as a track in a WebM file, or without them, and an .srt file beside the video.
+
 ## [0.3.0] - 2026-12-24
 
 ### Added
