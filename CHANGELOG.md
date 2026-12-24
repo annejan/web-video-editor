@@ -31,6 +31,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 - The same could happen after a voice-over that filled the disk, or when copies of imported files left hardly any room. The
   editor now leaves some megabytes free.
 - Chrome refused to keep a copy of a file above 10 GB, even with enough room.
+- In Firefox with a slow disk, work in the background could stop without a message, such as storing a voice-over.
 
 ## [0.4.1] - 2026-12-24
 

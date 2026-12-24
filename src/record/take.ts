@@ -1,3 +1,4 @@
+import { endWorker, keepWorker } from '../core/keep-worker';
 import type { Id } from '../core/types';
 import { sweepSpareRoom } from '../media/spare-room';
 import {
@@ -73,7 +74,7 @@ export async function openTake(sampleRate: number, note: TakeNote, onProblem: (f
 async function openStored(
   id: Id, sampleRate: number, note: TakeNote, onProblem: (full: boolean, message: string) => void, release: () => void,
 ): Promise<Take> {
-  const worker = new Worker(new URL('./take.worker.ts', import.meta.url), { type: 'module' });
+  const worker = keepWorker(new Worker(new URL('./take.worker.ts', import.meta.url), { type: 'module' }));
   let waiting: { order: TakeOrder['type']; answer: (reply: TakeReply) => void } | null = null;
   const send = (order: TakeOrder, transfer: Transferable[] = []) => worker.postMessage(order, transfer);
   const replyTo = (order: TakeOrder['type']) => new Promise<TakeReply>((answer) => { waiting = { order, answer }; });
@@ -94,7 +95,7 @@ async function openStored(
     hear({ type: 'failed', order: null, full: false, message: event.message });
   };
   const close = async (): Promise<void> => {
-    worker.terminate();
+    endWorker(worker);
     await removeFiles(id);
     release();
   };
@@ -108,7 +109,7 @@ async function openStored(
   const first = await Promise.race([opened, timeout]);
   clearTimeout(timer);
   if (first.type === 'failed') {
-    worker.terminate();
+    endWorker(worker);
     await removeFiles(id);
     throw new Error(first.message);
   }
@@ -121,7 +122,7 @@ async function openStored(
       const finished = replyTo('finish');
       send({ type: 'finish', drift });
       const result = await finished;
-      worker.terminate();
+      endWorker(worker);
       const { samples, corrected } = result.type === 'finished' ? result : { samples: null, corrected: false };
       const handle = await (await takeFolder(false))!.getFileHandle(corrected ? correctedName(id) : soundName(id));
       const stored = await handle.getFile();
@@ -135,7 +136,7 @@ async function openStored(
     },
     discard: close,
     release: () => {
-      worker.terminate();
+      endWorker(worker);
       release();
     },
   };

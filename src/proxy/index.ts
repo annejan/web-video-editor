@@ -1,3 +1,4 @@
+import { endWorker, keepWorker } from '../core/keep-worker';
 import { isPriorityClaimed } from '../core/priority';
 import type { Asset, Id } from '../core/types';
 import { isDecodingBusy } from '../media/decoder-pool';
@@ -121,7 +122,7 @@ class ProxyMaker {
       this.set(this.list.slice(1));
       this.onEnd(job.asset, outcome, this.list.length);
     }
-    this.worker?.terminate();
+    if (this.worker) endWorker(this.worker);
     this.worker = null;
     this.busy = false;
   }
@@ -154,7 +155,7 @@ class ProxyMaker {
   /** Sends an order and waits for the answer that ends it. */
   private ask(order: Extract<ProxyOrder, { type: 'make' | 'weigh' }>): Promise<ProxyReply> {
     return new Promise((resolve, reject) => {
-      const worker = this.worker ??= new Worker(new URL('./proxy.worker.ts', import.meta.url), { type: 'module' });
+      const worker = this.worker ??= keepWorker(new Worker(new URL('./proxy.worker.ts', import.meta.url), { type: 'module' }));
       worker.onmessage = ({ data }: MessageEvent<ProxyReply>) => {
         if (data.type === 'started') this.update({ state: this.paused ? 'paused' : 'making' });
         else if (data.type === 'progress') this.update({ share: Math.min(1, Math.max(0, data.seconds / (this.list[0]?.asset.duration || 1))) });
@@ -165,13 +166,13 @@ class ProxyMaker {
         resolve(reply);
       };
       this.giveUp = (reply) => {
-        worker.terminate();
+        endWorker(worker);
         this.worker = null;
         end(reply);
       };
       worker.onerror = (event) => {
         event.preventDefault();
-        worker.terminate();
+        endWorker(worker);
         this.worker = null;
         this.giveUp = null;
         reject(new Error(event.message || 'A part of the editor could not be loaded. Load the page again.'));

@@ -1,3 +1,4 @@
+import { endWorker, keepWorker } from '../core/keep-worker';
 import type { PictureSample } from '../core/contracts';
 import { type Measurement, runScopeJob, type ScopeSizes } from './job';
 
@@ -20,12 +21,12 @@ export class Measurer {
 
   constructor(private readonly onResult: (result: Measurement) => void) {
     if (typeof Worker === 'undefined') return;
-    const worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
+    const worker = keepWorker(new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' }));
     this.worker = worker;
     worker.onmessage = ({ data }: MessageEvent<Measurement>) => this.finish(data);
     worker.onerror = (event) => {
       event.preventDefault();
-      worker.terminate();
+      endWorker(worker);
       this.worker = null;
       this.busy = false;
       this.next ??= this.last;
@@ -47,7 +48,7 @@ export class Measurer {
 
   dispose(): void {
     this.disposed = true;
-    this.worker?.terminate();
+    if (this.worker) endWorker(this.worker);
   }
 
   private work(): void {

@@ -1,3 +1,4 @@
+import { endWorker, keepWorker } from '../../core/keep-worker';
 import { type AudioCodec, type AudioSample, CustomAudioEncoder, EncodedPacket, registerEncoder } from 'mediabunny';
 import { ExportError } from '../errors';
 import type { Reply, Request } from './messages';
@@ -57,7 +58,7 @@ class AacWorkerEncoder extends CustomAudioEncoder {
 
   init(): void {
     const { sampleRate, numberOfChannels, bitrate = 64_000 * numberOfChannels } = this.config;
-    const worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
+    const worker = keepWorker(new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' }));
     worker.onmessage = ({ data }: MessageEvent<Reply>) => {
       const waiting = this.waiting.get(data.id);
       this.waiting.delete(data.id);
@@ -94,7 +95,7 @@ class AacWorkerEncoder extends CustomAudioEncoder {
 
   private fail(error: Error): void {
     this.failure ??= error;
-    this.worker?.terminate();
+    if (this.worker) endWorker(this.worker);
     this.worker = null;
     for (const { reject } of this.waiting.values()) reject(this.failure);
     this.waiting.clear();

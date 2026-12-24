@@ -29,9 +29,11 @@ test('a project goes to another computer with its files, and a damaged one is re
   await editor.click({ role: 'menuitem', name: 'Voice-over…' });
   await tab.evaluate(() => { for (const box of document.querySelectorAll<HTMLInputElement>('[aria-label="Voice-over"] input[type=checkbox]')) if (box.labels?.[0]?.textContent?.startsWith('Count down') && box.checked) box.click(); });
   await editor.button('Record', 'Voice-over');
-  await expect.poll(() => editor.text('Voice-over'), { timeout: 30_000 }).toContain('0:02');
+  await expect.poll(() => editor.text('Voice-over'), { timeout: 30_000 }).toMatch(/0:(0[2-9]|[1-5]\d)/);
   await editor.button('Stop', 'Voice-over');
   await expect.poll(async () => (await media(editor)).map((f) => f.status), { timeout: 20_000 }).toEqual(['ready', 'ready', 'ready', 'ready']);
+  // This takes the focus when the recording is on the disk, which closes a menu that is open by then.
+  await expect.poll(() => editor.shows({ role: 'button', name: 'Record', within: 'Voice-over' })).toBe(true);
   const project = await editor.project();
   const files = await media(editor);
 

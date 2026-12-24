@@ -1,3 +1,4 @@
+import { endWorker, keepWorker } from '../core/keep-worker';
 import { isQuotaError, MediaError } from './errors';
 import type { FileOrder, FileReply } from './delivery-protocol';
 
@@ -45,7 +46,7 @@ export async function createFile(folder: FileSystemDirectoryHandle, name: string
 }
 
 async function inPlace(folder: string, name: string): Promise<NewFile> {
-  const worker = new Worker(new URL('./delivery.worker.ts', import.meta.url), { type: 'module' });
+  const worker = keepWorker(new Worker(new URL('./delivery.worker.ts', import.meta.url), { type: 'module' }));
   let gone = false;
   const send = (order: FileOrder): Promise<void> => new Promise((resolve, reject) => {
     if (gone) {
@@ -71,7 +72,7 @@ async function inPlace(folder: string, name: string): Promise<NewFile> {
   };
   const end = (): void => {
     gone = true;
-    worker.terminate();
+    endWorker(worker);
   };
   const close = async (): Promise<void> => {
     try {

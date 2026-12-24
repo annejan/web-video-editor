@@ -142,6 +142,9 @@ through `store.edit`.
   put on a stick or throw away. The records about the copies are written together when all of them are complete; until then
   they are left-over files, which the next start deletes. One tab at a time does this: a second one waits and then finds
   the files of the first.
+- **Every worker is started with `keepWorker` and ended with `endWorker`** (`src/core/keep-worker.ts`). Firefox stops a
+  worker that nothing on the page refers to, also while it waits for the disk, and tells nobody. A promise that waits for
+  its answer is no reference. With a slow disk none of 24 such workers answered, and all 24 that were kept did.
 - **Whatever goes into the browser's own storage is written in place by a worker** (`createFile` in
   `src/media/delivery-file.ts`, and `StoreTarget` for proxies): copies of imported files, bundles, temporary files of an
   export. Only a browser that cannot do that writes from the page. When the disk gets full

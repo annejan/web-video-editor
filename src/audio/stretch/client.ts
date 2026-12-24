@@ -1,3 +1,4 @@
+import { endWorker, keepWorker } from '../../core/keep-worker';
 import { yieldToPage } from '../../core/yield-to-page';
 import { stretcherFor } from './cache';
 import type { StretchJob, StretchReply } from './protocol';
@@ -20,11 +21,11 @@ let starting: Promise<Worker | null> | null = null;
 function startWorker(): Promise<Worker | null> {
   return new Promise((resolve) => {
     if (typeof Worker === 'undefined') return resolve(null);
-    const worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
+    const worker = keepWorker(new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' }));
     worker.onmessage = () => resolve(worker);
     worker.onerror = (event) => {
       event.preventDefault();
-      worker.terminate();
+      endWorker(worker);
       resolve(null);
     };
   });
@@ -39,7 +40,7 @@ function inWorker(worker: Worker, job: StretchJob): Promise<Float32Array<ArrayBu
     };
     worker.onerror = (event) => {
       starting = null;
-      worker.terminate();
+      endWorker(worker);
       reject(new Error(event.message));
     };
     worker.postMessage(job, job.source.map((s) => s.buffer));
