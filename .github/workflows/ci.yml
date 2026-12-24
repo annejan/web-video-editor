@@ -26,7 +26,25 @@ jobs:
       - run: npm test
       - run: npm run build
 
+  # Fetched once for all jobs below.
+  packages:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      key: ${{ steps.image.outputs.key }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: image
+        run: echo "key=packages-1-$ImageOS-$ImageVersion" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v6
+        with:
+          key: ${{ steps.image.outputs.key }}
+          path: packages
+      - run: scripts/ci-packages.sh fetch packages/e2e ffmpeg
+      - run: scripts/ci-packages.sh fetch packages/firefox ffmpeg pulseaudio xvfb xauth libegl1 libgl1 libgl1-mesa-dri
+
   e2e:
+    needs: packages
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
@@ -40,7 +58,11 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - run: scripts/ci-install.sh ffmpeg
+      - uses: actions/cache/restore@v6
+        with:
+          key: ${{ needs.packages.outputs.key }}
+          path: packages
+      - run: scripts/ci-packages.sh install packages/e2e ffmpeg
       - run: npx playwright test ${{ matrix.part }}.spec.ts --workers=1
       - uses: actions/upload-artifact@v7
         if: failure()
@@ -50,6 +72,7 @@ jobs:
 
   # Firefox is part of the image.
   firefox:
+    needs: packages
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -59,7 +82,11 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - run: scripts/ci-install.sh ffmpeg pulseaudio xvfb xauth libegl1 libgl1 libgl1-mesa-dri
+      - uses: actions/cache/restore@v6
+        with:
+          key: ${{ needs.packages.outputs.key }}
+          path: packages
+      - run: scripts/ci-packages.sh install packages/firefox ffmpeg pulseaudio xvfb xauth libegl1 libgl1 libgl1-mesa-dri
       # Sound needs a device to be played to. Without a real one PulseAudio makes one that throws it away.
       - run: pulseaudio --start --exit-idle-time=-1
       - run: firefox --version
