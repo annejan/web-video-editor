@@ -41,7 +41,7 @@ export interface SelectedGroup {
 
 /**
  * What the inspector edits: one clip, or one linked picture and sound. Null for no selection and for
- * several clips that do not belong together.
+ * several clips, or subtitles too, that do not belong together.
  */
 export function selectedGroup({ project, selection }: EditorState): SelectedGroup | null {
   if (last?.project === project && last.selection === selection) return last.group;
@@ -54,6 +54,9 @@ let last: { project: Project; selection: Id[]; group: SelectedGroup | null } | n
 function findGroup(project: Project, selection: Id[]): SelectedGroup | null {
   if (selection.length === 0) return null;
   const members = withPartners(project, selection);
+  // Whatever is selected and not a clip is a subtitle, and that belongs to no clip.
+  const clips = new Set(members.map((m) => m.clip.id));
+  if (selection.some((id) => !clips.has(id))) return null;
   const video = members.filter((m) => m.track.kind === 'video');
   const audio = members.filter((m) => m.track.kind === 'audio');
   if (members.length === 0 || video.length > 1 || audio.length > 1) return null;
