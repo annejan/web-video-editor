@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { createStream } from '../../src/audio/stretch-stream';
+import { BlockCache } from '../../src/audio/stretch/block-cache';
 import type { AudioSegment } from '../../src/core/contracts';
 import { evaluateAudio } from '../../src/core/evaluate';
 import { ops } from '../../src/core/ops';
@@ -71,6 +73,18 @@ describe('sound that plays backwards', { timeout: 30_000 }, () => {
       }
       expect(at).toBe(all.length);
     }
+  });
+
+  it.each([19200, 10 * RATE])('is not lost when it ends before the picture does, in blocks of %d', async (block) => {
+    // The picture lasts until 12.5 s: at first there is no sound at all where the file is read.
+    const sound = [DATA.slice(0, 11.5 * RATE), noise(11.5)];
+    const whole = segment({ start: 0, end: 12.5, sourceIn: 12.5, speed: 1, keepPitch: false, reversed: true });
+    const backwards = await play(new FakeReader(sound), whole, -Infinity, Infinity, block);
+    expect(peak(backwards.subarray(0, RATE))).toBe(0);
+    expect(difference(backwards.subarray(RATE), sound[0]!.toReversed())).toBe(0);
+    const stream = createStream(new FakeReader(sound), whole, RATE, new BlockCache());
+    expect(await stream.render(0, 4800)).toHaveLength(2);
+    stream.dispose();
   });
 
   it('does not click where the pieces join, and is silent before the start of the file', async () => {

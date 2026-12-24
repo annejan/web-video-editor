@@ -29,11 +29,9 @@ export class ReversedStream implements SampleStream {
   get end(): number { return Math.round(this.segment.end * this.sampleRate); }
 
   async render(from: number, to: number): Promise<Float32Array<ArrayBuffer>[]> {
-    if (!this.format) {
-      // The source's sample rate is needed before any position can be worked out.
-      const { start, sourceIn, speed } = this.segment;
-      await this.piece(Math.max(0, Math.floor((sourceIn - (from / this.sampleRate - start) * speed) / PIECE)));
-    }
+    // The source's sample rate is needed before any position can be worked out, and the mix wants to know from the start
+    // whether it gets mono or stereo. The sound may end long before the picture does, so the first piece can be empty.
+    for (let index = this.pieceAt(from); !this.format && index >= this.pieceAt(this.end); index--) await this.piece(index);
     const { format } = this;
     if (!format) return [new Float32Array(to - from)];
     const step = this.step();
@@ -74,6 +72,12 @@ export class ReversedStream implements SampleStream {
     this.disposed = true;
     this.reading?.close();
     this.pieces.clear();
+  }
+
+  /** The piece that a timeline sample is in, also while the source's sample rate is not known. */
+  private pieceAt(sample: number): number {
+    const { start, sourceIn, speed } = this.segment;
+    return Math.max(0, Math.floor((sourceIn - (sample / this.sampleRate - start) * speed) / PIECE));
   }
 
   /** Source samples per timeline sample. */
