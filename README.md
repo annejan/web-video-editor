@@ -60,7 +60,10 @@ The keyboard shortcuts follow Kdenlive. You find them under Help.
   within half a frame of its place. Bluetooth and some sound cards have a delay that no browser knows: set
   Timing in the recorder once for your equipment. A computer that is too busy to keep the sound going adds to it.
 - The loudness of an export is measured before it is encoded. MP3, AAC and Opus can raise single peaks a little over −1 dB.
-- Auto duck goes by the level of the track with the speech, and cannot tell a voice from another sound on that track.
+- Auto duck goes by the level of the track with the speech, and cannot tell a voice from another sound on that track. A
+  second time on the same clips lowers them further: undo the first one to try another depth.
+- A voice-over that is recovered after a crash is put in its place, but a difference between the clocks of the microphone
+  and the loudspeakers is not taken out of it. After half an hour that can be some tenths of a second.
 - A project can be open in one tab at a time. A second tab starts with a new project.
 - Playback can drop pictures, and the timeline can stall for a moment in very large projects. The export is not affected.
 

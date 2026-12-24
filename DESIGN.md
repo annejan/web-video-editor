@@ -66,8 +66,9 @@ through `store.edit`.
   never touches `outputLatency` in Firefox.
 - A worker writes the samples to `recordings/<id>.wav` in OPFS as they come, 24 bits, with a note next to it about the
   project and the place. Nothing piles up in memory. A Web Lock says that a recording is still being made; a file without
-  one belongs to a page that was closed or crashed, and is offered at the next start. When all is well the file is moved
-  to where the other local copies are.
+  one belongs to a page that was closed or crashed, and is offered at the next start. When all is well the project is
+  stored with the new clip, and only then the file is moved to where the other local copies are: a copy there that no
+  stored project knows is deleted. If the project cannot be stored, the recording stays where it is and is offered again.
 - The place of a recording (`src/record/alignment.ts`): each second gives the median distance from the microphone's sample
   count to the page's clock, and from that clock to the position of playback. Playback begins with the last second of the
   count-in being recorded already, and the clip starts at the frame where playback did, not at the start of the file.
