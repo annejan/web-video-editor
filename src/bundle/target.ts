@@ -1,4 +1,4 @@
-import { cleanerFor, removeOldExports, removeOwnExports, temporaryFile } from '../export/output-file';
+import { cleanerFor, type FileWriter, removeOldExports, removeOwnExports, temporaryFile, writeToChosen } from '../export/output-file';
 import { hasRoom } from '../media';
 import type { Sink } from './zip-writer';
 
@@ -18,36 +18,27 @@ const TYPE = 'application/zip';
 
 /** As an export does: the file the user chose, else a temporary one in the browser's storage, else memory. */
 export async function openTarget(chosen: FileSystemFileHandle | null): Promise<Target> {
-  if (chosen) return toHandle(chosen, async () => true, await cleanerFor(chosen), null);
+  if (chosen) return toHandle(chosen, await writeToChosen(chosen), async () => true, await cleanerFor(chosen), null);
   await removeOwnExports();
   await removeOldExports();
   const temporary = await temporaryFile();
-  if (temporary) {
-    try {
-      return await toHandle(temporary.handle, hasRoom, temporary.remove, temporary.keep);
-    } catch {
-      await temporary.remove();
-    }
-  }
-  return inMemory();
+  return temporary ? toHandle(temporary.handle, temporary.writer, hasRoom, temporary.remove, temporary.keep) : inMemory();
 }
 
-/** The browser writes to a file beside it and puts that in its place at the end, so a crash leaves no half archive. */
-async function toHandle(
-  handle: FileSystemFileHandle, fits: Target['fits'], clean: () => Promise<void>, keep: (() => void) | null,
-): Promise<Target> {
-  const writable = await handle.createWritable();
+function toHandle(
+  handle: FileSystemFileHandle, writer: FileWriter, fits: Target['fits'], clean: () => Promise<void>, keep: (() => void) | null,
+): Target {
   return {
     fits,
-    write: (position, data) => writable.write({ type: 'write', position, data }),
+    write: (position, data) => writer.write(position, data),
     async finish(name) {
-      await writable.close();
+      await writer.close();
       if (!keep) return null;
       keep();
       return new File([await handle.getFile()], name, { type: TYPE });
     },
     async discard() {
-      await writable.abort().catch(() => {});
+      await writer.abort().catch(() => {});
       await clean().catch(() => {});
     },
   };

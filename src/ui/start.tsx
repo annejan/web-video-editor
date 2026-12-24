@@ -5,9 +5,11 @@ import type { Project } from '../core/types';
 import { removeOldExports } from '../export';
 import { media } from '../media';
 import { autosave, DamagedProjectError, loadLast, ProjectBusyError } from '../persist';
+import { proxies } from '../proxy';
 import { RELEASE } from '../version';
 import { App } from './App';
 import { pruneMedia } from './bin/forget';
+import { setUpProxies } from './bin/proxies';
 import { openDialog, toast, toastError } from './components/ui-state';
 import { installKeys } from './keys';
 import { runShortcut } from './menu/actions';
@@ -19,7 +21,7 @@ import { guardRecording, offerInterrupted } from './voice/recorder';
 declare global {
   interface Window {
     /** For the end-to-end tests. */
-    __vidr: { store: typeof store; media: typeof media; player: typeof player; ops: typeof ops; version: string };
+    __vidr: { store: typeof store; media: typeof media; player: typeof player; ops: typeof ops; proxies: typeof proxies; version: string };
   }
 }
 
@@ -39,12 +41,13 @@ export async function start(root: Root): Promise<void> {
       toastError('Your projects could not be read. New work may not be kept when you close the page.', error);
     }
   }
+  setUpProxies();
   load(last ?? ops.createProject());
   autosave(store, (error) => toastError('The project could not be saved in this browser. Save it to a file.', error));
   installKeys(runShortcut);
   installRecordingKeys();
   guardRecording();
-  window.__vidr = { store, media, player, ops, version: RELEASE.version };
+  window.__vidr = { store, media, player, ops, proxies, version: RELEASE.version };
   root.render(<App />);
   void offerInterrupted();
   // Not while the page is starting: this reads all stored projects.

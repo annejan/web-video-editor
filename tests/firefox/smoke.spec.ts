@@ -3,6 +3,7 @@ import { writeFile } from 'node:fs/promises';
 import { colourName } from '../e2e/fixture';
 import { mediaPath, Pictures, probe, type Rgb, Sound } from '../e2e/media';
 import { FLAC, makeNumbered, numbersIn, run } from '../e2e/numbered';
+import { compare, ffmpeg } from '../e2e/proxy';
 import type { Editor } from './editor';
 import { middle } from './editor';
 import { expect, test } from './fixture';
@@ -404,4 +405,25 @@ test('exports a reversed clip with a freeze frame picture by picture', async ({ 
   // The tone in the source rises, so here it falls.
   expect(sound.tone(0.1, 0.4)).toBeGreaterThan(sound.tone(2.8, 3.1) + 150);
   expect(sound.level(3.6, 5.1)).toBeLessThan(0.003);
+});
+
+test('makes a proxy with the same pictures as the original', async ({ editor }) => {
+  const source = test.info().outputPath('film.mkv');
+  ffmpeg('-f', 'lavfi', '-i', 'testsrc2=s=1280x720:r=30:d=3', '-vf', "setpts='(N/30+0.013*mod(N,4)*lt(mod(N,7),3))/TB'", '-fps_mode', 'vfr',
+    '-enc_time_base', '1:90000', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-g', '250', source);
+  await editor.tab.chooseFiles(() => editor.button('Import', 'Project bin'), [source]);
+  const { x, y } = middle(await editor.place({ role: 'option', name: /film\.mkv/, within: 'Project bin' }));
+  await editor.tab.click({ x, y });
+  await editor.tab.press('Shift+F10');
+  await editor.click({ role: 'menuitem', name: /^Make proxy \(about/ });
+  const started = Date.now();
+  await expect.poll(() => editor.text('Messages'), { timeout: 45_000 }).toContain('The proxy of film.mkv is ready.');
+  test.info().annotations.push({ type: 'proxy', description: `3 s of film in ${((Date.now() - started) / 1000).toFixed(1)} s` });
+  const pictures = await compare(editor.tab, 'film.mkv', [0, 0.02, 0.1, 0.5, 1, 1.9, 0.7, 1.4999, 0.04]);
+  for (const { time, original, proxy, mean, most } of pictures) {
+    expect(original).toMatchObject({ width: 1280, height: 720, small: false });
+    expect(proxy, `at ${time}`).toEqual({ ...original, small: true });
+    expect(mean, `mean difference at ${time}`).toBeLessThan(4);
+    expect(most, `largest difference at ${time}`).toBeLessThan(24);
+  }
 });

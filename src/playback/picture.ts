@@ -1,6 +1,6 @@
 import type { Compositor, MediaService, PictureListener } from '../core/contracts';
 import type { Project } from '../core/types';
-import { SceneLoader } from './scene-loader';
+import { type LoadedScene, SceneLoader } from './scene-loader';
 
 export interface PictureDeps {
   media: Pick<MediaService, 'createFrameSource'>;
@@ -40,6 +40,8 @@ export class Picture {
   /** Of the drawing under way. */
   private current: { since: number; hurry: AbortController; timer?: ReturnType<typeof setTimeout> } | null = null;
   private idle: Promise<void> = Promise.resolve();
+  /** Goes up with every request. */
+  private serial = 0;
   private disposed = false;
 
   constructor(private readonly deps: PictureDeps, private readonly onDrawn: (frame: number, late: boolean) => void) {}
@@ -70,6 +72,7 @@ export class Picture {
 
   /** Resolves when nothing is left to draw. */
   request(project: Project, frame: number, lookAhead = 0, rate = 0, jump = lookAhead === 0): Promise<void> {
+    this.serial++;
     this.waiting = { project, frame, lookAhead, rate, jump };
     this.last = this.waiting;
     if (!this.busy && !this.disposed) {
@@ -115,7 +118,7 @@ export class Picture {
     this.loader ??= new SceneLoader(this.deps.media.createFrameSource());
     // Missing or damaged files leave their layer empty; the media module reports the state of the file.
     const { scene, frames, upcoming, late } = await this.loader.load(project, frame, {
-      lookAhead, rate: rate || 1, live: rate, latestOnly: true, hurry: hurry.signal, ...(lookAhead !== 0 && { patience: PATIENCE }),
+      lookAhead, rate: rate || 1, live: rate, latestOnly: true, preview: true, hurry: hurry.signal, ...(lookAhead !== 0 && { patience: PATIENCE }),
     });
     this.current = null;
     const { compositor } = this;
@@ -131,5 +134,15 @@ export class Picture {
     }
     compositor.render(scene, frames, upcoming);
     this.onDrawn(frame, late);
+    const isAtRest = rate === 0 && lookAhead !== 0;
+    if (isAtRest && !this.waiting) void this.sharpen(project, { scene, frames });
+  }
+
+  /** Draws the scene again from the originals of proxies, unless something else is asked for before they are there. */
+  private async sharpen(project: Project, drawn: Pick<LoadedScene, 'scene' | 'frames'>): Promise<void> {
+    const { serial } = this;
+    const frames = await this.loader?.sharpen(project, drawn);
+    if (!frames || serial !== this.serial || this.disposed) return;
+    this.compositor?.render(drawn.scene, frames);
   }
 }

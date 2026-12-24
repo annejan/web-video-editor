@@ -1,5 +1,6 @@
 import type { Id } from '../core/types';
 import { idbDelete, idbGet, idbGetAll, idbPut } from '../persist/db';
+import { createFile } from './delivery-file';
 import { describeError, formatBytes, isAbortError, isQuotaError, MediaError } from './errors';
 
 const STORE = 'handles';
@@ -165,15 +166,16 @@ async function copyFile(assetId: Id, file: File, signal: AbortSignal): Promise<v
   }
   const folder = await mediaFolder(true);
   if (!folder) throw new MediaError('this browser, or this private window, does not let the page store files');
-  const target = await folder.getFileHandle(assetId, { create: true });
-  if (typeof target.createWritable !== 'function') {
-    await removeCopy(assetId);
-    throw new MediaError('this browser does not let the page store files');
-  }
   try {
-    const writable = await target.createWritable();
-    await file.stream().pipeTo(writable, { signal });
-    const written = (await target.getFile()).size;
+    const target = await createFile(folder, assetId);
+    try {
+      await file.stream().pipeTo(new WritableStream({ write: (piece: Uint8Array<ArrayBuffer>) => target.write(piece) }), { signal });
+    } catch (error) {
+      await target.close().catch(() => {});
+      throw error;
+    }
+    await target.close();
+    const written = (await (await folder.getFileHandle(assetId)).getFile()).size;
     if (written !== file.size) throw new MediaError('the copy is incomplete');
     signal.throwIfAborted();
     const record: StoredFile = { ...describe(assetId, file), kind: 'copy', type: file.type };

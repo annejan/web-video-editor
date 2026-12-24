@@ -27,6 +27,8 @@ There is no server behind it: your files never leave your computer.
   at another speed keeps its pitch, unless you switch that off.
 - **Loudness:** measured after ITU-R BS.1770-4 and EBU R 128. Normalise clips to −14, −16 or −23 LUFS or by their peaks, or
   the whole mix when you export. Auto duck lowers music where somebody speaks on another track, with ordinary keyframes.
+- **Proxies:** small copies of heavy videos, made in your browser and kept there, so that 4K, layers and clips played
+  backwards run smoothly in the preview. The export always uses the originals.
 - **Voice-over:** record a microphone on to an audio track while the project plays, with a count-in and a level meter. The
   recording is a lossless WAV that is stored as you speak, so most of it survives a crash of the tab.
 - **Import:** MP4, MOV, WebM, MKV, MP3, WAV, Ogg, FLAC and the usual picture formats, as far as your browser can decode them.
@@ -63,8 +65,17 @@ The keyboard shortcuts follow Kdenlive. You find them under Help.
 - After a jump in the timeline it can take up to a second before a clip that keeps its pitch is heard.
 - A clip that plays backwards needs more decoding, because video can only be decoded forwards from a key frame. If there
   are hundreds of pictures between key frames, 4K shows fewer pictures per second while you play, and so can 1080p on a
-  slower or busy computer. After a jump it can take a second or two before the first picture is there. The export has
-  every picture, but takes longer than that of the same clip forwards.
+  slower or busy computer. After a jump it can take a second or two before the first picture is there. A proxy solves
+  this: choose Make proxy in the menu of the file in the bin. The export has every picture, but takes longer than that of
+  the same clip forwards.
+- A proxy is at most 960 pixels wide or high, so the preview is less sharp while it plays or while you search. Half a second
+  after it comes to rest you see the original. With a graphics card, colours differ by a few levels at most. The scopes
+  measure what is shown, so while the project plays that is the proxy.
+- Making a proxy takes half to two thirds of the length of the film on a fast laptop, and in Firefox one and a half times
+  for 4K. It needs 6 to 16 MB of browser storage for ten seconds of a busy picture at 30 pictures per second, and eight
+  times that at 240. It stops while you play, record, search or export. You get an offer only when you import a file; for
+  files in older projects, use the menu of the file.
+- Videos with transparency, with damaged pictures, or whose picture changes size along the way get no proxy.
 - A freeze frame has no sound. It moves everything after it on all tracks that are not locked, and splits the clips there.
 - Subtitles have one look for all of them: bold, italic, colours and places in an .srt or .vtt file are left out, and no
   two can be on the screen at the same time. Where they overlap in a file, the earlier one is shortened.

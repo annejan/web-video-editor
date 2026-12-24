@@ -15,7 +15,6 @@ const scope = globalThis as unknown as {
 };
 
 let file: SyncFile | null = null;
-let size = 0;
 
 async function open(folder: string, name: string): Promise<void> {
   const root = await navigator.storage.getDirectory();
@@ -25,10 +24,9 @@ async function open(folder: string, name: string): Promise<void> {
   file.truncate(0);
 }
 
-function write(data: Uint8Array): void {
+function write(data: Uint8Array, at: number): void {
   // A disk that is full may take a part of it only, without an error.
-  if (file!.write(data, { at: size }) < data.length) throw new DOMException('The storage is full.', 'QuotaExceededError');
-  size += data.length;
+  if (file!.write(data, { at }) < data.length) throw new DOMException('The storage is full.', 'QuotaExceededError');
 }
 
 function close(): void {
@@ -44,7 +42,7 @@ function close(): void {
 scope.onmessage = async ({ data: order }) => {
   try {
     if (order.type === 'open') await open(order.folder, order.name);
-    else if (order.type === 'write') write(order.data);
+    else if (order.type === 'write') write(order.data, order.at);
     else close();
     scope.postMessage({ type: 'done' });
   } catch (error) {

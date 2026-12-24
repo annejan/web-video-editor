@@ -7,6 +7,13 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Proxies: small copies of heavy videos for the preview. Clips in 4K, several layers, and clips played backwards run smoothly
+  with them, and a jump shows its picture at once. Choose Make proxy in the menu of a file in the bin, also for several
+  files together. The bin shows the progress, with a button to stop, and marks the files that have one.
+- When a file that you import is heavy for your computer, the editor offers to make a proxy, and says how much storage it
+  takes. It makes none without your answer.
+- View > Preview with proxies switches them all off and on. At rest you always see the original, and the export and freeze
+  frames in it never use a proxy.
 - Save with all files, in the Project menu: one file with the project and its media, voice-overs too, to keep or to open on
   another computer. It is an ordinary ZIP file with your original files in it, unchanged. Choose between all files in the bin
   and only those on the timeline. The editor tells first which files are missing or were changed.

@@ -4,7 +4,10 @@ import { noteFrameRequest } from './decoder-pool';
 import { formatTime, isDisposed, isUnreadable } from './errors';
 import { acquirePicture, type PictureLease } from './images';
 import { reopen } from './locate';
-import { acquireMedia, type MediaLease, type OpenMedia } from './open-media';
+import type { MediaLease } from './media-pool';
+import type { OpenMedia } from './open-file';
+import { acquireMedia } from './open-media';
+import { acquireProxy, usesProxy } from './proxies';
 import { getEntry, reportDamage } from './registry';
 import { TIME_TOLERANCE, VideoStream } from './video-stream';
 
@@ -12,6 +15,8 @@ import { TIME_TOLERANCE, VideoStream } from './video-stream';
 const MAX_DAMAGED_KEYS = 20;
 /** Failed attempts at one picture before the last resort. */
 const MAX_FAILURES = 3;
+/** The same with a proxy, before the original takes its place. */
+const MAX_PROXY_FAILURES = 2;
 /** Seconds before a picture that only decodes on its own that are treated the same way when playing backwards. */
 const FRAGILE_BEFORE = 0.4;
 /** The start of a damaged stretch is looked for to within this many seconds: less than a picture lasts. */
@@ -30,23 +35,23 @@ interface Job {
 }
 
 export function createFrameSource(): FrameSource {
-  const streams = new Map<string, KeyedStream>();
+  const streams = new Map<string, StreamPair>();
   let disposed = false;
 
-  const enqueue = (streamKey: string, job: Job): void => {
-    let stream = streams.get(streamKey);
-    if (!stream) streams.set(streamKey, (stream = new KeyedStream()));
-    stream.push(job);
+  const pairFor = (streamKey: string): StreamPair => {
+    let pair = streams.get(streamKey);
+    if (!pair) streams.set(streamKey, (pair = new StreamPair()));
+    return pair;
   };
 
   return {
-    get({ assetId, streamKey, time, latestOnly = false, hurry, pace }: Request) {
+    get({ assetId, streamKey, time, latestOnly = false, hurry, pace, preview = false }: Request) {
       if (disposed) return Promise.resolve(null);
       noteFrameRequest();
-      return new Promise((resolve) => enqueue(streamKey, { assetId, time, latestOnly, hurry, pace, resolve }));
+      return new Promise((resolve) => pairFor(streamKey).push({ assetId, time, latestOnly, hurry, pace, resolve }, preview));
     },
-    prepare({ assetId, streamKey, time, pace }) {
-      if (!disposed) enqueue(streamKey, { assetId, time, latestOnly: true, pace, resolve: null });
+    prepare({ assetId, streamKey, time, pace, preview = false }) {
+      if (!disposed) pairFor(streamKey).push({ assetId, time, latestOnly: true, pace, resolve: null }, preview);
     },
     retain(streamKeys) {
       for (const [key, stream] of streams) {
@@ -63,6 +68,48 @@ export function createFrameSource(): FrameSource {
   };
 }
 
+/**
+ * The pictures for one stream key: from the original, and in a preview also from its proxy. They are streams of their own,
+ * because a preview that comes to rest and moves on again goes from one to the other and back.
+ */
+class StreamPair {
+  private original: KeyedStream | null = null;
+  private proxy: KeyedStream | null = null;
+
+  push(job: Job, preview: boolean): void {
+    const { original } = this;
+    // The sharp picture that is there already is better, for example while the colours of a clip are being changed.
+    const fromProxy = preview && usesProxy(job.assetId) && !(job.resolve && original?.holds(job.assetId, job.time));
+    if (!fromProxy) {
+      (this.original ??= new KeyedStream(false)).push(this.proxy && !usesProxy(job.assetId) ? this.replacing('proxy', job) : job);
+      return;
+    }
+    // Its work would only slow down the picture that is wanted now. At rest its decoder may well be needed again.
+    const isInTheWay = original !== null && job.resolve !== null && (original.busy || Boolean(job.pace?.live));
+    (this.proxy ??= new KeyedStream(true)).push(isInTheWay ? this.replacing('original', job) : job);
+  }
+
+  close(): void {
+    this.original?.close();
+    this.proxy?.close();
+  }
+
+  /** The job, which also closes the other stream. Not before it is done: until then the picture of that one is on the screen. */
+  private replacing(which: 'original' | 'proxy', job: Job): Job {
+    const { resolve } = job;
+    const old = this[which];
+    if (!resolve || !old) return job;
+    this[which] = null;
+    return {
+      ...job,
+      resolve(frame) {
+        old.close();
+        resolve(frame);
+      },
+    };
+  }
+}
+
 /** Answers the requests for one stream key in order. */
 class KeyedStream {
   private readonly queue: Job[] = [];
@@ -74,6 +121,20 @@ class KeyedStream {
   /** Container time up to the next damage: pictures here only decode if the decoder does not see what comes after them. */
   private fragile: { from: number; to: number } | null = null;
   private picture: { lease: PictureLease; frame: DecodedFrame } | null = null;
+  private proxyFailures = 0;
+
+  /** With `proxies` it reads the asset's proxy, as long as there is one that works. */
+  constructor(private readonly proxies: boolean) {}
+
+  get busy(): boolean {
+    return this.running;
+  }
+
+  /** Whether it has the picture for `time` at hand. */
+  holds(assetId: Id, time: number): boolean {
+    return !this.running && this.assetId === assetId && this.media !== null && !this.media.media.input.disposed
+      && this.video !== null && this.video.holds(time + this.media.media.origin);
+  }
 
   push(job: Job): void {
     this.queue.push(job);
@@ -108,6 +169,7 @@ class KeyedStream {
     if (job.assetId !== this.assetId) {
       this.releaseSource();
       this.assetId = job.assetId;
+      this.proxyFailures = 0;
     }
     const kind = getEntry(job.assetId)?.asset.kind;
     if (kind === undefined || kind === 'audio' || !Number.isFinite(job.time)) return null;
@@ -161,6 +223,10 @@ class KeyedStream {
         if (isDisposed(error)) {
           // The file was replaced or forgotten: openMedia() finds out which.
           this.releaseSource();
+        } else if (media.standsFor) {
+          // Not worth more than a second decoder: the original is there.
+          this.proxyFailures++;
+          this.releaseSource();
         } else if (isUnreadable(error)) {
           this.releaseSource();
           if (reopened || !(await reopen(job.assetId))) return null;
@@ -193,7 +259,8 @@ class KeyedStream {
   private async openMedia(assetId: Id): Promise<OpenMedia | null> {
     if (this.media && !this.media.media.input.disposed) return this.media.media;
     this.releaseSource();
-    const lease = await acquireMedia(assetId);
+    const tryProxy = this.proxies && this.proxyFailures < MAX_PROXY_FAILURES && usesProxy(assetId);
+    const lease = (tryProxy ? await acquireProxy(assetId) : null) ?? await acquireMedia(assetId);
     if (!lease) return null;
     const { media } = lease;
     if (this.closed || !media.video?.decodable) {

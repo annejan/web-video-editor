@@ -51,6 +51,8 @@ export interface UiState {
   subtitleStyle: boolean;
   /** The panel with the scopes is open. Remembered. */
   scopes: boolean;
+  /** The preview uses proxies where there are any. Remembered. */
+  proxies: boolean;
   /** The voice-over recorder is shown, in the place of the properties. */
   voiceOver: boolean;
   /** Share of the loudness measurement that is done, 0..1. Null when none is going on. */
@@ -62,6 +64,7 @@ let state: UiState = {
   dialog: null, question: null, toasts: [], range: { in: null, out: null }, binSelection: [], importing: null, titleToEdit: null,
   subtitleRow: false, subtitleList: false, subtitleToEdit: null, subtitleStyle: false,
   scopes: readStored('scopes.open', false, (v) => typeof v === 'boolean'),
+  proxies: readStored('proxies', true, (v) => typeof v === 'boolean'),
   voiceOver: false, measuring: null, opening: null,
 };
 const listeners = new Set<() => void>();

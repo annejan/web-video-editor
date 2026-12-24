@@ -4,7 +4,7 @@ import type { Asset } from '../core/types';
 import { describeError, isUnreadable, MediaError } from './errors';
 import { decodeImage, looksLikeImage } from './images';
 import { keep } from './locate';
-import { openFile, type OpenMedia } from './open-media';
+import { openFile, type OpenMedia } from './open-file';
 import { attachFile } from './registry';
 
 const PARALLEL_IMPORTS = 3;

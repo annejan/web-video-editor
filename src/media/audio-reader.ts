@@ -4,7 +4,8 @@ import { decodeAudio } from './audio-decode';
 import { isDisposed, isUnreadable } from './errors';
 import { FrameGrid } from './frame-grid';
 import { reopen } from './locate';
-import { acquireMedia, type MediaLease } from './open-media';
+import type { MediaLease } from './media-pool';
+import { acquireMedia } from './open-media';
 import { getEntry, onFileChange, reportDamage } from './registry';
 
 /** One for all readers of a file, because the parts of a split clip each have their own. */

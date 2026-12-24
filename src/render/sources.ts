@@ -13,6 +13,8 @@ interface FrameEntry {
   tex: Tex;
   assetId: string;
   timestamp: number;
+  /** Of the small copy, not of the original. */
+  proxy: boolean;
   lastUsed: number;
 }
 
@@ -238,12 +240,14 @@ export class SourceTextures {
       }
       return null;
     }
-    if (!entry || entry.timestamp !== frame.timestamp || entry.assetId !== assetId) {
+    const proxy = frame.proxy ?? false;
+    if (!entry || entry.timestamp !== frame.timestamp || entry.assetId !== assetId || entry.proxy !== proxy) {
       const size = storedSize(frame.image);
       if (size.width < 1 || size.height < 1) return null;
-      entry ??= { tex: this.gl.createTexture(), assetId, timestamp: frame.timestamp, lastUsed: 0 };
+      entry ??= { tex: this.gl.createTexture(), assetId, timestamp: frame.timestamp, proxy, lastUsed: 0 };
       entry.assetId = assetId;
       entry.timestamp = frame.timestamp;
+      entry.proxy = proxy;
       this.uploadFitting(entry.tex, frame.image, size);
       this.frames.set(key, entry);
     }

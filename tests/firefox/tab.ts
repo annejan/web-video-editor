@@ -18,7 +18,7 @@ export interface Point {
 const KEYS: Record<string, string> = {
   Shift: '\uE008', Control: '\uE009', Alt: '\uE00A', Enter: '\uE007', Escape: '\uE00C', Tab: '\uE004', Delete: '\uE017',
   Backspace: '\uE003', ArrowLeft: '\uE012', ArrowRight: '\uE014', ArrowUp: '\uE013', ArrowDown: '\uE015', Home: '\uE011', End: '\uE010',
-  F1: '\uE031', Space: ' ',
+  F1: '\uE031', F10: '\uE03A', Space: ' ',
 };
 const keyOf = (name: string): string => KEYS[name] ?? name;
 
