@@ -75,7 +75,6 @@ export function MenuBar() {
     Add: [
       { label: 'Title', run: () => addTitle() },
       { label: 'Colour', run: addColour },
-      item('subtitle', 'Subtitle at the playhead'),
       'separator',
       { label: 'Video track', run: () => addTrack('video') },
       { label: 'Audio track', run: () => addTrack('audio') },
