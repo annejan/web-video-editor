@@ -5,6 +5,7 @@ import { isDisposed } from './errors';
 import { acquirePicture } from './images';
 import { acquireMedia } from './open-media';
 import { getEntry, notify, onFileChange } from './registry';
+import { drawable } from './transparency';
 import { TIME_TOLERANCE } from './video-stream';
 
 const PARALLEL = 2;
@@ -209,10 +210,14 @@ async function shrink(sample: VideoSample, height: number): Promise<{ bitmap: Im
   const context = canvas.getContext('2d', { willReadFrequently: true });
   if (!context) throw new Error('No canvas is available for thumbnails.');
   context.imageSmoothingQuality = 'medium';
-  sample.draw(context, 0, 0, width, height);
+  const source = await drawable(sample);
+  source.draw(context, 0, 0, width, height);
+  // The copy was made in main memory, so there it is certain.
+  const isChecked = source !== sample;
+  if (isChecked) source.close();
   const pixels = new Uint32Array(context.getImageData(0, 0, width, height).data.buffer);
   const isBlack = pixels.every((pixel) => (pixel & 0xffffff) === 0);
-  return { isRight: isBlack ? await isReallyBlack(sample) : true, bitmap: canvas.transferToImageBitmap() };
+  return { isRight: isBlack && !isChecked ? await isReallyBlack(sample) : true, bitmap: canvas.transferToImageBitmap() };
 }
 
 /** Looks at the decoded picture itself. Null if it is not one that was decoded in main memory. */

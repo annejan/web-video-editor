@@ -80,6 +80,27 @@ test('small VP9 video that does not name its colours has the right ones, forward
   }
 });
 
+test('what is half transparent in a video lets half of what is below it through', async ({ editor }) => {
+  const file = test.info().outputPath('overlay.webm');
+  execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'color=0xc08040:s=640x360:r=30:d=1,format=rgba,colorchannelmixer=aa=0.5,format=yuva420p',
+    '-c:v', 'libvpx-vp9', '-deadline', 'realtime', '-cpu-used', '8', file]);
+  await editor.tab.chooseFiles(() => editor.button('Import', 'Project bin'), [file]);
+  await editor.button(/^Use 640 × 360, 30 fps/);
+  await editor.insert('overlay.webm');
+  await editor.seek(10);
+  // Over black. Without the exact matrix there is some room.
+  const isHalf = (c: number[]): boolean => [96, 64, 32].every((v, i) => Math.abs(c[i]! - v) < 12);
+  await expect.poll(async () => isHalf(await editor.colour()), { message: 'half of the colour in the monitor' }).toBe(true);
+  const thumbnail = await editor.tab.evaluate(async () => {
+    const { media, store } = window.__vidr;
+    const context = new OffscreenCanvas(64, 36).getContext('2d')!;
+    context.fillRect(0, 0, 64, 36);
+    context.drawImage((await media.thumbnail(Object.keys(store.getState().project.assets)[0]!, 0.5, 36))!, 0, 0);
+    return [...context.getImageData(32, 18, 1, 1).data];
+  });
+  expect(isHalf(thumbnail), `thumbnail: ${thumbnail}`).toBe(true);
+});
+
 test('title, effect, transition, trim, split and undo', async ({ editor }) => {
   const { tab } = editor;
   await editor.importRgb();
