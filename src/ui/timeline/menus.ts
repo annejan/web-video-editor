@@ -62,7 +62,7 @@ function linkEntry(project: Project, selection: readonly Id[], clip: Clip): Menu
 }
 
 export function clipMenu(clip: Clip, track: Track, frame: number): MenuEntry[] {
-  const { project, selection } = store.getState();
+  const { project, selection, playhead } = store.getState();
   const { locked } = track;
   const media = clip.kind === 'media' ? clip : null;
   const still = isStill(project, clip);
@@ -99,7 +99,10 @@ export function clipMenu(clip: Clip, track: Track, frame: number): MenuEntry[] {
     {
       label: 'Freeze frame', disabled: locked || still || track.kind !== 'video',
       items: [
-        { label: 'At the playhead', keys: keyLabel('freeze-frame'), run: () => runShortcut('freeze-frame') },
+        {
+          label: 'At the playhead', keys: keyLabel('freeze-frame'), disabled: playhead < clip.start || playhead >= clip.start + clip.duration,
+          run: () => runShortcut('freeze-frame'),
+        },
         { label: 'Hold the first picture', run: () => holdPicture(clip.id, 'first') },
         { label: 'Hold the last picture', run: () => holdPicture(clip.id, 'last') },
       ],
