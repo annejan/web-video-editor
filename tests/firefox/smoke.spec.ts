@@ -40,6 +40,12 @@ test('shows the right picture at the cuts, plays, and stops at the end', async (
     await editor.expectColour(colour);
   }
   await editor.seek(30);
+  // On Linux a single read can hang the page for good, but does so too seldom to wait for it here.
+  await editor.tab.evaluate(() => {
+    Object.defineProperty(AudioContext.prototype, 'outputLatency', {
+      get: () => { if (navigator.platform.startsWith('Linux')) console.error('The latency was read.'); return 0.03; },
+    });
+  });
   await editor.click({ role: 'button', name: /^Play/, within: 'Project monitor' });
   const started = Date.now();
   await expect.poll(() => editor.playhead(), { intervals: [50] }).toBeGreaterThan(75);

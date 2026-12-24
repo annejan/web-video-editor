@@ -12,6 +12,13 @@ const LEAD = 0.06;
 /** Playback starts without waiting longer than this for sound to be decoded. */
 const PREROLL_TIMEOUT = 1000;
 const EDGE_FADE = 0.008;
+/**
+ * Firefox on Linux may not be asked for the latency: at the first read it asks the sound system, and if its own sound
+ * thread wants to go on at that moment, the two wait for each other and the page hangs for good.
+ */
+const LATENCY_HANGS = /X11;.*Firefox\//.test(navigator.userAgent);
+/** Seconds that it reported for ordinary outputs, when it did not hang. */
+const USUAL_LATENCY = 0.03;
 
 interface Voice {
   segment: AudioSegment;
@@ -104,7 +111,7 @@ export class AudioPlayback {
   time(): number {
     const { ctx } = this;
     if (!ctx) return 0;
-    const output = ctx.outputLatency || ctx.baseLatency || 0;
+    const output = (LATENCY_HANGS ? USUAL_LATENCY : ctx.outputLatency) || ctx.baseLatency || 0;
     return ctx.currentTime - output - compressorLatency(ctx.sampleRate) - this.shift / ctx.sampleRate;
   }
 
@@ -175,11 +182,7 @@ export class AudioPlayback {
     const { ctx } = this;
     // Without an output device, or before the first click on the page, resume() can wait for ever.
     if (ctx.state !== 'running') await Promise.race([ctx.resume().catch(() => {}), delay(500)]);
-    if (ctx.state !== 'running') return null;
-    // Firefox asks the sound system for the latency at the first read, and remembers it. If its sound thread is at work
-    // at that moment, the two wait for each other and the page hangs for good. Before anything is connected it is idle.
-    void ctx.outputLatency;
-    return ctx;
+    return ctx.state === 'running' ? ctx : null;
   }
 
   /** Where one run of playback ends: the meters, and the monitor volume. */
