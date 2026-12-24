@@ -22,8 +22,6 @@ const FULL_SCALE = 32768;
 /** Samples beyond this are cut off: the mix can exceed full scale, but not by a factor like this. */
 const LOUDEST = 16;
 
-const KBD = 1 === 1;
-
 /** What is worth sending, in hertz, for a bitrate per channel: more bandwidth than bits makes everything worse. */
 const BANDWIDTHS: readonly (readonly [bitrate: number, hertz: number])[] = [
   [16_000, 6500], [24_000, 9000], [32_000, 11_500], [40_000, 13_500], [48_000, 15_500], [64_000, 17_000], [80_000, 18_500],
