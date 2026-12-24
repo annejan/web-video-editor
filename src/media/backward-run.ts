@@ -16,6 +16,9 @@ const SHARE = 0.6;
 const SHARE_IN_EXPORT = 0.85;
 /** A passage that is irregular may hold this many times its share. */
 const SURPLUS = 1.5;
+/** Pictures that are kept after they were shown, for steps back. An export makes none. */
+const MOST_BEHIND = 8;
+const SHARE_BEHIND = 0.1;
 /** A passage that would begin this close after a key frame, as a share of its length, begins there. */
 const NEAR_KEY = 1 / 3;
 /** For playback that decoding cannot keep up with, all but one in so many pictures are left out at most. */
@@ -127,6 +130,10 @@ export class BackwardRun<P extends Decoded> implements PassageOwner<P> {
 
   limit(): number {
     return Math.min(this.source.room(), Math.floor(this.share() * SURPLUS));
+  }
+
+  behind(): number {
+    return this.pace.live === undefined ? 0 : Math.min(MOST_BEHIND, Math.floor(this.limit() * SHARE_BEHIND));
   }
 
   /** What is shown first has the first right to the room there is. */

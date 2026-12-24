@@ -22,6 +22,8 @@ export interface PassageOwner<P extends Decoded> {
   readonly position: number;
   /** Most pictures that one passage may keep. */
   limit(): number;
+  /** Pictures to keep after they were shown. */
+  behind(): number;
   /** Whether there is room for one more picture of this passage; else `turn` resolves when that may have changed. */
   mayGrow(passage: Passage<P>): boolean;
   turn(): Promise<void>;
@@ -83,10 +85,14 @@ export class Passage<P extends Decoded> {
     return last ? { ...last, exact: false } : null;
   }
 
-  /** Gives back the pictures that are only shown after `t`. The first one of a film also stands for the time before it. */
+  /**
+   * Gives back the pictures that are only shown after `t`, but for a few to step back to. The first one of a film also
+   * stands for the time before it.
+   */
   release(t: number): void {
+    const shown = this.kept.length - this.kept.findLastIndex(({ picture }) => picture.timestamp <= t) - 1;
     const always = this.from === -Infinity ? 1 : 0;
-    while (this.kept.length > always && this.kept.at(-1)!.picture.timestamp > t) {
+    for (let n = Math.min(shown - this.owner.behind(), this.kept.length - always); n > 0; n--) {
       const { picture } = this.kept.pop()!;
       this.to = picture.timestamp;
       picture.close();

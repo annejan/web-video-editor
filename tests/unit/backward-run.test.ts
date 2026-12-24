@@ -202,6 +202,21 @@ describe('BackwardRun', () => {
     expect(film.held).toBe(0);
   });
 
+  it('has the last few pictures at hand for a step back', async () => {
+    const film = new FakeFilm({ times: regular(600), group: 250, room: 80 });
+    const run = new BackwardRun(film, 1 / 30);
+    for (let n = 590; n > 570; n--) await run.read(at(n), { ...BACK, live: -1 });
+    await vi.advanceTimersByTimeAsync(10);
+    const { decoded } = film;
+    for (const n of [572, 573, 575, 578]) {
+      expect(run.has(at(n))).toBe(true);
+      expect((await run.read(at(n), { step: 0, live: 0 }))!.picture.timestamp).toBe(n / 30);
+    }
+    expect(run.has(at(590))).toBe(false);
+    expect(film.decoded).toBe(decoded);
+    run.close();
+  });
+
   it('leaves pictures out at an even pace when decoding cannot keep up with playback', async () => {
     const film = new FakeFilm({ times: regular(1200), group: 300, room: 20, speed: 200 });
     const { shown, late } = await play(film, 1000, 1190);
