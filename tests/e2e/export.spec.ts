@@ -121,7 +121,7 @@ test('MP4: the same timeline, and what the monitor shows is what is exported', a
   const file = await finish(page, (name) => info.outputPath(name));
   expect(file).toMatch(/\.mp4$/);
   const facts = await probe(file);
-  expect(facts).toMatchObject({ video: { codec: 'h264', width: 640, height: 360, fps: '30/1', frames: 200, range: 'tv' }, audio: { channels: 2, sampleRate: 48000 } });
+  expect(facts).toMatchObject({ video: { codec: 'h264', width: 640, height: 360, fps: '30/1', frames: 200, range: 'tv' }, audio: { codec: 'aac', channels: 2, sampleRate: 48000 } });
   expect(Math.abs(facts.duration - 200 / 30)).toBeLessThan(0.05);
   await checkPictures(file);
   await checkSound(file);

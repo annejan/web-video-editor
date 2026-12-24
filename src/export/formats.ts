@@ -4,6 +4,7 @@ import {
   type OutputFormat, WavOutputFormat, WebMOutputFormat,
 } from 'mediabunny';
 import type { ExportCapabilities, ExportContainer, ExportOptions } from '../core/contracts';
+import { askBrowser } from './aac';
 
 type VideoCodec = NonNullable<ExportOptions['video']>['codec'];
 type AudioCodec = NonNullable<ExportOptions['audio']>['codec'];
@@ -76,6 +77,7 @@ export async function encodableSampleRate(codec: AudioCodec, preferred: number, 
   // Opus works at 48 kHz inside whatever goes in; anything else would only be resampled twice.
   const rates = codec === 'opus' ? [48000] : [preferred, 48000, 44100];
   for (const sampleRate of new Set(rates)) {
+    if (codec === 'aac') await askBrowser(2, sampleRate, bitrate);
     if (await canEncodeAudio(codec, { numberOfChannels: 2, sampleRate, bitrate })) return sampleRate;
   }
   return null;
