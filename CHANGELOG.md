@@ -26,6 +26,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- When the disk became full during an import or an export, Chrome could delete everything that the editor keeps in the
+  browser: projects, voice-overs and copies of files. Now nothing is lost.
 - Chrome refused to keep a copy of a file above 10 GB, even with enough room.
 
 ## [0.4.1] - 2026-12-24

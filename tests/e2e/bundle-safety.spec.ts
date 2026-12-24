@@ -175,14 +175,63 @@ test('two tabs that open the same bundle do not take each other’s files away',
   await there.close();
 });
 
+test('an import or an export for which the disk is too full costs nothing that was in the browser', async ({ editor, page, allowedErrors, baseURL }) => {
+  allowedErrors.push(/QuotaExceededError|storage is full|NotFoundError/i);
+  await editor.import('tone.wav');
+  await expect.poll(async () => Object.values(await stored(page))).toEqual([288_078]);
+  await editor.place('tone.wav', 2, 0);
+  await autosaved(page);
+  const before = { project: await editor.project(), media: await media(page), stored: await stored(page) };
+  await page.evaluate(() => {
+    navigator.storage.estimate = async () => ({ quota: 10 * 1024 ** 3, usage: 0 });
+    const { createWritable } = FileSystemFileHandle.prototype;
+    FileSystemFileHandle.prototype.createWritable = function noted(...args) {
+      document.body.dataset['written'] = 'by the page';
+      return createWritable.apply(this, args);
+    };
+  });
+  const cdp = await page.context().newCDPSession(page);
+  const { origin } = new URL(baseURL!);
+  const usage = await cdp.send('Storage.getUsageAndQuota', { origin });
+  await cdp.send('Storage.overrideQuotaForOrigin', { origin, quotaSize: usage.usage + 30_000 });
+
+  await page.getByRole('button', { name: 'Export', exact: true }).click();
+  const box = page.getByRole('dialog', { name: 'Export' });
+  await box.getByRole('combobox', { name: 'Format' }).selectOption({ label: 'WAV, sound only' });
+  await box.getByRole('button', { name: 'Export', exact: true }).click();
+  await expect(box).toContainText('The export did not succeed.');
+  await expect(box).toContainText('no storage space left');
+  await box.getByRole('button', { name: 'Back' }).click();
+  await page.keyboard.press('Escape');
+
+  await editor.import('rgb.mp4');
+  await expect(editor.messages).toContainText('No copy could be kept in this browser: there is not enough browser storage free');
+  // Chrome deletes all that the site has stored when the disk is full while a page writes. A worker is safe from that.
+  await expect(page.locator('body[data-written]')).toHaveCount(0);
+  await cdp.send('Storage.overrideQuotaForOrigin', { origin });
+  expect(await stored(page)).toEqual(before.stored);
+  await editor.menu('Edit', /^Undo/);
+  await autosaved(page);
+  await page.reload();
+  await expect(editor.timeline).toBeVisible();
+  expect(await editor.project()).toEqual(before.project);
+  expect(await media(page)).toEqual(before.media);
+});
+
 test('stopping leaves a file alone that is still being copied into the browser after its import', async ({ editor, page }, info) => {
   // The copy of the import stands still until this event.
   await page.evaluate(() => {
-    const { createWritable } = FileSystemFileHandle.prototype;
-    FileSystemFileHandle.prototype.createWritable = async function held(...args) {
-      FileSystemFileHandle.prototype.createWritable = createWritable;
-      await new Promise((resolve) => { window.addEventListener('go-on', resolve, { once: true }); });
-      return createWritable.apply(this, args);
+    const { stream } = Blob.prototype;
+    Blob.prototype.stream = function held() {
+      if (!(this instanceof File)) return stream.call(this);
+      Blob.prototype.stream = stream;
+      const gate = new Promise((resolve) => { window.addEventListener('go-on', resolve, { once: true }); });
+      return stream.call(this).pipeThrough(new TransformStream({
+        async transform(piece, out) {
+          await gate;
+          out.enqueue(piece);
+        },
+      }));
     };
   });
   await editor.import('tone.wav');

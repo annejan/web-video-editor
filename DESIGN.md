@@ -142,9 +142,11 @@ through `store.edit`.
   put on a stick or throw away. The records about the copies are written together when all of them are complete; until then
   they are left-over files, which the next start deletes. One tab at a time does this: a second one waits and then finds
   the files of the first.
-- A worker writes these copies in place (`src/media/delivery.worker.ts`). When the disk gets full while a page writes with
-  `createWritable`, Chrome makes room by deleting everything that the site has stored: all projects and voice-overs. For
-  what a worker writes it does not. Both were seen with a disk of 200 MB, the first also without any code of ours.
+- **Whatever goes into the browser's own storage is written in place by a worker** (`createFile` in
+  `src/media/delivery-file.ts`): copies of imported files, bundles, temporary files of an export. When the disk gets full
+  while a page writes there with `createWritable`, Chrome makes room by deleting everything that the site has stored: all
+  projects and voice-overs. For what a worker writes it does not, nor for a file that the user chose. Seen with a disk of
+  200 MB, also without any code of ours; `tests/e2e/bundle-safety.spec.ts` watches that no page does it again.
 - Nothing that is in the browser already is replaced by a bundle:
 
   | In this browser | What happens |
@@ -193,8 +195,8 @@ through `store.edit`.
   slow there. The number of packets is compared with the number of pictures, because encoders for real time may leave some out;
   then it is done again without haste.
 - **Making.** `proxy.worker.ts` decodes, draws, encodes and writes. A Web Lock lets one tab at a time do that. It waits
-  while a player, recorder or exporter in any tab has claimed priority (`src/core/priority.ts`), and while pictures are
-  being searched, and goes on after a second of calm. The worker looks for claims itself, next to the page: the timers of
+  while a player, recorder, exporter or bundle in any tab has claimed priority (`src/core/priority.ts`), and while pictures
+  are being searched, and goes on after a second of calm. The worker looks for claims itself, next to the page: the timers of
   a page that has been hidden for five minutes run once a minute, and it went on for most of a minute while another tab
   played.
 - **Whole and right, or not at all.** If the graphics card fails, pictures drawn since then may be black, also when the
