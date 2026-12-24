@@ -37,6 +37,8 @@ export class Transport {
   private lastTick = 0;
   private lastDrawn: number | null = null;
   private lastRequested: number | null = null;
+  /** Playback does not stop at the last clip. */
+  private endless = false;
 
   constructor(
     private readonly media: TransportMedia,
@@ -73,6 +75,15 @@ export class Transport {
     this.audio.setVolume(volume);
   }
 
+  setRecording(mode: { silent: boolean } | null): void {
+    this.endless = mode !== null;
+    this.audio.setSilent(mode?.silent ?? false);
+  }
+
+  position(): number | null {
+    return this.clock?.now() ?? null;
+  }
+
   levels(): [number, number] {
     return this.audio.levels();
   }
@@ -98,7 +109,7 @@ export class Transport {
 
   async play(rate = 1): Promise<void> {
     if (!Number.isFinite(rate) || rate === 0) return this.pause();
-    const last = projectDuration(this.project) - 1;
+    const last = this.endless ? Infinity : projectDuration(this.project) - 1;
     if (last < 0) return;
     if (this.state.playing && this.state.rate === rate) return;
     const { fps } = this.project.settings;
@@ -220,7 +231,7 @@ export class Transport {
     const { fps } = this.project.settings;
     const duration = projectDuration(this.project);
     const position = (this.clock.now() * fps.num) / fps.den;
-    if (rate > 0 && position >= duration) return this.stopAt(Math.max(0, duration - 1));
+    if (rate > 0 && position >= duration && !this.endless) return this.stopAt(Math.max(0, duration - 1));
     if (rate < 0 && position <= 0) return this.stopAt(0);
     // Never against the direction of play: the time source is corrected now and then, by the sound device for example.
     const { frame: shown } = this.state;

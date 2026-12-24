@@ -50,6 +50,7 @@ export class AudioPlayback {
   private bus: GainNode | null = null;
   private mix: Mix | null = null;
   private volume = 1;
+  private silent = false;
   private voices = new Map<string, Voice>();
   private readonly stretched = new BlockCache();
   /** context sample = timeline sample + shift */
@@ -150,7 +151,13 @@ export class AudioPlayback {
 
   setVolume(volume: number): void {
     this.volume = volume;
-    if (this.monitor && this.ctx) this.monitor.gain.setTargetAtTime(volume, this.ctx.currentTime, 0.01);
+    this.applyVolume();
+  }
+
+  /** Nothing is heard, whatever the volume. The clock and the meters go on. */
+  setSilent(silent: boolean): void {
+    this.silent = silent;
+    this.applyVolume();
   }
 
   /** Peaks of the mix, before the monitor volume. */
@@ -198,7 +205,7 @@ export class AudioPlayback {
   private createBus(ctx: AudioContext): GainNode {
     if (!this.monitor) {
       this.monitor = ctx.createGain();
-      this.monitor.gain.value = this.volume;
+      this.monitor.gain.value = this.silent ? 0 : this.volume;
       this.monitor.connect(ctx.destination);
     }
     const bus = ctx.createGain();
@@ -212,6 +219,10 @@ export class AudioPlayback {
     bus.connect(splitter);
     bus.connect(this.monitor);
     return bus;
+  }
+
+  private applyVolume(): void {
+    if (this.monitor && this.ctx) this.monitor.gain.setTargetAtTime(this.silent ? 0 : this.volume, this.ctx.currentTime, 0.01);
   }
 
   private applyTrackVolumes(glide: boolean): void {

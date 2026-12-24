@@ -59,7 +59,7 @@ export async function checkFile(asset: Asset, file: File): Promise<boolean> {
   }
 }
 
-async function probe(file: File): Promise<Asset> {
+export async function probe(file: File): Promise<Asset> {
   if (file.size === 0) throw new MediaError('The file is empty.');
   if (looksLikeImage(file)) return probeImage(file);
   let media: OpenMedia;

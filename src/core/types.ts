@@ -48,6 +48,8 @@ export interface Asset {
   size: number;
   lastModified: number;
   mime: string;
+  /** Made with the editor's own recorder: until the user saves it, there is no other copy than the one in the browser. */
+  recorded?: boolean;
   /** Seconds. 0 for images. */
   duration: number;
   video?: {

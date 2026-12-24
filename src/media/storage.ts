@@ -65,6 +65,31 @@ export async function rememberFile(assetId: Id, file: File, handle: FileSystemFi
   }
 }
 
+type MovableHandle = FileSystemFileHandle & { move?(folder: FileSystemDirectoryHandle, name: string): Promise<void> };
+
+/**
+ * Makes a file that is already in the browser's own file system the copy for an asset, without copying it. Null when
+ * the browser cannot do that.
+ */
+export async function adoptFile(assetId: Id, file: File, stored: FileSystemFileHandle): Promise<File | null> {
+  void askForPersistence();
+  const { move } = stored as MovableHandle;
+  const folder = move ? await mediaFolder(true) : null;
+  if (!move || !folder) return null;
+  const record: StoredFile = { ...describe(assetId, file), kind: 'copy', type: file.type };
+  // Until the record is there, a file in this folder counts as left over.
+  await idbPut(STORE, assetId, record);
+  try {
+    await move.call(stored, folder, assetId);
+    const adopted = await openStoredCopy(record);
+    if (adopted) return adopted;
+    throw new MediaError('The recording could not be read back.');
+  } catch (error) {
+    await idbDelete(STORE, assetId);
+    throw error;
+  }
+}
+
 export async function openStoredCopy(record: StoredFile & { kind: 'copy' }): Promise<File | null> {
   const folder = await mediaFolder(false);
   if (!folder) return null;

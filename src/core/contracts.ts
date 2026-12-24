@@ -224,6 +224,14 @@ export interface Waveform {
 export interface MediaService {
   /** Never rejects for one bad file: it is reported in `errors`. */
   importFiles(items: ImportItem[], onProgress?: (done: number, total: number) => void): Promise<{ assets: Asset[]; errors: { name: string; message: string }[] }>;
+  /**
+   * Takes over a recording that the editor made. `stored` is its file in the browser's own file system, which is moved
+   * rather than copied. Rejects when it cannot be read. When there is no room for it, the asset has a problem() and
+   * goes on using `file`, which must then stay where it is.
+   */
+  addRecording(file: File, stored: FileSystemFileHandle | null): Promise<Asset>;
+  /** The file behind an asset, to save a copy of it. Null if it is not there. */
+  file(assetId: Id): Promise<File | null>;
   /** Opens the native picker where available, else an <input type=file>. Empty if cancelled. */
   pickFiles(): Promise<ImportItem[]>;
   /** From a drop event. Call synchronously in the handler. */
@@ -336,6 +344,13 @@ export interface Player {
    */
   preview(change: ((p: Project) => Project) | null): Promise<void>;
   getState(): PlayerState;
+  /** Timeline seconds that are heard and seen at this moment, finer than the frame. Null while nothing plays. */
+  position(): number | null;
+  /**
+   * For recording along with the project: until it is called with null, playback goes on past the last clip, also of an
+   * empty timeline, and gives no sound if `silent`.
+   */
+  setRecording(mode: { silent: boolean } | null): void;
   subscribe(fn: () => void): () => void;
   /** Current output peaks 0..1, for the meters. */
   levels(): [number, number];
