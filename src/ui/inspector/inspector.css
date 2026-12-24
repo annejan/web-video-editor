@@ -18,6 +18,9 @@
 .param.is-animated .param-key { color: var(--link); }
 .param.is-animated .param-label { color: var(--link); }
 
+.param-group { display: flex; align-items: center; gap: 5px; height: 24px; margin-left: -3px; padding: 0 6px 0 3px; border: 0; border-radius: var(--radius); background: none; color: var(--soft); }
+.param-group:hover { color: var(--text); }
+
 .keyframes { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 3px; padding: 1px 0 6px; }
 .keyframes .icon-button { width: 20px; height: 20px; }
 .keyframes .hint { flex-basis: 100%; }

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { type ReactNode, useState } from 'react';
 import { effectDef, EFFECT_DEFS, type EffectParamDef } from '../../core/effect-defs';
 import { ops } from '../../core/ops';
 import { store } from '../../core/store';
@@ -10,6 +10,8 @@ import { attempt } from '../components/ui-state';
 import { Icon } from '../icons';
 import { player } from '../services';
 import { AnimatedField } from './AnimatedField';
+import { CurveEditor } from './CurveEditor';
+import { LutField } from './LutField';
 import { Section } from './Section';
 import { effectTarget } from './targets';
 
@@ -57,6 +59,11 @@ function Effect({ clip, effect, index, count }: { clip: Clip; effect: EffectInst
   const setColour = (key: string, value: string, coalesce: boolean) => change(
     `${name}: colour`, (e) => ({ ...e, colors: { ...e.colors, [key]: value } }), coalesce ? `colour:${effect.id}:${key}` : undefined,
   );
+  const param = (p: EffectParamDef) => (
+    <AnimatedField key={p.key} label={p.label} clip={clip} target={effectTarget(effect.id, p.key, p.default)}
+      min={p.min} max={p.max} step={p.step} unit={p.unit} defaultValue={p.default} />
+  );
+  const groups = new Set(def?.params.flatMap((p) => p.group ?? []));
   const move = (to: number) => store.edit('Reorder effects', (p) => ops.moveEffect(p, clip.id, effect.id, to));
 
   return (
@@ -77,16 +84,35 @@ function Effect({ clip, effect, index, count }: { clip: Clip; effect: EffectInst
           <PickColour clip={clip} index={index} onPick={(v) => setColour(c.key, v, false)} />
         </Row>
       ))}
-      {def?.params.map((p) => (isSwitch(p) ? (
+      {def?.curves && <CurveEditor clipId={clip.id} effect={effect} defs={def.curves} />}
+      {def?.lut && <LutField clipId={clip.id} effect={effect} />}
+      {def?.params.filter((p) => !p.group).map((p) => (isSwitch(p) ? (
         <Row key={p.key} label="">
           <Check label={p.label} checked={(effect.params[p.key]?.value ?? p.default) > (p.min + p.max) / 2}
             onChange={(on) => change(name, (e) => ({ ...e, params: { ...e.params, [p.key]: { value: on ? p.max : p.min, keyframes: [] } } }))} />
         </Row>
-      ) : (
-        <AnimatedField key={p.key} label={p.label} clip={clip} target={effectTarget(effect.id, p.key, p.default)}
-          min={p.min} max={p.max} step={p.step} unit={p.unit} defaultValue={p.default} />
-      )))}
+      ) : param(p)))}
+      {[...groups].map((group) => {
+        const members = def!.params.filter((p) => p.group === group);
+        return <ParamGroup key={group} name={group} effect={effect} params={members}>{members.map(param)}</ParamGroup>;
+      })}
     </div>
+  );
+}
+
+/** Parameters that most people leave alone. Open from the start when one of them is in use. */
+function ParamGroup({ name, effect, params, children }: { name: string; effect: EffectInstance; params: EffectParamDef[]; children: ReactNode }) {
+  const [open, setOpen] = useState(() => params.some(({ key, default: value }) => {
+    const now = effect.params[key];
+    return now !== undefined && (now.keyframes.length > 0 || now.value !== value);
+  }));
+  return (
+    <>
+      <button type="button" className="param-group" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <Icon name={open ? 'down' : 'right'} size={12} /> {name}
+      </button>
+      {open && children}
+    </>
   );
 }
 

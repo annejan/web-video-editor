@@ -1,0 +1,23 @@
+.curves { padding-top: 2px; }
+.curve-tabs { display: flex; gap: 1px; margin-bottom: 6px; }
+.curve-tabs button { flex: 1; min-width: 0; height: 22px; padding: 0 2px; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--soft); font-size: 12px; white-space: nowrap; }
+.curve-tabs button:hover { background: #2b2f3b; color: var(--text); }
+.curve-tabs button[aria-pressed=true] { border-color: currentcolor; background: var(--raised); color: var(--text); }
+.curve-master { --curve: #e4e7ee; }
+.curve-red { --curve: #ff7676; }
+.curve-green { --curve: #6fdc8c; }
+.curve-blue { --curve: #7fa9ff; }
+.curve-tabs button[aria-pressed=true] { border-color: var(--curve); }
+/* The points at the ends stick out by half their size. */
+.curve-square { position: relative; height: 180px; margin: 0 6px 8px; background: #08090c; box-shadow: 0 0 0 1px var(--line); cursor: crosshair; touch-action: none; }
+.curve-square svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.curve-grid { fill: none; stroke: #2a2d38; stroke-width: 1; vector-effect: non-scaling-stroke; }
+.curve-line { fill: none; stroke: var(--curve); stroke-width: 1.8; vector-effect: non-scaling-stroke; }
+.curve-line.is-behind { stroke-width: 1; opacity: 0.4; }
+.curve-point { position: absolute; width: 14px; height: 14px; margin: -7px; padding: 0; border: 3px solid transparent; border-radius: 50%; background: #dfe2ea padding-box; cursor: move; touch-action: none; }
+.curve-point:hover { background-color: #fff; }
+.curve-point[aria-pressed=true] { background-color: var(--accent); }
+.curve-values { display: flex; align-items: center; gap: 6px; }
+.curve-values .number-field { width: 52px; height: 22px; }
+.curve-arrow { color: var(--soft); }
+.curve-buttons { display: flex; margin-left: auto; }
