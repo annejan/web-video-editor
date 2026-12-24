@@ -55,6 +55,7 @@ describe('reading .cube files', () => {
     ['{"a": 1}', 'not a colour look-up table'],
     ['0 0 0\n1 1 1', 'size of the table is missing'],
     ['LUT_3D_SIZE 2\n0 0 0', 'should have 8 lines of values, but the file has 1. It may have been cut off.'],
+    ['LUT_3D_SIZE 2\n0 0 0\n1 0 0\n0 0.', 'should have 8 lines of values, but the file has 3. It may have been cut off.'],
     [`${cube()}\n1 1 1`, 'should have 8 lines of values, but the file has 9.'],
     ['LUT_3D_SIZE 2', 'has 0'],
     ['LUT_3D_SIZE 129\n0 0 0', 'has 129 points along each side. The most that can be used is 65.'],

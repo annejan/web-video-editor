@@ -69,7 +69,8 @@ export function parseCube(text: string, fileName: string): Lut {
   let values: Float64Array | null = null;
   let filled = 0;
   let place = 0;
-  for (const raw of text.replace(/^\ufeff/, '').split(/\r\n|\n|\r/)) {
+  const lines = text.replace(/^\ufeff/, '').trimEnd().split(/\r\n|\n|\r/);
+  for (const raw of lines) {
     place++;
     const line = raw.trim();
     if (line === '' || line.startsWith('#')) continue;
@@ -83,7 +84,9 @@ export function parseCube(text: string, fileName: string): Lut {
     }
     const points = lutPoints(header as Header);
     values ??= new Float64Array(points * 3);
-    const colour = triple(line.split(/\s+/), place);
+    // The last line of a file that was cut off is often half a line. That it is too short is what counts then.
+    const cutOff = place === lines.length && filled + 3 < values.length;
+    const colour = cutOff ? [] : triple(line.split(/\s+/), place);
     if (filled < values.length) values.set(colour, filled);
     filled += 3;
   }
