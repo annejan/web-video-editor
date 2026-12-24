@@ -1,3 +1,4 @@
+import { writeFile } from 'node:fs/promises';
 import { expect, test as base } from '@playwright/test';
 import { Firefox } from './browser';
 import { Editor } from './editor';
@@ -53,7 +54,9 @@ export const test = base.extend<Fixtures & { open: () => Promise<Editor> }, { fi
       return editor;
     });
     if (info.status !== info.expectedStatus) {
-      for (const tab of tabs) await info.attach('screen', { body: await tab.screenshot(), contentType: 'image/png' }).catch(() => {});
+      for (const [i, tab] of tabs.entries()) {
+        await tab.screenshot().then((png) => writeFile(info.outputPath(`screen-${i + 1}.png`), png)).catch(() => {});
+      }
     }
     for (const fn of stop) fn();
     await firefox.send('browser.removeUserContext', { userContext });

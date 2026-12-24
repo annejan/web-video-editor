@@ -58,11 +58,12 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg pulseaudio
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg pulseaudio xvfb xauth libegl1 libgl1 libgl1-mesa-dri
       # Sound needs a device to be played to. Without a real one PulseAudio makes one that throws it away.
       - run: pulseaudio --start --exit-idle-time=-1
       - run: firefox --version
-      - run: npm run test:firefox -- --workers=1
+      # Without a display there is no WebGL, not even headless.
+      - run: xvfb-run -a npm run test:firefox -- --workers=1
       - uses: actions/upload-artifact@v4
         if: failure()
         with:

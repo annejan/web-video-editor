@@ -33,6 +33,7 @@ The keyboard shortcuts follow Kdenlive. You find them under Help.
 - Chrome on Linux cannot encode AAC. An MP4 file made there has Opus sound, which QuickTime and some televisions do not play.
 - Firefox on Linux cannot encode H.264 or AAC. An MP4 file made there has VP9 picture and Opus sound, and an export in
   1080p can run at a few pictures per second. It cannot decode H.265, nor H.264 with 10 bits or 4:2:2 colour.
+- Firefox shows small VP9 video slightly off colour if it has transparency or 10 bits and does not name its colour space.
 - Firefox on Linux cannot be asked how late sound is heard without the risk that it hangs. With Bluetooth headphones the
   picture may therefore run a little ahead of the sound there while you play. The export is not affected.
 - Firefox has no way to list the fonts on your computer, so titles offer a list of common ones there.
@@ -53,6 +54,8 @@ npm run test:e2e    # drives the real interface in Chrome and checks exports wit
 npm run test:firefox  # tries the main functions in the installed Firefox, or the one that $FIREFOX names
 npm run build       # makes dist/
 ```
+
+Firefox gives no WebGL without a display, not even headless: on a server, put `xvfb-run -a` before its suite.
 
 [DESIGN.md](DESIGN.md) explains how the code is organised and the rules it keeps.
 
