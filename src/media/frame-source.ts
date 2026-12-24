@@ -12,6 +12,10 @@ import { TIME_TOLERANCE, VideoStream } from './video-stream';
 const MAX_DAMAGED_KEYS = 20;
 /** Failed attempts at one picture before the last resort. */
 const MAX_FAILURES = 3;
+/** Seconds before a picture that only decodes on its own that are treated the same way when playing backwards. */
+const FRAGILE_BEFORE = 0.4;
+/** The start of a damaged stretch is looked for to within this many seconds: less than a picture lasts. */
+const DAMAGE_PRECISION = 0.01;
 
 type Request = Parameters<FrameSource['get']>[0];
 
@@ -148,7 +152,9 @@ class KeyedStream {
         }
         if (!fragile) return await stream.frameAt(time, job.hurry, job.pace);
         const frame = await stream.exactFrameAt(time);
-        if (failures > 0) this.fragile = { from: target, to: await nextKeyFrame(media, target) };
+        if (failures > 0) {
+          this.fragile = { from: isBackwards(job) ? target - FRAGILE_BEFORE : target, to: await nextKeyFrame(media, target) };
+        }
         return frame;
       } catch (error) {
         if (this.closed) return null;
@@ -162,7 +168,9 @@ class KeyedStream {
         } else if (fragile) {
           console.warn(`Decoding failed at ${formatTime(job.time)}.`, error);
           // It is not tried again for each picture up to the next key frame. What comes before is still attempted.
-          reportDamage(job.assetId, { stream: 'picture', from: target, to: await nextReadable(media, stream, target) });
+          const to = await nextReadable(media, stream, target);
+          const from = isBackwards(job) ? await firstUnreadable(media, stream, target) : target;
+          reportDamage(job.assetId, { stream: 'picture', from, to });
           return null;
         } else if (!job.resolve) {
           return null;
@@ -206,6 +214,31 @@ class KeyedStream {
     this.picture = null;
     this.fragile = null;
   }
+}
+
+const isBackwards = (job: Job): boolean => job.pace !== undefined && job.pace.step < 0;
+
+/**
+ * Source time at which the damage around `target` starts. When playing backwards it is come upon at its end, and each
+ * picture in it would be tried in turn.
+ */
+async function firstUnreadable(media: OpenMedia, stream: VideoStream, target: number): Promise<number> {
+  const key = await media.video?.packets.getKeyPacket(target + media.origin, { metadataOnly: true }).catch(() => null);
+  if (!key) return target;
+  let good = key.timestamp - media.origin;
+  let bad = target;
+  let time = good;
+  while (bad - good > DAMAGE_PRECISION) {
+    try {
+      await stream.exactFrameAt(time + media.origin);
+      good = time;
+    } catch {
+      if (time === good) return good;
+      bad = time;
+    }
+    time = (good + bad) / 2;
+  }
+  return bad;
 }
 
 /** Source time of the first key frame after `target` that can be decoded, so that one spot is reported in one piece. */
