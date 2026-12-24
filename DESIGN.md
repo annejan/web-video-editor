@@ -31,6 +31,7 @@ never leaves the user's computer.
 | `src/audio` | the mix as a Web Audio graph, the same for preview and export |
 | `src/playback` | clock and transport for the project and clip monitors |
 | `src/export` | renders the timeline to a file |
+| `src/export/aac` | AAC-LC encoder in a worker, for browsers without one |
 | `src/persist` | autosave, project list, project files |
 | `src/ui` | React interface |
 
@@ -43,4 +44,8 @@ through `store.edit`.
 - Preview and export share `evaluateScene`, the compositor and the audio graph, so what you see is what you get.
 - The audio clock is the master during playback; pictures are dropped when decoding cannot keep up.
 - Export is frame-exact and not tied to real time.
+- AAC: the browser's own encoder where it takes the settings, else ours, registered with mediabunny. It is written from
+  ISO/IEC 14496-3 and copies no other encoder, because those have other licences. For each packet it works out the noise
+  that is masked, then searches for the evenest quality that fits the bit reservoir. The first packet comes 1024 samples
+  before the sound; its negative time becomes an edit list, which keeps the sound in time to the sample.
 - Text, comments and interface are in plain British English.

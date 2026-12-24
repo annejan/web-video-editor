@@ -15,7 +15,8 @@ It is made to be hosted at <https://vidr.nl/editor/>.
   colour correction, blur and chroma key, and 10 transitions.
 - **Sound:** volume and pan with keyframes, fades, equaliser, filters and compressor, waveforms and level meters.
 - **Import:** MP4, MOV, WebM, MKV, MP3, WAV, Ogg, FLAC and the usual picture formats, as far as your browser can decode them.
-- **Export:** MP4, WebM, MOV, MKV or sound only, encoded by your browser and written straight to a file.
+- **Export:** MP4, WebM, MOV, MKV or sound only, encoded in your browser and written straight to a file. MP4 and MOV have AAC
+  sound in every browser: the editor brings its own encoder for browsers without one.
 - **Projects:** saved in the browser as you work, and to a small project file when you want one.
 
 The keyboard shortcuts follow Kdenlive. You find them under Help.
@@ -30,7 +31,8 @@ The keyboard shortcuts follow Kdenlive. You find them under Help.
 
 ## Known limits
 
-- Chrome on Linux cannot encode AAC. An MP4 file made there has Opus sound, which QuickTime and some televisions do not play.
+- The editor's own AAC encoder, used in Chrome on Linux and in Firefox, leaves out the highest tones at low bitrates:
+  above 15.5 kHz at 96 kbit/s and above 17 kHz at 128 kbit/s in stereo.
 - A change of speed also changes the pitch of the sound.
 - A project can be open in one tab at a time. A second tab starts with a new project.
 - Playback can drop pictures, and the timeline can stall for a moment in very large projects. The export is not affected.
