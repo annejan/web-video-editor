@@ -37,6 +37,7 @@ never leaves the user's computer.
 | `src/scopes` | waveform, vectorscope and histogram of a picture, in a worker |
 | `src/audio` | the mix as a Web Audio graph, the same for preview and export |
 | `src/playback` | clock and transport for the project and clip monitors |
+| `src/proxy` | makes small copies of heavy videos in a worker, one at a time |
 | `src/record` | microphone, the file of a recording as it is made, its place on the timeline |
 | `src/export` | renders the timeline to a file |
 | `src/export/aac` | AAC-LC encoder in a worker, for browsers without one |
@@ -122,6 +123,42 @@ through `store.edit`.
   its. The tests compare with `ebur128` for loudness; `loudnorm` resamples first and reads up to some tenths less.
 - Normalising an export is one gain for the whole mix, from a first pass over the sound. It never limits or compresses:
   if the peaks are in the way, it stays softer and says so.
+
+### Proxies
+
+- A proxy is a copy of a video with every picture a key frame and at most 960 pixels on the long side. Any picture then
+  costs one small picture to decode: forwards, backwards or after a jump. Measured on a laptop, 4K with a key frame every
+  250 pictures, before and after: 239 of 446 pictures dropped when reversed, and none; 0.55 s to a picture after a jump, and
+  0.005 s.
+- **Only a preview gets one.** `FrameSource.get()` reads the original unless the request says `preview`, and only
+  `src/playback/picture.ts` says that. So exports, thumbnails and whatever comes later use the original without having to
+  think of it. Sound never comes from a proxy, which has none.
+- **When.** In playback, while scrubbing and right after a jump the monitors use the proxy, at every quality. When the
+  picture has been still for half a second, the original is fetched and drawn in its place, all layers at once. An original
+  that is there already is used first, so that a picture stays sharp while a slider moves. The scopes measure what is
+  drawn: the proxy in motion, the original at rest.
+- **The same picture.** The proxy keeps the time stamps of the container to the last bit: its MP4 has a multiple of the
+  original's ticks per second. So `VideoStream` finds the same picture for a source time in both, also with a variable
+  frame rate or a file that starts late. The pictures go through the preview's compositor, which turns them upright and
+  makes pixels square, and through the exporter's colour conversion. The frame source then says that they have the size
+  of the original (`OpenMedia.standsFor`), so nothing moves when the two change places. Without a graphics card Chrome
+  makes strong blues up to 6 levels too dark each time that it converts a picture, and with a proxy that is twice.
+- What cannot be the same gets no proxy: transparency, pictures that change size, damaged files.
+- **Codec.** H.264, else VP8, else VP9: the first that this browser can encode and decode. Chrome encodes H.264 at 260
+  pictures per second in this size. Firefox on Linux says that it can but fails, and makes 120 pictures of VP8. AV1 is too
+  slow there. The number of packets is compared with the number of pictures, because encoders for real time may leave some out;
+  then it is done again without haste.
+- **Making.** `proxy.worker.ts` decodes, draws, encodes and writes. A Web Lock lets one tab at a time do that. It
+  waits while a player, recorder or exporter in any tab has claimed priority (`src/core/priority.ts`), and while pictures
+  are being searched, and goes on after a second of calm.
+- **Storage.** `proxies/` in OPFS has a video and a note for each asset. The note is written last, with the size, the date
+  and a digest of three samples of the original. A video without a note was cut short, and is deleted ten seconds after the next
+  start; one with a note that does not fit the asset's file is deleted when that file is attached. The document knows
+  nothing of proxies, and the switch in the View menu belongs to the browser. Other tabs hear of changes over a
+  `BroadcastChannel`.
+- **Heavy** is measured: the worker decodes up to 160 pictures of each new file of 720p or more, for half a second at most.
+  The file is heavy if playing takes more than 0.3 of the decoder's time, or decoding from a key frame to a picture more
+  than 0.4 s on average. Telephone films in 1080p stay below both.
 
 ### What happens to subtitles when clips move
 
