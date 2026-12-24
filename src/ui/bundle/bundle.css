@@ -1,0 +1,13 @@
+.bundle-choice { display: flex; flex-direction: column; gap: 5px; margin: 12px 0; }
+.bundle-choice legend { margin-bottom: 5px; padding: 0; color: var(--soft); }
+.bundle-note { margin-top: 12px; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--raised); }
+.bundle-note p { display: flex; align-items: center; gap: 6px; }
+.bundle-note .icon { flex: none; color: var(--warn); }
+.bundle-note ul { max-height: 112px; margin: 4px 0 0; padding-left: 22px; overflow: auto; }
+.bundle-note li { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bundle-note .button { margin-top: 8px; }
+
+.bundle-progress progress { margin-bottom: 8px; }
+.export-progress.bundle-progress dl { grid-template-columns: minmax(0, 1fr); }
+.bundle-progress dl div { gap: 16px; }
+.bundle-progress dd { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

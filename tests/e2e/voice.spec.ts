@@ -389,8 +389,12 @@ test('a project with a recording can go to another computer', async ({ page, bro
   const projectFile = info.outputPath('project.vidr.json');
   await (await saving).saveAs(projectFile);
   await expect(editor.messages).toContainText('The project file does not contain the voice-over.');
+  // The better way is offered; the recording can also be saved on its own.
+  await editor.messages.getByRole('button', { name: 'Save with all files…' }).click();
+  await expect(page.getByRole('dialog', { name: 'Save with all files' })).toBeVisible();
+  await page.keyboard.press('Escape');
   const second = page.waitForEvent('download');
-  await editor.messages.getByRole('button', { name: 'Save recording' }).click();
+  await editor.menu('Project', 'Save recordings…');
   const download = await second;
   expect(download.suggestedFilename()).toBe(clip!.name);
   const sound = info.outputPath(clip!.name);

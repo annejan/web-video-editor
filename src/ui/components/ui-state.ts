@@ -4,7 +4,7 @@ import { readStored, writeStored } from './stored';
 
 /** State of the interface itself. Not part of the project, not undoable, and gone after a reload unless it says otherwise. */
 
-export type DialogName = 'export' | 'projects' | 'settings' | 'shortcuts' | 'about' | 'duck';
+export type DialogName = 'export' | 'projects' | 'settings' | 'shortcuts' | 'about' | 'duck' | 'bundle';
 
 export interface Toast {
   id: number;
@@ -19,6 +19,14 @@ export interface Question {
   title: string;
   text: string;
   answers: { label: string; run: () => void }[];
+}
+
+/** A project with all its files that is being opened. */
+export interface Opening {
+  name: string;
+  /** Null until the first file is read. */
+  progress: { phase: 'comparing' | 'copying'; name: string; done: number; total: number } | null;
+  cancel: () => void;
 }
 
 export interface UiState {
@@ -47,13 +55,14 @@ export interface UiState {
   voiceOver: boolean;
   /** Share of the loudness measurement that is done, 0..1. Null when none is going on. */
   measuring: number | null;
+  opening: Opening | null;
 }
 
 let state: UiState = {
   dialog: null, question: null, toasts: [], range: { in: null, out: null }, binSelection: [], importing: null, titleToEdit: null,
   subtitleRow: false, subtitleList: false, subtitleToEdit: null, subtitleStyle: false,
   scopes: readStored('scopes.open', false, (v) => typeof v === 'boolean'),
-  voiceOver: false, measuring: null,
+  voiceOver: false, measuring: null, opening: null,
 };
 const listeners = new Set<() => void>();
 

@@ -1,3 +1,4 @@
+import { isBundle } from '../../bundle';
 import { newId } from '../../core/factory';
 import { ops } from '../../core/ops';
 import { store } from '../../core/store';
@@ -7,6 +8,7 @@ import {
   claimProject, DamagedProjectError, fromFile, openProject, ProjectBusyError, releaseProject, sameProject, storedFile, toFile, unsavedProjects,
 } from '../../persist';
 import { download } from '../components/download';
+import { openBundle } from '../bundle/open';
 import { attempt, isAbort, toast, toastError, ui } from '../components/ui-state';
 import { clipPlayer, player } from '../services';
 import { recorder } from '../voice/recorder';
@@ -32,7 +34,7 @@ export function load(project: Project): void {
 }
 
 /** Goes on to another project. Asks first when the open one could not be stored; otherwise nothing is lost. */
-function leaving(go: () => void): void {
+export function leaving(go: () => void): void {
   if (recorder.busy) {
     toast('Stop the recording first.', 'error');
     return;
@@ -81,7 +83,7 @@ export function reportDamaged(error: DamagedProjectError): void {
 export function openFromFile(): void {
   const input = document.createElement('input');
   input.type = 'file';
-  input.accept = '.json,application/json';
+  input.accept = '.json,application/json,.zip,application/zip';
   input.addEventListener('change', () => {
     const file = input.files?.[0];
     if (file) openProjectFile(file);
@@ -89,29 +91,38 @@ export function openFromFile(): void {
   input.click();
 }
 
-export const openProjectFile = (file: File): void => attempt(`${file.name} could not be opened.`, async () => {
+export const openProjectFile = (file: File): void => (isBundle(file) ? openBundle(file) : openPlainFile(file));
+
+const openPlainFile = (file: File): void => attempt(`${file.name} could not be opened.`, async () => {
   const project = await fromFile(file);
   leaving(() => attempt(`${file.name} could not be opened.`, async () => {
-    const known = await knownVersion(project.id);
-    if (known && known === store.getState().project && sameProject(known, project)) {
-      toast(`${project.name} is open already.`);
-      return;
-    }
-    // The browser may have a newer version, or another tab may have it open. Saving must not replace that one.
-    if ((known === null || (known && sameProject(known, project))) && await claimProject(project.id)) {
-      load(project);
-      toast(`Opened ${project.name}.`);
-      return;
-    }
-    load({ ...project, id: newId(), name: `${project.name.replace(COPY, '')}${COPY}` });
-    toast(`Opened ${project.name} as a copy, because this browser has another version of it. Both are under Open project.`);
+    if (isOpen(project)) toast(`${project.name} is open already.`);
+    else await enter(project);
   }));
 });
+
+export function isOpen(project: Project): boolean {
+  const open = store.getState().project;
+  return open.id === project.id && sameProject(open, project);
+}
+
+/** Opens a project that came from a file. */
+export async function enter(project: Project): Promise<void> {
+  const known = await knownVersion(project.id);
+  // The browser may have a newer version, or another tab may have it open. Saving must not replace that one.
+  if ((known === null || (known && sameProject(known, project))) && await claimProject(project.id)) {
+    load(project);
+    toast(`Opened ${project.name}.`);
+    return;
+  }
+  load({ ...project, id: newId(), name: `${project.name.replace(COPY, '')}${COPY}` });
+  toast(`Opened ${project.name} as a copy, because this browser has another version of it. Both are under Open project.`);
+}
 
 const COPY = ' (from file)';
 
 /** This browser's version of a project; null if there is none, undefined if it cannot be read. */
-async function knownVersion(id: Id): Promise<Project | null | undefined> {
+export async function knownVersion(id: Id): Promise<Project | null | undefined> {
   const { project } = store.getState();
   if (project.id === id) return project;
   try {
@@ -122,7 +133,8 @@ async function knownVersion(id: Id): Promise<Project | null | undefined> {
   }
 }
 
-export const isProjectFile = (file: File): boolean => /\.vidr\.json$/i.test(file.name);
+/** No media come as a ZIP file, so each of those is taken for a project with its files. */
+export const isProjectFile = (file: File): boolean => /\.vidr\.json$/i.test(file.name) || isBundle(file);
 
 /** Asks for a place the first time and writes to the same file after that. */
 export const saveToFile = (): void => saveProject(store.getState().project);

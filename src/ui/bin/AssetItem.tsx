@@ -17,7 +17,7 @@ interface AssetItemProps {
   onMenu: (id: Id, at: { x: number; y: number }) => void;
 }
 
-const RECORDING_MISSING = 'This voice-over is in the browser that it was recorded with. Choose “Save recordings” in the Project menu there, and “Find this file” here.';
+const RECORDING_MISSING = 'This voice-over is in the browser that it was recorded with. Choose “Save with all files” in the Project menu there, and open that file here.';
 
 function facts(asset: Asset): string[] {
   const list: string[] = [];

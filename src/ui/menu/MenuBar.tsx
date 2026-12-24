@@ -56,6 +56,7 @@ export function MenuBar() {
       'separator',
       item('save', 'Save to file'),
       { label: 'Save to file as…', run: saveToFileAs },
+      { label: 'Save with all files…', run: () => openDialog('bundle') },
       { label: 'Save recordings…', disabled: recordings === 0, run: () => saveRecordings() },
       'separator',
       { label: 'Import media…', run: pickAndImport },
