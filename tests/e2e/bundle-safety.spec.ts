@@ -176,7 +176,7 @@ test('two tabs that open the same bundle do not take each other’s files away',
 });
 
 test('an import or an export for which the disk is too full costs nothing that was in the browser', async ({ editor, page, allowedErrors, baseURL }) => {
-  allowedErrors.push(/QuotaExceededError|storage is full|NotFoundError/i);
+  allowedErrors.push(/Export failed ExportError: The browser has no storage space left/);
   await editor.import('tone.wav');
   await expect.poll(async () => Object.values(await stored(page))).toEqual([288_078]);
   await editor.place('tone.wav', 2, 0);
@@ -205,7 +205,7 @@ test('an import or an export for which the disk is too full costs nothing that w
   await page.keyboard.press('Escape');
 
   await editor.import('rgb.mp4');
-  await expect(editor.messages).toContainText('No copy could be kept in this browser: there is not enough browser storage free');
+  await expect(editor.asset('rgb.mp4')).toContainText('No copy could be kept in this browser: there is not enough browser storage free');
   // Chrome deletes all that the site has stored when the disk is full while a page writes. A worker is safe from that.
   await expect(page.locator('body[data-written]')).toHaveCount(0);
   await cdp.send('Storage.overrideQuotaForOrigin', { origin });

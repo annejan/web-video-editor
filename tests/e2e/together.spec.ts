@@ -1,7 +1,9 @@
 import { writeFile } from 'node:fs/promises';
 import type { TestInfo } from '@playwright/test';
 import { type Editor, expect, test } from './fixture';
+import { contents, elsewhere, openFile, saveBundle } from './bundle';
 import { Pictures, probe } from './media';
+import { makeProxy, mark, storedProxies } from './proxy';
 
 /** Each of these has its own tests. Here they meet in one project. */
 
@@ -81,4 +83,36 @@ test('everything together is copied, and comes back after a reload', async ({ ed
   expect(await editor.project()).toEqual(before);
   await editor.seek(300);
   await editor.expectColour('red');
+});
+
+test('a project with proxies goes to another computer with its originals only', async ({ editor, page, browser, baseURL }, info) => {
+  await build(editor, info);
+  await makeProxy(editor, 'rgb.mp4');
+  // The picture at rest is the original's and in motion the proxy's, with the same effects.
+  for (const [frame, colour] of [[10, 'red'], [105, 'lime'], [200, 'blue']] as const) {
+    await editor.seek(frame);
+    await editor.expectColour(colour);
+  }
+  const archive = await saveBundle(editor, info.outputPath('film.vidr.zip'));
+  const packed = await contents(archive);
+  expect(packed.map(({ name }) => name).filter((name) => !name.endsWith('.json'))).toEqual([expect.stringMatching(/rgb\.mp4$/)]);
+  await expect(mark(editor, 'rgb.mp4')).toBeVisible();
+
+  const there = await elsewhere(browser, baseURL!);
+  await openFile(there.editor, archive);
+  await expect(there.editor.messages).toContainText('Opened');
+  const { luts, subtitles, tracks } = await editor.project();
+  expect(await there.editor.project()).toMatchObject({ luts, subtitles, tracks });
+  await expect(mark(there.editor, 'rgb.mp4')).toHaveCount(0);
+  // What came with the bundle can have a proxy like any other file, also after a reload.
+  await makeProxy(there.editor, 'rgb.mp4');
+  await there.editor.page.waitForTimeout(1200);
+  await there.editor.page.reload();
+  await expect(mark(there.editor, 'rgb.mp4')).toBeVisible();
+  expect(await storedProxies(there.editor.page)).toHaveLength((await storedProxies(page)).length);
+  for (const [frame, colour] of [[10, 'red'], [105, 'lime'], [200, 'blue']] as const) {
+    await there.editor.seek(frame);
+    await there.editor.expectColour(colour);
+  }
+  await there.close();
 });
