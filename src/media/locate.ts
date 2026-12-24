@@ -100,9 +100,15 @@ export async function relink(assets: Asset[], items: ImportItem[]): Promise<Id[]
   return linked;
 }
 
-/** Best match first: name and size, then name, then a renamed file (same size and modification time). */
+/** What the files are called that were unpacked from a bundle. There the names of some are changed. */
+let unpacked: ReadonlyMap<Id, { path: string; size: number }> = new Map();
+export const expectUnpacked = (files: typeof unpacked): void => { unpacked = files; };
+
+/** Best match first: the name in a bundle, name and size, then name, then a renamed file (same size and modification time). */
 function candidatesFor(asset: Asset, items: ImportItem[]): ImportItem[] {
+  const inBundle = unpacked.get(asset.id);
   const score = ({ file }: ImportItem): number => {
+    if (inBundle && file.size === inBundle.size && inBundle.path.normalize('NFC').endsWith(`/${file.name.normalize('NFC')}`)) return 4;
     if (file.name === asset.name) return file.size === asset.size ? 3 : 2;
     return file.size === asset.size && file.lastModified === asset.lastModified ? 1 : 0;
   };

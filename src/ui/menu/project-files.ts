@@ -3,9 +3,9 @@ import { newId } from '../../core/factory';
 import { ops } from '../../core/ops';
 import { store } from '../../core/store';
 import type { Id, Project } from '../../core/types';
-import { media } from '../../media';
+import { expectUnpacked, media } from '../../media';
 import {
-  claimProject, DamagedProjectError, fromFile, openProject, ProjectBusyError, releaseProject, sameProject, storedFile, toFile, unsavedProjects,
+  claimProject, DamagedProjectError, openProject, ProjectBusyError, readProject, releaseProject, sameProject, storedFile, toFile, unsavedProjects,
 } from '../../persist';
 import { download } from '../components/download';
 import { openBundle } from '../bundle/open';
@@ -99,7 +99,8 @@ export function openProjectFile(file: File): void {
 }
 
 const openPlainFile = (file: File): void => attempt(`${file.name} could not be opened.`, async () => {
-  const project = await fromFile(file);
+  const { project, files } = await readProject(file);
+  expectUnpacked(files);
   leaving(() => attempt(`${file.name} could not be opened.`, async () => {
     if (isOpen(project)) toast(`${project.name} is open already.`);
     else await enter(project);

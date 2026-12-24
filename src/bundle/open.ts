@@ -1,7 +1,7 @@
 import type { Asset, Id, Project } from '../core/types';
 import { Delivery, findFile, freeStorage, hasRoom } from '../media';
 import { formatBytes, isQuotaError, isUnreadable } from '../media/errors';
-import { type BundledFile, bundledFiles, MAX_PROJECT_BYTES, readJson, validateProject } from '../persist';
+import { type BundledFile, MAX_PROJECT_BYTES, readProject } from '../persist';
 import { Crc32 } from './crc32';
 import { safeName } from './names';
 import { contentOf, slices, wholeContent } from './zip-content';
@@ -31,9 +31,7 @@ export async function readBundle(archive: Blob): Promise<Bundle> {
   const [first, second] = entries.filter((e) => PROJECT.test(e.name)).sort((a, b) => depth(a) - depth(b));
   if (!first) throw new ZipError('There is no project in this ZIP file. A project that was saved with all its files has a file in it whose name ends in .vidr.json.');
   if (second && depth(second) === depth(first)) throw new ZipError('There is more than one project in this ZIP file. Unpack it and open the one that you want.');
-  const value = await readJson(await wholeContent(archive, first, MAX_PROJECT_BYTES));
-  const project = validateProject(value);
-  const files = bundledFiles(value);
+  const { project, files } = await readProject(await wholeContent(archive, first, MAX_PROJECT_BYTES));
   const folder = first.name.slice(0, first.name.lastIndexOf('/') + 1);
   const find = finderIn(entries, folder);
   const members = new Map<Id, ZipEntry>();

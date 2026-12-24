@@ -541,6 +541,7 @@ export interface ExportCapabilities {
 // export function sameProject(a: Project, b: Project): boolean
 // export function toFile(project: Project, files?): File             // <name>.vidr.json; `files` tells where its media are in a bundle
 // export function fromFile(file: File): Promise<Project>             // validates everything; throws with a readable message
+// export function readProject(file: Blob): Promise<{ project, files }>  // the same, with where its media are in a bundle
 
 /* ---------- bundle/index.ts: a project and its media in one ZIP file ---------- */
 // export function checkFiles(project: Project): Promise<CheckedFile[]>  // which files can be read now, and which were changed

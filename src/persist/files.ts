@@ -1,6 +1,6 @@
 import type { Id, Project } from '../core/types';
 import { RELEASE } from '../version';
-import { type BundledFile, ProjectFormatError, validateProject } from './validate';
+import { type BundledFile, bundledFiles, ProjectFormatError, validateProject } from './validate';
 
 /** A project of this size would hold hundreds of thousands of clips; anything larger is some other file. */
 export const MAX_PROJECT_BYTES = 256 * 1024 * 1024;
@@ -38,15 +38,17 @@ export function sameProject(a: Project, b: Project): boolean {
 }
 
 /** Checks everything; throws an error that can be shown to the user. */
-export const fromFile = async (file: Blob): Promise<Project> => validateProject(await readJson(file));
+export const fromFile = async (file: Blob): Promise<Project> => (await readProject(file)).project;
 
-/** What is in a project file, before it is checked. */
-export async function readJson(file: Blob): Promise<unknown> {
+/** The same, with the place of its media: one that was unpacked from a bundle still has that list. */
+export async function readProject(file: Blob): Promise<{ project: Project; files: Map<Id, BundledFile> }> {
   if (file.size > MAX_PROJECT_BYTES) throw new ProjectFormatError('This file is too large to be a project.');
   const content = await file.text();
+  let value: unknown;
   try {
-    return JSON.parse(content);
+    value = JSON.parse(content);
   } catch {
     throw new ProjectFormatError('This is not a valid project file: it does not contain readable JSON.');
   }
+  return { project: validateProject(value), files: bundledFiles(value) };
 }
