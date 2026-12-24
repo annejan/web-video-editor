@@ -1,4 +1,5 @@
 import type { Id } from '../core/types';
+import { sweepSpareRoom } from '../media/spare-room';
 import {
   correctedName, FOLDER, noteName, soundName, type TakeNote, type TakeOrder, type TakeReply,
 } from './take-protocol';
@@ -51,6 +52,8 @@ async function takeFolder(create: boolean): Promise<FileSystemDirectoryHandle | 
 async function removeFiles(id: Id): Promise<void> {
   const folder = await takeFolder(false);
   for (const name of [soundName(id), correctedName(id), noteName(id)]) await folder?.removeEntry(name).catch(() => {});
+  // The worker may have been stopped before it gave that back.
+  await sweepSpareRoom();
 }
 
 /** `onProblem` is told when nothing more can be stored; what came before can still be had with finish(). */

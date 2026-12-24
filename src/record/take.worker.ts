@@ -2,6 +2,7 @@
  * Writes a recording to the browser's own file system while it is made. Only a worker can write into a file in place;
  * whatever a page writes is lost when it does not come to closing the file.
  */
+import { holdSpareRoom, type SpareRoom } from '../media/spare-room';
 import { correctSpeed } from './correct-speed';
 import { correctedName, FOLDER, noteName, soundName, type TakeNote, type TakeOrder, type TakeReply } from './take-protocol';
 import { decodeSamples, encodeSamples, HEADER_BYTES, SAMPLE_BYTES, wavHeader } from './wav';
@@ -48,10 +49,16 @@ class Take {
   /** Bytes of the note's file. */
   private noteRoom = 0;
 
-  private constructor(private readonly id: string, private readonly sampleRate: number, private readonly sound: SyncFile, private readonly notes: SyncFile) {}
+  /** There was no room for some of it. */
+  private isFull = false;
+
+  private constructor(
+    private readonly id: string, private readonly sampleRate: number, private readonly sound: SyncFile, private readonly notes: SyncFile,
+    private readonly spare: SpareRoom,
+  ) {}
 
   static async open(id: string, sampleRate: number, note: TakeNote): Promise<Take> {
-    const take = new Take(id, sampleRate, await openFile(soundName(id)), await openFile(noteName(id)));
+    const take = new Take(id, sampleRate, await openFile(soundName(id)), await openFile(noteName(id)), await holdSpareRoom());
     put(take.sound, wavHeader(sampleRate, null), 0);
     take.note(note);
     return take;
@@ -85,30 +92,46 @@ class Take {
       }
       complete(this.sound, this.sampleRate, this.written);
       this.notes.close();
-      if (drift === 0) return { samples: this.written, corrected: false };
+      // Not enough room for a second file. Then it stays some milliseconds off.
+      if (drift === 0 || this.isFull) return { samples: this.written, corrected: false };
       try {
         return { samples: await this.correct(drift), corrected: true };
       } catch (error) {
-        // Not enough room for a second file. Then it stays some milliseconds off.
         console.warn('The speed of the recording could not be corrected.', error);
         return { samples: this.written, corrected: false };
       }
     } finally {
       this.sound.close();
+      await this.spare.release();
     }
   }
 
   private write(): void {
     for (let samples = this.waiting[0]; samples; samples = this.waiting[0]) {
-      put(this.sound, encodeSamples(samples), HEADER_BYTES + this.written * SAMPLE_BYTES);
+      try {
+        put(this.sound, encodeSamples(samples), HEADER_BYTES + this.written * SAMPLE_BYTES);
+      } catch (error) {
+        this.makeRoom();
+        throw error;
+      }
       this.written += samples.length;
       // One by one, so that nothing comes twice when a later one fails and all is tried again.
       this.waitingSamples -= samples.length;
       this.waiting.shift();
     }
+    if (this.spare.isLast()) {
+      this.makeRoom();
+      throw new DOMException('The storage is full.', 'QuotaExceededError');
+    }
     if (this.written - this.flushed < FLUSH_EVERY) return;
     this.sound.flush();
     this.flushed = this.written;
+  }
+
+  /** The page has to be able to store the project, and what is waiting here may fit after all. */
+  private makeRoom(): void {
+    this.isFull = true;
+    void this.spare.release();
   }
 
   private async correct(drift: number): Promise<number> {
@@ -126,6 +149,9 @@ class Take {
       });
       complete(target, this.sampleRate, total);
       return total;
+    } catch (error) {
+      target.truncate(0);
+      throw error;
     } finally {
       target.close();
     }

@@ -147,6 +147,13 @@ through `store.edit`.
   while a page writes there with `createWritable`, Chrome makes room by deleting everything that the site has stored: all
   projects and voice-overs. For what a worker writes it does not, nor for a file that the user chose. Seen with a disk of
   200 MB, also without any code of ours; `tests/e2e/bundle-safety.spec.ts` watches that no page does it again.
+- **Nor does a worker take the last of the disk.** Chrome deletes everything also when a record does not fit in IndexedDB
+  because the disk is full, for example the autosave after a voice-over that filled it. So whoever writes a large file, a
+  copy, export, bundle, proxy or recording, holds 16 MB in `spare/` meanwhile (`src/media/spare-room.ts`), stops when there
+  is hardly anything besides, and gives them back at the end. A file that did not fit is emptied at once by its worker, not
+  when the page gets to it. `tests/e2e/storage.spec.ts` does this on a real disk of 1000 MB. When another program fills the
+  disk, nothing helps: with 200 MB in storage, opening the editor was enough for Chrome to delete all. Being granted
+  persistent storage made no difference.
 - Nothing that is in the browser already is replaced by a bundle:
 
   | In this browser | What happens |

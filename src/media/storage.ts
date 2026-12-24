@@ -2,6 +2,7 @@ import type { Id } from '../core/types';
 import { idbDelete, idbGet, idbGetAll, idbPut } from '../persist/db';
 import { createFile } from './delivery-file';
 import { describeError, formatBytes, isAbortError, isQuotaError, MediaError } from './errors';
+import { sweepSpareRoom } from './spare-room';
 
 const STORE = 'handles';
 const FOLDER = 'media';
@@ -118,6 +119,7 @@ export async function pruneStored(keep: ReadonlySet<Id>): Promise<void> {
   for (const record of (await idbGetAll(STORE)) as StoredFile[]) {
     if (!wanted(record.assetId)) await forgetStored(record.assetId);
   }
+  await sweepSpareRoom();
   const folder = await mediaFolder(false);
   if (!folder) return;
   const names: string[] = [];
@@ -145,11 +147,12 @@ export async function hasRoom(bytes: number): Promise<boolean> {
   const name = crypto.randomUUID();
   const folder = await mediaFolder(true);
   try {
-    const writable = await (await folder?.getFileHandle(name, { create: true }))?.createWritable();
+    const file = folder && await createFile(folder, name);
     try {
-      await writable?.truncate(bytes);
+      await file?.resize(bytes);
+      await file?.resize(0);
     } finally {
-      await writable?.abort();
+      await file?.close();
     }
     return true;
   } catch (error) {

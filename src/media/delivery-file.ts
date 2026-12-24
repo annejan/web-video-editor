@@ -5,6 +5,8 @@ import type { FileOrder, FileReply } from './delivery-protocol';
 export interface NewFile {
   /** Without `at` it goes after everything that came before it. */
   write(data: Uint8Array<ArrayBuffer>, at?: number): Promise<void>;
+  /** Makes it longer without writing, or shorter. */
+  resize(size: number): Promise<void>;
   /** All of it is on the disk after this. Also call it when something went wrong: an open file cannot be deleted. */
   close(): Promise<void>;
 }
@@ -27,14 +29,16 @@ export async function createFile(folder: FileSystemDirectoryHandle, name: string
   const writable = await handle.createWritable();
   let failed = false;
   let size = 0;
+  const order = (params: WriteParams): Promise<void> => writable.write(params).catch((error: unknown) => {
+    failed = true;
+    throw error;
+  });
   return {
-    async write(data, at = size) {
+    write(data, at = size) {
       size = Math.max(size, at + data.length);
-      await writable.write({ type: 'write', position: at, data }).catch((error: unknown) => {
-        failed = true;
-        throw error;
-      });
+      return order({ type: 'write', position: at, data });
     },
+    resize: (to) => order({ type: 'truncate', size: to }),
     // After an error it is closed already.
     close: async () => { if (!failed) await writable.close(); },
   };
@@ -88,6 +92,7 @@ async function inPlace(folder: string, name: string): Promise<NewFile> {
       size = Math.max(size, at + data.length);
       return ask({ type: 'write', data, at });
     },
+    resize: (to) => ask({ type: 'resize', size: to }),
     close,
   };
 }

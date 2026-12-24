@@ -7,6 +7,7 @@ import { isUnreadable, MediaError } from '../media/errors';
 import { type OpenMedia, openFile } from '../media/open-file';
 import { markOf, newProxyName, proxyFolder, readProxy, removeVideo } from '../media/proxy-files';
 import { toDecodedFrame } from '../media/decoded-frame';
+import { holdSpareRoom, NO_SPARE_ROOM } from '../media/spare-room';
 import { writeNote } from './note';
 import type { Refusal } from './protocol';
 import { Shrinker } from './shrinker';
@@ -48,6 +49,7 @@ export async function makeProxy(options: MakeOptions): Promise<void> {
   // Another tab may have made it while this one waited.
   if (await readProxy(assetId, file)) return;
   const media = await openFile(file).catch((error: unknown) => { throw new RefusedError('unreadable', error); });
+  let spare = NO_SPARE_ROOM;
   try {
     const { video } = media;
     if (!video?.decodable) throw new RefusedError('undecodable');
@@ -55,13 +57,14 @@ export async function makeProxy(options: MakeOptions): Promise<void> {
     const folder = await proxyFolder(true);
     if (!folder) throw new MediaError('This browser, or this private window, does not let the page store files.');
     const source = await markOf(file);
+    spare = await holdSpareRoom();
     const manner: Manner = { latencyMode: 'realtime', useless: new Set() };
     let restarts = 0;
     for (;;) {
       const name = newProxyName(assetId);
       const film = new ProxyFilm({ ...media, video }, manner, options);
       try {
-        const made = await film.write(await StoreTarget.open(folder, name));
+        const made = await film.write(await StoreTarget.open(folder, name, spare));
         options.signal.throwIfAborted();
         if (made && await isReadable(folder, name)) {
           options.signal.throwIfAborted();
@@ -84,6 +87,7 @@ export async function makeProxy(options: MakeOptions): Promise<void> {
     }
   } finally {
     media.input.dispose();
+    await spare.release();
   }
 }
 
