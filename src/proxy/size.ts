@@ -11,7 +11,7 @@ export interface Size {
   height: number;
 }
 
-/** Even numbers, because encoders take no others, and never larger than the original. */
+/** Even numbers, because encoders take no others. A small original keeps its size. */
 export function proxySize({ width, height }: Size): Size {
   const scale = Math.min(1, LONG_SIDE / Math.max(width, height));
   const even = (length: number): number => Math.max(2, Math.round((length * scale) / 2) * 2);
