@@ -217,16 +217,20 @@ async function shrink(sample: VideoSample, height: number): Promise<{ bitmap: Im
 
 /** Looks at the decoded picture itself. Null if it is not one that was decoded in main memory. */
 async function isReallyBlack(sample: VideoSample): Promise<boolean | null> {
-  if (!/^I4\d\dA?$/.test(sample.format ?? '')) return null;
+  const { format } = sample;
+  // Firefox converts pictures to RGB as it decodes them.
+  const isRgb = format === 'BGRX' || format === 'RGBX';
+  if (!isRgb && !/^I4\d\dA?$/.test(format ?? '')) return null;
   const frame = sample.toVideoFrame();
   try {
     const data = new Uint8Array(frame.allocationSize());
     const [brightness] = await frame.copyTo(data);
     const { offset = 0, stride = 0 } = brightness ?? {};
-    // Black is 16, or 0 in full range. A few lines are enough.
+    // Black is 16, or 0 in full range and in RGB, whose fourth byte means nothing. A few lines are enough.
     const step = stride * 8;
     for (let row = offset; row < offset + stride * frame.codedHeight; row += step) {
-      if (data.subarray(row, row + frame.codedWidth).some((value) => value > 24)) return false;
+      const line = data.subarray(row, row + frame.codedWidth * (isRgb ? 4 : 1));
+      if (line.some((value, i) => value > 24 && !(isRgb && i % 4 === 3))) return false;
     }
     return true;
   } catch {
